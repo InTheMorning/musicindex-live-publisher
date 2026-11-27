@@ -213,7 +213,8 @@ packet.
   gave a frame with no state (station log step 63). The slot text function
   passes the 28 shared cases in the station container
   (`scripts/check-slot-boundaries.sh`). Segment rule task 001 implements the
-  producer part. The station deploy and the Rainbrook check are open.
+  producer part. The test station has `d231cbd` (station log step 64). The
+  Rainbrook check is open.
 - ADR 0042 has the status `Accepted`. An episode state sends its
   publication day in the display state. Relay ADR 0013 gives the name and the
   format of `pubDate`, and Rainbrook ADR 0031 (Proposed) shows the date. On the
