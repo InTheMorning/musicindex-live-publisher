@@ -56,12 +56,23 @@ fn route_of(method: &str, path: &str) -> Route {
 struct Reply {
     status: u16,
     body: String,
+    /// True when the stub holds the request open until [`Stub::release`].
+    hold: bool,
 }
 
 fn reply(status: u16, body: Value) -> Reply {
     Reply {
         status,
         body: body.to_string(),
+        hold: false,
+    }
+}
+
+/// Gives `reply` after [`Stub::release`].
+fn held(reply: Reply) -> Reply {
+    Reply {
+        hold: true,
+        ..reply
     }
 }
 
@@ -132,17 +143,19 @@ struct Stub {
 impl Stub {
     /// Starts a stub. `replies` gives the answers of each route in order.
     /// After them, each route gives its default answer. With `hold_artwork`,
-    /// each upload stays open until [`Stub::release`].
+    /// each upload stays open until [`Stub::release`]. A [`held`] reply also
+    /// stays open until then.
     fn start(replies: Vec<(Route, Reply)>, hold_artwork: bool) -> Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let endpoint = format!("http://{}", listener.local_addr()?);
+        let hold = hold_artwork || replies.iter().any(|(_, reply)| reply.hold);
         let mut queues: HashMap<Route, VecDeque<Reply>> = HashMap::new();
         for (route, reply) in replies {
             queues.entry(route).or_default().push_back(reply);
         }
         let queues = Arc::new(Mutex::new(queues));
         let requests = Arc::new(Mutex::new(Vec::new()));
-        let gate: Gate = Arc::new((Mutex::new(!hold_artwork), Condvar::new()));
+        let gate: Gate = Arc::new((Mutex::new(!hold), Condvar::new()));
 
         thread::spawn({
             let requests = Arc::clone(&requests);
@@ -273,6 +286,13 @@ fn serve(
     reader.read_exact(&mut body)?;
 
     let route = route_of(&method, &path);
+    let reply = queues
+        .lock()
+        .map_err(|_| anyhow!("poisoned"))?
+        .get_mut(&route)
+        .and_then(VecDeque::pop_front)
+        .unwrap_or_else(|| default_reply(route));
+    let hold = route == Route::Artwork || reply.hold;
     let index = {
         let mut requests = requests.lock().map_err(|_| anyhow!("poisoned"))?;
         requests.push(Recorded {
@@ -281,12 +301,12 @@ fn serve(
             route,
             authorization,
             body,
-            held: route == Route::Artwork,
+            held: hold,
         });
         requests.len() - 1
     };
 
-    if route == Route::Artwork {
+    if hold {
         let (lock, condvar) = &**gate;
         let mut open = lock.lock().map_err(|_| anyhow!("poisoned"))?;
         while !*open {
@@ -297,12 +317,6 @@ fn serve(
         requests[index].held = false;
     }
 
-    let reply = queues
-        .lock()
-        .map_err(|_| anyhow!("poisoned"))?
-        .get_mut(&route)
-        .and_then(VecDeque::pop_front)
-        .unwrap_or_else(|| default_reply(route));
     let raw = format!(
         "HTTP/1.1 {} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         reply.status,
@@ -2379,6 +2393,141 @@ fn a_newer_payload_stops_the_second_send() -> Result<()> {
         sent.iter()
             .all(|request| request.json().get("image").is_none())
     );
+    Ok(())
+}
+
+/// A payable payload with a drop file image. It does not wait for the
+/// picture, so it goes to the relay at once (ADR 0034).
+fn payload_with_drop_image(play_id: &str, block_guid: &str) -> LiveValuePayload {
+    let mut payload = payable_payload(play_id, block_guid);
+    payload.image = Some(format!("https://img.example/{play_id}.jpg"));
+    payload
+}
+
+fn sent_block_guids(stub: &Stub) -> Vec<String> {
+    metadata_bodies(stub)
+        .iter()
+        .filter_map(|body| {
+            body.get("blockGuid")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+/// Holds the first publish open. Meanwhile the image of play 1, payload B
+/// and payload C go into the channel in this sequence. Thus the second send
+/// check of play 1 moves B and C into the queue of the payload worker.
+fn queue_two_payloads_behind_an_image(stub: &Stub, publisher: &RelayPublisher) -> Result<()> {
+    publisher.publish(payload_with_drop_image("play-1", "block-a"))?;
+    stub.wait_for(Route::Metadata, 1)?;
+    publisher.publish_display(entry(paired_track(
+        "Artist - Track",
+        "play-1",
+        Some(Artwork::Url("https://img.example/display.jpg".to_owned())),
+    )));
+    stub.wait_for(Route::Display, 1)?;
+    // The display worker sends the image of play 1 after the display reply.
+    // A slow display worker makes this test pass with no queue, but it
+    // cannot make the test fail.
+    thread::sleep(Duration::from_millis(300));
+    publisher.publish(payload_with_drop_image("play-2", "block-b"))?;
+    publisher.publish(payload_with_drop_image("play-3", "block-c"))?;
+    stub.release();
+    Ok(())
+}
+
+#[test]
+fn a_retry_takes_a_queued_payload_before_a_newer_payload_of_the_channel() -> Result<()> {
+    let stub = Stub::start(
+        vec![
+            (Route::Metadata, held(accepted_with_interval(1, 60))),
+            (Route::Metadata, error_reply(503, "unavailable")),
+        ],
+        false,
+    )?;
+    // A long backoff, so that payload D arrives during the retry of B.
+    let publisher = RelayPublisher::start_with_payload_image_wait(
+        &display_config(&stub.endpoint),
+        Duration::from_millis(500),
+        Duration::from_secs(1),
+        None,
+        Duration::from_millis(300),
+    )?;
+
+    queue_two_payloads_behind_an_image(&stub, &publisher)?;
+    stub.wait_for(Route::Metadata, 2)?;
+    publisher.publish(payload_with_drop_image("play-4", "block-d"))?;
+    stub.wait_for(Route::Metadata, 4)?;
+    stub.expect_quiet(Duration::from_millis(1500))?;
+
+    let sent = sent_block_guids(&stub);
+    assert_eq!(sent.last().map(String::as_str), Some("block-d"), "{sent:?}");
+    assert_eq!(sent, ["block-a", "block-b", "block-c", "block-d"]);
+    Ok(())
+}
+
+#[test]
+fn queued_payloads_keep_their_sequence() -> Result<()> {
+    let stub = Stub::start(
+        vec![(Route::Metadata, held(accepted_with_interval(1, 60)))],
+        false,
+    )?;
+    let publisher = start(&stub)?;
+
+    queue_two_payloads_behind_an_image(&stub, &publisher)?;
+    stub.wait_for(Route::Metadata, 3)?;
+    stub.expect_quiet(Duration::from_millis(300))?;
+
+    assert_eq!(sent_block_guids(&stub), ["block-a", "block-b", "block-c"]);
+    Ok(())
+}
+
+#[test]
+fn a_dropped_payload_stops_the_second_send_of_an_older_play() -> Result<()> {
+    let stub = Stub::start(
+        vec![
+            (Route::Metadata, accepted_with_interval(1, 60)),
+            (Route::Metadata, error_reply(413, "payload_too_large")),
+        ],
+        false,
+    )?;
+    let publisher = start(&stub)?;
+
+    publisher.publish(payable_payload("play-1", "block-1"))?;
+    stub.wait_for(Route::Metadata, 1)?;
+    publisher.publish(payable_payload("play-2", "block-2"))?;
+    stub.wait_for(Route::Metadata, 2)?;
+    publisher.publish_display(entry(paired_track(
+        "Artist - Track",
+        "play-1",
+        Some(Artwork::Url("https://img.example/old.jpg".to_owned())),
+    )));
+    stub.wait_for(Route::Display, 1)?;
+    stub.expect_quiet(Duration::from_millis(300))?;
+
+    assert_eq!(stub.of(Route::Metadata).len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_dead_block_stops_the_second_send_of_an_older_play() -> Result<()> {
+    let stub = Stub::start(Vec::new(), false)?;
+    let publisher = start(&stub)?;
+
+    publisher.publish(payable_payload("play-1", "block-1"))?;
+    stub.wait_for(Route::Metadata, 1)?;
+    publisher.publish(paired_payload("play-2", "block-2"))?;
+    stub.wait_for(Route::Metadata, 2)?;
+    publisher.publish_display(entry(paired_track(
+        "Artist - Track",
+        "play-1",
+        Some(Artwork::Url("https://img.example/old.jpg".to_owned())),
+    )));
+    stub.wait_for(Route::Display, 1)?;
+    stub.expect_quiet(Duration::from_millis(300))?;
+
+    assert_eq!(stub.of(Route::Metadata).len(), 2);
     Ok(())
 }
 

@@ -399,7 +399,7 @@ Packets for the segment rule. ADR 0045 governs them.
 Packets for the publish order. ADR 0034 and ADR 0011 govern them.
 
 - [001 — The retry reads the queue, and a dropped payload stops the second send](tasks/publish-order-task-001-retry-and-dropped-payload.md)
-  — Open - 2026-11-27
+  — Implemented - 2026-11-27
 
 ## Reviews
 

@@ -165,10 +165,9 @@ packet.
   the picture is available. The tests are at the end of `tests/display.rs`.
   On the test station, v4vmusic.com changes the picture at each replay after a
   jingle, with no page reload (station log step 46).
-  Open, from the review of 2026-11-25, in the code from before the wait: a
-  publish retry reads the channel and not the queue of the second send check,
-  so an older queued payload can go after a newer one. A permanent refusal
-  of a newer payload leaves the older play open to a second send. Relay ADR 0011 keeps each
+  A publish retry reads the queue of the second send check before the
+  channel, and only the play of the newest send gets a second send (publish
+  order task 001). Relay ADR 0011 keeps each
   image that a pending listener update names, and the relay runs it. Item 2 of
   its §Before Acceptance is partly done: v4vmusic.com and Podcast Guru show the
   image, and a boost pays the song. The check for no new track is open.

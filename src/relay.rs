@@ -1,5 +1,6 @@
 //! MusicIndex relay HTTP client and retry workers.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::fs::{self, OpenOptions};
@@ -955,6 +956,11 @@ struct WorkerContext<'a> {
     /// The longest wait of a first send for the picture of its play
     /// (ADR 0034 §The First Send Waits For The Picture).
     image_wait: Duration,
+    /// The play of the newest payload that this worker sent, accepted or
+    /// not. `None` before the first send, and after a payload with no play,
+    /// for example the dead block. Only this play gets a second send
+    /// (ADR 0034 §The Second Send).
+    newest_play: &'a RefCell<Option<String>>,
 }
 
 /// Outcome of retrying one payload until it settles.
@@ -992,10 +998,14 @@ fn run_publish(
     ctx: &WorkerContext<'_>,
     mut payload: LiveValuePayload,
     producer_state: &mut ProducerState,
+    waiting: &mut VecDeque<WorkerCommand>,
 ) -> PublishAttempt {
     let target = ctx.target;
     let mut backoff = ctx.initial_backoff;
     loop {
+        // Each send makes this play the newest payload of the target, also
+        // when the relay refuses it (ADR 0034 §The Second Send).
+        ctx.newest_play.replace(payload.play_id.clone());
         match ctx.client.publish(target, &payload) {
             Ok(PublishOutcome::Accepted {
                 seq,
@@ -1064,7 +1074,20 @@ fn run_publish(
                     None,
                 );
                 let retry_delay = jittered_delay(backoff);
-                match ctx.receiver.recv_timeout(retry_delay) {
+                // A payload that the second send check took from the channel
+                // is older than each payload of the channel, so it goes
+                // first. Thus an older queued payload never goes after a
+                // newer one. The other queued commands stay in their
+                // sequence for the worker loop.
+                let queued = waiting
+                    .iter()
+                    .position(|command| matches!(command, WorkerCommand::Publish(_)))
+                    .and_then(|index| waiting.remove(index));
+                let command = match queued {
+                    Some(command) => Ok(command),
+                    None => ctx.receiver.recv_timeout(retry_delay),
+                };
+                match command {
                     Ok(WorkerCommand::Publish(newer_payload)) => {
                         payload = *newer_payload;
                         backoff = ctx.initial_backoff;
@@ -1077,12 +1100,15 @@ fn run_publish(
                     Ok(WorkerCommand::PayloadImage {
                         play_id,
                         image: Some(image),
-                    }) => {
-                        if second_send_applies(&payload, &play_id, None) {
-                            payload.image = Some(image);
-                        }
+                    }) if second_send_applies(&payload, &play_id, None) => {
+                        payload.image = Some(image);
                     }
-                    Ok(WorkerCommand::PayloadImage { image: None, .. }) => {}
+                    // The image of a different play goes to the worker loop.
+                    // A newer payload of that play then gets the image
+                    // (ADR 0034 §The First Send Waits For The Picture).
+                    Ok(command @ WorkerCommand::PayloadImage { .. }) => {
+                        waiting.push_back(command);
+                    }
                     Err(mpsc::RecvTimeoutError::Timeout) => {
                         backoff = next_backoff(backoff, ctx.max_backoff);
                     }
@@ -1206,6 +1232,7 @@ fn run_keepalive(
                         ctx,
                         producer_state,
                         last_accepted,
+                        waiting,
                         "a foreign dead block replaced the last block",
                     );
                 }
@@ -1254,6 +1281,7 @@ fn run_keepalive(
                     ctx,
                     producer_state,
                     last_accepted,
+                    waiting,
                     "the relay lease expired",
                 );
             }
@@ -1282,7 +1310,7 @@ fn run_keepalive(
                     Ok(WorkerCommand::Publish(payload)) => {
                         // A new payload takes priority over a stalled
                         // keepalive retry.
-                        return match run_publish(ctx, *payload, producer_state) {
+                        return match run_publish(ctx, *payload, producer_state, waiting) {
                             PublishAttempt::Accepted {
                                 payload,
                                 keepalive_interval,
@@ -1331,6 +1359,7 @@ fn republish_last_accepted(
     ctx: &WorkerContext<'_>,
     producer_state: &mut ProducerState,
     last_accepted: Option<&LiveValuePayload>,
+    waiting: &mut VecDeque<WorkerCommand>,
     reason: &'static str,
 ) -> KeepaliveAttempt {
     let target = ctx.target;
@@ -1361,7 +1390,7 @@ fn republish_last_accepted(
     {
         payload.image = None;
     }
-    match run_publish(ctx, payload, producer_state) {
+    match run_publish(ctx, payload, producer_state, waiting) {
         PublishAttempt::Accepted {
             payload,
             keepalive_interval,
@@ -1497,6 +1526,7 @@ fn publish_worker(inputs: PublishWorkerInputs, fatal: &Mutex<Option<String>>) {
         show_log,
         image_wait,
     } = inputs;
+    let newest_play = RefCell::new(None);
     let ctx = WorkerContext {
         client: &client,
         target: &target,
@@ -1507,6 +1537,7 @@ fn publish_worker(inputs: PublishWorkerInputs, fatal: &Mutex<Option<String>>) {
         display: display.as_ref(),
         show_log: show_log.as_deref(),
         image_wait,
+        newest_play: &newest_play,
     };
     let mut last_accepted: Option<LiveValuePayload> = None;
     let mut keepalive_interval: Option<Duration> = None;
@@ -1594,7 +1625,7 @@ fn publish_worker(inputs: PublishWorkerInputs, fatal: &Mutex<Option<String>>) {
                     // gets no second send.
                     image_sent_for.clone_from(&payload.play_id);
                 }
-                run_publish(&ctx, payload, &mut producer_state)
+                run_publish(&ctx, payload, &mut producer_state, &mut waiting)
             }
             WorkerCommand::PayloadImage { play_id, image } => {
                 released = Some((play_id.clone(), image.clone()));
@@ -1610,7 +1641,9 @@ fn publish_worker(inputs: PublishWorkerInputs, fatal: &Mutex<Option<String>>) {
                     .iter()
                     .any(|command| matches!(command, WorkerCommand::Publish(_)));
                 let Some(last) = last_accepted.as_ref().filter(|last| {
-                    !newer && second_send_applies(last, &play_id, image_sent_for.as_deref())
+                    !newer
+                        && ctx.newest_play.borrow().as_deref() == Some(play_id.as_str())
+                        && second_send_applies(last, &play_id, image_sent_for.as_deref())
                 }) else {
                     continue;
                 };
@@ -1626,7 +1659,7 @@ fn publish_worker(inputs: PublishWorkerInputs, fatal: &Mutex<Option<String>>) {
                 // accepted payload gets its facts back for a republish.
                 let facts = second.log.take();
                 image_sent_for = Some(play_id);
-                match run_publish(&ctx, second, &mut producer_state) {
+                match run_publish(&ctx, second, &mut producer_state, &mut waiting) {
                     PublishAttempt::Accepted {
                         mut payload,
                         keepalive_interval,

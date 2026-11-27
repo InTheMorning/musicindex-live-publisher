@@ -1,11 +1,29 @@
 # Publish Order Task 001: The Retry Reads The Queue, And A Dropped Payload Stops The Second Send
 
-Status: Open - 2026-11-27. ADR 0034 §The Second Send and ADR 0011 govern this task.
+Status: Implemented - 2026-11-27. ADR 0034 §The Second Send and ADR 0011 govern this task.
 
 Each criterion is mechanical. No visual check applies to this task.
 
 Operator choice, 2026-11-27: this task corrects two defects from the review of ADR 0034 of 2026-11-25. It is a defect
 correction, so it has no new ADR.
+
+Operator choice, 2026-11-27: two tests are regression tests, and they pass also before the change. An accepted dead
+block already replaces `last_accepted`, so the dead block test cannot fail first. Queued payloads with no retry already
+keep their sequence. The criterion "each test fails before the change" applies to the two defect tests only.
+
+## Result
+
+- During a retry, `run_publish` takes the first `Publish` from `waiting` before it reads the channel. The other queued
+  commands stay in their sequence for the worker loop. An image of a different play from the channel also goes into
+  `waiting`. Before the change, the retry discarded it.
+- `run_publish` records the play of each send in `WorkerContext::newest_play`. Thus each path that sends a payload,
+  also the keepalive path, updates it. The second send check compares the play with it.
+- A `held` reply of the stub in `tests/display.rs` keeps a publish request open. With it, a test puts commands into
+  the channel in a known sequence.
+- `a_retry_takes_a_queued_payload_before_a_newer_payload_of_the_channel` and
+  `a_dropped_payload_stops_the_second_send_of_an_older_play` fail before the change.
+  `queued_payloads_keep_their_sequence` and `a_dead_block_stops_the_second_send_of_an_older_play` pass before and
+  after the change.
 
 ## Goal
 
