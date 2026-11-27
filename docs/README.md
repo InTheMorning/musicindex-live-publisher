@@ -396,6 +396,11 @@ Packets for the segment rule. ADR 0045 governs them.
 - [001 — The producer makes its segments from the time fields](tasks/segment-rule-task-001-producer-segments.md)
   — Implemented - 2026-11-27
 
+Packets for the publish order. ADR 0034 and ADR 0011 govern them.
+
+- [001 — The retry reads the queue, and a dropped payload stops the second send](tasks/publish-order-task-001-retry-and-dropped-payload.md)
+  — Open - 2026-11-27
+
 ## Reviews
 
 - [Rust now-playing review checklist](reviews/rust-now-playing-review-checklist.md)
