@@ -113,8 +113,8 @@ Mechanical:
 
 Visual. A person must examine this item. Report it as open until a person completes it.
 
-- In Rainbrook on HLS, join the test station during the overlap of episode 158 at approximately 1:52:05. The screen
-  shows "All the way home" and not "Relay track: none".
+- In Rainbrook on HLS, join the test station during the overlap of a chapter. The screen shows the later chapter song
+  and not "Relay track: none". Done 2026-11-27, pass, station log step 65: the overlap of episode 159 at 1:00:14.
 
 ## Alternatives Considered
 
