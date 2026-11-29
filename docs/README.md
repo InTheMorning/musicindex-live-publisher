@@ -9,15 +9,19 @@ cross-repository order lives in the HitIt repository, `HitIt`:
 Control-surface tasks 001 and 002 are complete. The HitIt attach-event packet is
 also complete. Follow the current cross-repository order for new work.
 
-Show-log tasks 001 and 002 remain unstarted. Writer 001 first needs a decision
-about the producer timestamp source. A scheduled real show makes that writer
-the next priority. Confirm that logging works before the show.
+The show log (ADR 0017) has the status `Implemented`. AGENTS.md §Current State
+gives the state of each other area.
 
 ## Architecture
 
 - [Broadcast chain boundaries](architecture/broadcast-chain-boundaries.md) —
   what this repository consumes and produces, which neighbor owns each
   contract, and the known limits of the chain
+- [Internal map](architecture/internal-map.md) — advisory. The crates, the
+  threads, the files and the flow of one publish, with the file of each part
+- [User journeys](architecture/user-journeys.md) — advisory. The paths of the
+  home DJ, the station operator and the live DJ, step by step, with the
+  points where an operator can stop or make an error
 - [Mixxx interfaces](architecture/mixxx-interfaces.md) — advisory. What Mixxx
   2.5.6 gives to an external program: controllers, deck controls, the history
   database and the track duration, with the evidence for each fact
