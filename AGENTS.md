@@ -51,6 +51,13 @@ packet.
   owns the song line that `butt` sends. The operator decided its tagger home
   (a new repository, not made yet) and its pairing (ADR 0039). Two device
   checks are open. No implementation exists.
+- ADR 0046 has the status `Proposed`. The Mixxx producer adds U+2060 to
+  the song line of one play and not to the next. Thus two plays in sequence
+  do not have the same ICY title. The Mixxx path then gets no tagger and no new
+  repository. The marker goes through `butt`, Icecast and the HLS `TIT2` of
+  the Mixxx stream (checks of 2026-11-29 in the ADR). Before the operator
+  accepts it, the Rainbrook session must make sure that its text match keeps
+  U+2060.
 - ADR 0010, the live value payload of the model server, has the status
   `Accepted`. It adds `line`, `author` and `podcastName` to the payload, and a
   drop file version 2 with the album and `play_id`. It adds no `link`. Its

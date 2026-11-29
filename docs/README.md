@@ -142,6 +142,10 @@ the next priority. Confirm that logging works before the show.
   — Accepted. The slot text and the producer make the segment starts from
   the time fields only, so that each HLS frame names a display state. It
   changes ADR 0038 and ADR 0041
+- [ADR 0046: Each play changes the ICY title](adr/0046-each-play-changes-the-icy-title.md)
+  — Proposed. The Mixxx producer adds U+2060 to the song line of one play
+  and not to the next, so each play gives a boundary in the ICY and HLS streams.
+  The Mixxx path gets no tagger. It changes ADR 0009
 
 ## Plans
 
