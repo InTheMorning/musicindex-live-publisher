@@ -401,6 +401,11 @@ Packets for the segment rule. ADR 0045 governs them.
 - [001 — The producer makes its segments from the time fields](tasks/segment-rule-task-001-producer-segments.md)
   — Implemented - 2026-11-27
 
+Packets for the play marker. ADR 0046 governs them.
+
+- [001 — The Mixxx producer changes the song line at each play](tasks/play-marker-task-001-song-line-marker.md)
+  — Ready - 2026-11-29
+
 Packets for the publish order. ADR 0034 and ADR 0011 govern them.
 
 - [001 — The retry reads the queue, and a dropped payload stops the second send](tasks/publish-order-task-001-retry-and-dropped-payload.md)
