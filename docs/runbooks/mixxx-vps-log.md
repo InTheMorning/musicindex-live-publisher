@@ -71,9 +71,18 @@ ADR 0046 HLS check on 2026-11-29 from 22:15 to 22:46 UTC, producer `a3152f8`, `b
   came 0.58 s before it. `butt` 1.47.0 reads the song file only when the whole second of its modification time
   changes. Thus it read the empty line and not the play. ADR 0008 §The Song File For `butt` (revision of 2026-11-29)
   and song file time task 001 correct it.
-- Open: from 22:17 to 22:19 UTC, the publisher sent five display states 8 to 34 s after the HLS `TIT2` of their
-  play changed. No publisher retry occurred. The cause is not known. The stand-in state in Rainbrook was an earlier
-  play of the same file.
+- From 22:17 to 22:19 UTC, Rainbrook logged five relay states with no ICY change. The check of 23:01 UTC explains
+  them. The Rainbrook HLS player is approximately 34 s behind the relay, so these states were the states of later
+  plays. They arrived before their audio. They are not late. The marker has two values, so play N and play N+2 have
+  the same song line. When play N+2 arrives while play N plays, Rainbrook selects play N+2 early, because the newest
+  equal key wins. In this test, play N+2 was the same file as play N, so the screen showed no difference.
+- Check of 23:01 to 23:11 UTC with producer `a115be0` (ADR 0008 revision of 2026-11-29): all 21 plays got to
+  Icecast and HLS. Four plays came less than 1 s after their stop. Rainbrook changed approximately 3 s after the audio
+  each time (operator report).
+- Open: at 23:07:27 UTC, Rainbrook could not download the image of play 665513 (Michael Jackson, seq 1121) in three
+  attempts. The relay accepted the display state at 23:06:53, so the relay held the image then. At 23:07:09 the
+  publisher sent the next display state. Inference: relay ADR 0011 §The Retention Rule then removed the image, 18 s
+  before the HLS listener needed it. The Rainbrook session has the question.
 - The Icecast status page shows U+2060 as "â" plus two control characters. The Icecast stream to Rainbrook was
   correct in the check of 21:55 UTC.
 
