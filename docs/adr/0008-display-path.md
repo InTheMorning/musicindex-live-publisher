@@ -120,6 +120,17 @@ rules of `now-playing.txt`, for example the hyphen removal, do not apply.
   `null`. It never deletes the file.
 - At startup, it writes the file with no text. It does not delete it.
 - When a track starts or resumes, it writes the title line again.
+- Each write of the file gets a modification time in a new whole second.
+  Sometimes the clock gives the second of the last write or an earlier second.
+  Then the producer sets the time to one second after the last write. It sets
+  the time on the temporary file before the rename.
+
+Revised 2026-11-29: the last rule is new. `butt` 1.47.0 reads the file only
+when the whole second of its modification time changes
+(`src/FLTK/fl_timer_funcs.cpp`, function `songfile_timer`). On the Mixxx VPS
+stream, `butt` read the empty line of a stop, and the producer wrote the next
+play in the same second. The title of that play did not go to Icecast or to
+HLS (`docs/runbooks/mixxx-vps-log.md`, 2026-11-29 22:44 UTC).
 
 These rules apply also when the display path is off, because they concern the
 Icecast title of every stream.

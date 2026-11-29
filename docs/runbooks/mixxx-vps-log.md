@@ -60,6 +60,23 @@ ADR 0046 check on 2026-11-29 from 21:55 to 22:05 UTC, producer `a3152f8`, Rainbr
 - Open: the HLS check of ADR 0046 §Verification After Implementation, in Rainbrook on HLS and with the agent check of
   `TIT2`.
 
+ADR 0046 HLS check on 2026-11-29 from 22:15 to 22:46 UTC, producer `a3152f8`, `butt` 1.47.0. The agent probe
+`.idea/sse_probe.py` recorded the time of each relay display event, each Icecast title and each HLS `TIT2`:
+
+- The HLS `TIT2` holds U+2060 as UTF-8, and Rainbrook selects the state of each play with it (Rainbrook Playback
+  log, 22:15 to 22:20 UTC).
+- From 22:29 to 22:46 UTC, 17 of 18 changes passed: the relay state came first, the Icecast title 0.04 to 2.1 s
+  later, and the HLS `TIT2` 3.7 to 6.7 s after the relay state.
+- At 22:44:23 UTC, play 665491 ("Artist - TEST", seq 1087) did not go to Icecast or to HLS. The stop (seq 1086)
+  came 0.58 s before it. `butt` 1.47.0 reads the song file only when the whole second of its modification time
+  changes. Thus it read the empty line and not the play. ADR 0008 §The Song File For `butt` (revision of 2026-11-29)
+  and song file time task 001 correct it.
+- Open: from 22:17 to 22:19 UTC, the publisher sent five display states 8 to 34 s after the HLS `TIT2` of their
+  play changed. No publisher retry occurred. The cause is not known. The stand-in state in Rainbrook was an earlier
+  play of the same file.
+- The Icecast status page shows U+2060 as "â" plus two control characters. The Icecast stream to Rainbrook was
+  correct in the check of 21:55 UTC.
+
 ## Pending Changes
 
 | # | Change | Owner of the rule | Status |
