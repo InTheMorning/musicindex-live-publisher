@@ -80,11 +80,18 @@ printf '%s\n' "$*" >> '{log}'
 case "$2" in
   is-enabled) [ -e '{state}/enabled.'"$4" ] || exit 1 ;;
   is-active) [ -e '{state}/active.'"$4" ] || exit 1 ;;
+  enable)
+    # Record the publisher state directory at the start of the units.
+    if [ -d '{home}/.local/state/musicindex-live-publisher/mixxx' ] \
+      && [ ! -L '{home}/.local/state/musicindex-live-publisher/mixxx' ]; then
+      : > '{state}/state-dir-at-enable'
+    fi ;;
 esac
 exit 0
 "#,
                 log = systemctl_log.display(),
-                state = helper.path("unitstate").display()
+                state = helper.path("unitstate").display(),
+                home = helper.path("home").display()
             ),
         )?;
         Ok(helper)
@@ -533,6 +540,21 @@ fn the_default_instance_provisions_and_starts_the_mixxx_units() -> Result<()> {
     let json: serde_json::Value = serde_json::from_str(stdout.trim_end())?;
     assert_eq!(json["started"], true);
     assert!(!helper.unit_dir().exists(), "no unit file");
+    // The state directory exists as a real directory before the units start.
+    // Otherwise systemd 254 or later makes it a link to the configuration
+    // directory, and the show log goes into the folder of the token file.
+    assert!(
+        helper
+            .path("unitstate")
+            .join("state-dir-at-enable")
+            .exists(),
+        "journeys item 17: setup-mixxx-musicindex must make the publisher state directory before `systemctl --user enable --now`"
+    );
+    let publisher_state = helper.path("home/.local/state/musicindex-live-publisher/mixxx");
+    let meta = fs::symlink_metadata(&publisher_state)
+        .with_context(|| format!("no state directory {}", publisher_state.display()))?;
+    assert!(meta.is_dir(), "the state directory is not a directory");
+    assert_eq!(meta.permissions().mode() & 0o777, 0o700);
     Ok(())
 }
 

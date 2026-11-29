@@ -446,6 +446,7 @@ display_dir=$runtime_root/musicindex-live-publisher/$instance/display
 state_dir=$config_home/musicindex-live-publisher/$instance
 config_file=$state_dir/config.toml
 token_dir=$state_dir/tokens
+publisher_state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/musicindex-live-publisher/$instance
 if [[ -n "$token_file_arg" ]]; then
   token_file=$token_file_arg
 else
@@ -539,6 +540,11 @@ if [[ -z "$event_id_arg" ]]; then
 else
   event_id=$event_id_arg
 fi
+
+# Make the state directory of the publisher before a unit starts. Without it,
+# systemd 254 or later makes the StateDirectory= a link to the configuration
+# directory, and the show log goes into the folder of the token file.
+install -d -m 0700 "$publisher_state_dir"
 
 backup_file "$config_file"
 {
