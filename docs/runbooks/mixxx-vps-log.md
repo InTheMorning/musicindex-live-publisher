@@ -41,9 +41,11 @@ setting changed:
 - A new client gets 134,400 bytes in its first 0.25 s. That is 8.4 s of audio at 128 kbit/s, not the 4.1 s of the stack default.
   The measurement does not show if Icecast or nginx holds the bytes.
 - The Mixxx event is `DFnUwDM1mzcljaF4pI9Q6w`. The Mixxx target sends no listener delay.
-- Two hard cuts by the operator: "Can It Be Done", then "Birdland" at 15:36. The relay display state changed 1.5 s and
-  2.2 s after this client received the cut. The payload changed 1.6 s and 2.4 s after the cut. The ICY title came
-  2.7 s and 3.7 s after the cut in the stream.
+- One clean hard cut by the operator: "Can It Be Done", then "Birdland" at 15:36. The stream has 2.3 s of silence
+  before "Birdland". The relay display state changed 2.2 s after this client received the start of "Birdland". The
+  payload changed 2.4 s after it. The ICY title came 3.7 s after it in the stream.
+- The cut before it is not correct for the measurement. AutoDJ was on, and the deck started late because Mixxx was slow after the
+  track load (operator report). Its values were 1.5 s, 1.6 s and 2.7 s.
 - Five AutoDJ crossfades: the relay changed 0.6 to 1.3 s before this client received the ICY title.
 
 ## Pending Changes
