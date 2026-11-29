@@ -400,6 +400,8 @@ Packets for the publish order. ADR 0034 and ADR 0011 govern them.
 
 - [001 — The retry reads the queue, and a dropped payload stops the second send](tasks/publish-order-task-001-retry-and-dropped-payload.md)
   — Implemented - 2026-11-27
+- [002 — A dropped track payload gives the dead block](tasks/publish-order-task-002-dropped-track-gives-the-dead-block.md)
+  — Open - 2026-11-28
 
 ## Reviews
 
