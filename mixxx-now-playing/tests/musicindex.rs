@@ -185,7 +185,7 @@ fn musicindex_api_track_routes_are_authoritative() -> Result<()> {
     let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
     let tags = tagged_track();
 
-    let resolution = resolve_value_routes(&client, &RouteRequest::from_tags(&tags), false);
+    let resolution = resolve_value_routes(&client, &RouteRequest::from_tags(&tags));
 
     assert_eq!(resolution.source, ValueRoutesSource::MusicIndexApi);
     let routes_json = resolution
@@ -230,8 +230,7 @@ fn musicindex_track_404_falls_back_to_embedded_routes() -> Result<()> {
     )])?;
     let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
 
-    let resolution =
-        resolve_value_routes(&client, &RouteRequest::from_tags(&tagged_track()), false);
+    let resolution = resolve_value_routes(&client, &RouteRequest::from_tags(&tagged_track()));
 
     assert_eq!(resolution.source, ValueRoutesSource::EmbeddedId3);
     assert_eq!(
@@ -252,7 +251,7 @@ fn musicindex_unreachable_api_falls_back_to_embedded_without_waiting_for_timeout
     let request = RouteRequest::from_tags(&tagged_track());
 
     let started = Instant::now();
-    let resolution = resolve_value_routes(&client, &request, false);
+    let resolution = resolve_value_routes(&client, &request);
     let elapsed = started.elapsed();
 
     assert_eq!(resolution.source, ValueRoutesSource::EmbeddedId3);
@@ -268,7 +267,7 @@ fn musicindex_unreachable_api_falls_back_to_embedded_without_waiting_for_timeout
         "fallback took {elapsed:?} against {base_url}"
     );
 
-    let mut resolver = ValueRouteResolver::new(true, base_url, Duration::from_secs(5), false)?;
+    let mut resolver = ValueRouteResolver::new(true, base_url, Duration::from_secs(5))?;
     let started = Instant::now();
     let status = resolver.request(1, &tagged_track());
 
@@ -290,7 +289,7 @@ fn musicindex_no_embedded_frame_and_no_api_routes_omits_value_routes_line() -> R
     )])?;
     let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
 
-    let resolution = resolve_value_routes(&client, &RouteRequest::from_tags(&tags), false);
+    let resolution = resolve_value_routes(&client, &RouteRequest::from_tags(&tags));
     let updated = apply_resolution_to_tags(&tags, &resolution);
     let rendered = render_metadata_text_with_routes(
         TrackDisplay {
@@ -320,7 +319,7 @@ fn musicindex_empty_or_missing_api_routes_are_not_rendered_as_authoritative() ->
         )])?;
         let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
 
-        let resolution = resolve_value_routes(&client, &RouteRequest::from_tags(&tags), false);
+        let resolution = resolve_value_routes(&client, &RouteRequest::from_tags(&tags));
         let updated = apply_resolution_to_tags(&tags, &resolution);
         let rendered = render_metadata_text_with_routes(
             TrackDisplay {
@@ -405,8 +404,7 @@ fn musicindex_repeat_track_uses_cache_without_second_api_request() -> Result<()>
             body: api_body("Cached API Alice"),
         },
     )])?;
-    let mut resolver =
-        ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1), false)?;
+    let mut resolver = ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1))?;
     let tags = tagged_track();
 
     assert_eq!(resolver.request(1, &tags), RouteRequestStatus::Spawned);
@@ -470,8 +468,7 @@ fn mixxx_fresh_item_links_take_priority_over_wpay() -> Result<()> {
             ),
         },
     )])?;
-    let mut resolver =
-        ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1), false)?;
+    let mut resolver = ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1))?;
     let tags = tagged_track();
     assert_eq!(resolver.request(1, &tags), RouteRequestStatus::Spawned);
     let result = wait_for_result(&mut resolver, Duration::from_secs(2))?;
@@ -518,8 +515,7 @@ fn mixxx_uses_feed_links_when_track_links_are_empty() -> Result<()> {
             },
         ),
     ])?;
-    let mut resolver =
-        ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1), false)?;
+    let mut resolver = ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1))?;
     let tags = tagged_track();
     assert_eq!(resolver.request(1, &tags), RouteRequestStatus::Spawned);
     let result = wait_for_result(&mut resolver, Duration::from_secs(2))?;
@@ -558,8 +554,7 @@ fn mixxx_wpay_fallback_covers_missing_and_failed_lookups() -> Result<()> {
             },
         ),
     ])?;
-    let mut resolver =
-        ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1), false)?;
+    let mut resolver = ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1))?;
     let file = file_funding("https://file.example/pay");
     assert_eq!(
         resolver.request(1, &tagged_track()),
@@ -578,7 +573,7 @@ fn mixxx_wpay_fallback_covers_missing_and_failed_lookups() -> Result<()> {
     );
 
     let failed_base = unused_local_base_url()?;
-    let mut failed = ValueRouteResolver::new(true, failed_base, Duration::from_secs(1), false)?;
+    let mut failed = ValueRouteResolver::new(true, failed_base, Duration::from_secs(1))?;
     assert_eq!(
         failed.request(2, &tagged_track()),
         RouteRequestStatus::Spawned
@@ -591,8 +586,7 @@ fn mixxx_wpay_fallback_covers_missing_and_failed_lookups() -> Result<()> {
     );
     assert!(failed_display["track"]["funding"][0].get("label").is_none());
 
-    let mut disabled =
-        ValueRouteResolver::new(false, server.base_url(), Duration::from_secs(1), false)?;
+    let mut disabled = ValueRouteResolver::new(false, server.base_url(), Duration::from_secs(1))?;
     assert_eq!(
         disabled.request(3, &tagged_track()),
         RouteRequestStatus::Disabled
@@ -612,8 +606,7 @@ fn mixxx_wpay_fallback_covers_missing_and_failed_lookups() -> Result<()> {
         tags: Vec::new(),
         duration: None,
     };
-    let mut no_key =
-        ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1), false)?;
+    let mut no_key = ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1))?;
     assert_eq!(
         no_key.request(4, &one_guid),
         RouteRequestStatus::NoLookupKey
@@ -648,8 +641,7 @@ fn mixxx_pending_and_late_funding_keep_the_same_play_id_and_routes() -> Result<(
             ),
         },
     )])?;
-    let mut resolver =
-        ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1), false)?;
+    let mut resolver = ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1))?;
     let tags = tagged_track();
     let original_routes = tags.musicindex_value("Value Routes").map(str::to_owned);
     let file = file_funding("https://file.example/pay");
@@ -793,8 +785,7 @@ fn mixxx_caches_feed_funding_across_tracks_of_one_feed() -> Result<()> {
             }
         }
     })?;
-    let mut resolver =
-        ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1), false)?;
+    let mut resolver = ValueRouteResolver::new(true, server.base_url(), Duration::from_secs(1))?;
     assert_eq!(
         resolver.request(1, &tagged_track()),
         RouteRequestStatus::Spawned

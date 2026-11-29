@@ -16,15 +16,13 @@ type FeedFundingCache = Arc<Mutex<HashMap<String, Vec<FundingLink>>>>;
 pub fn resolve_value_routes(
     client: &RouteServiceClient,
     request: &RouteRequest,
-    verbose: bool,
 ) -> RouteResolution {
-    resolve_value_routes_with_feed_cache(client, request, verbose, None)
+    resolve_value_routes_with_feed_cache(client, request, None)
 }
 
 fn resolve_value_routes_with_feed_cache(
     client: &RouteServiceClient,
     request: &RouteRequest,
-    verbose: bool,
     feed_cache: Option<&FeedFundingCache>,
 ) -> RouteResolution {
     let (Some(feed_guid), Some(track_guid)) =
@@ -66,11 +64,14 @@ fn resolve_value_routes_with_feed_cache(
             resolution
         }
         Err(error) => {
-            if verbose {
-                eprintln!(
-                    "warning: MusicIndex track route lookup failed for {track_guid}: {error:#}"
-                );
-            }
+            // Journeys item 5: a lookup fault is a warning at the default
+            // log level, because the track then pays the routes of its file.
+            tracing::warn!(
+                %feed_guid,
+                %track_guid,
+                error = %format!("{error:#}"),
+                "route lookup failed; the track uses the routes of its file"
+            );
             request.embedded_resolution()
         }
     }
@@ -173,16 +174,10 @@ pub struct ValueRouteResolver {
     feed_cache: FeedFundingCache,
     tx: Sender<ResolvedRouteResult>,
     rx: Receiver<ResolvedRouteResult>,
-    verbose: bool,
 }
 
 impl ValueRouteResolver {
-    pub fn new(
-        enabled: bool,
-        base_url: impl Into<String>,
-        timeout: Duration,
-        verbose: bool,
-    ) -> Result<Self> {
+    pub fn new(enabled: bool, base_url: impl Into<String>, timeout: Duration) -> Result<Self> {
         let (tx, rx) = mpsc::channel();
         Ok(Self {
             enabled,
@@ -191,7 +186,6 @@ impl ValueRouteResolver {
             feed_cache: Arc::new(Mutex::new(HashMap::new())),
             tx,
             rx,
-            verbose,
         })
     }
 
@@ -221,10 +215,9 @@ impl ValueRouteResolver {
         let cache = Arc::clone(&self.cache);
         let feed_cache = Arc::clone(&self.feed_cache);
         let tx = self.tx.clone();
-        let verbose = self.verbose;
         thread::spawn(move || {
             let resolution =
-                resolve_value_routes_with_feed_cache(&client, &request, verbose, Some(&feed_cache));
+                resolve_value_routes_with_feed_cache(&client, &request, Some(&feed_cache));
             if resolution.source == ValueRoutesSource::MusicIndexApi {
                 cache_resolution(&cache, &request, &resolution);
             }
@@ -315,7 +308,7 @@ mod tests {
             duration: None,
         };
         let mut resolver =
-            ValueRouteResolver::new(true, "http://127.0.0.1:1", Duration::from_secs(1), false)?;
+            ValueRouteResolver::new(true, "http://127.0.0.1:1", Duration::from_secs(1))?;
 
         assert_eq!(resolver.request(1, &tags), RouteRequestStatus::NoLookupKey);
         assert!(resolver.drain().is_empty());

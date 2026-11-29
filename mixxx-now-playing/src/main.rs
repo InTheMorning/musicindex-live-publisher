@@ -28,7 +28,7 @@ use now_playing_drop::{
     sink::{OutputFile, Presence, remove_file_if_exists},
 };
 
-use mixxx_now_playing::tags::{read_tags, read_tags_with_picture};
+use mixxx_now_playing::row_tags::read_row_tags;
 use signal_hook::consts::signal::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use std::cell::RefCell;
@@ -392,12 +392,8 @@ impl<'a> Runtime<'a> {
         // present behavior.
         now_playing.set(Presence::Present(String::new()))?;
         metadata.set(Presence::Absent)?;
-        let resolver = ValueRouteResolver::new(
-            !cli.no_api,
-            &config.musicindex_endpoint,
-            cli.api_timeout,
-            cli.verbose,
-        )?;
+        let resolver =
+            ValueRouteResolver::new(!cli.no_api, &config.musicindex_endpoint, cli.api_timeout)?;
         let watcher = HistoryWatcher::open(&config.db_file)?;
         // ADR 0008 §The Display State: the display state is `null` at
         // startup.
@@ -704,7 +700,12 @@ impl<'a> Runtime<'a> {
             // The producer reads only its stream duration here. It never
             // reads a MusicIndex tag of this file. So it can never take a
             // route from it, also when the file holds one.
-            let duration = read_tags(&row.path).ok().and_then(|tags| tags.duration);
+            // A file that the producer cannot read gives one warning here,
+            // and no second read for the picture.
+            let (duration, artwork) = match read_row_tags(&row.path, false) {
+                Some((tags, _)) => (tags.duration, ArtworkInput::File),
+                None => (None, ArtworkInput::Unreadable),
+            };
             self.state.clear();
             self.set_non_payable_current(row, duration);
             return self.apply_row(
@@ -713,26 +714,15 @@ impl<'a> Runtime<'a> {
                     expiry: self.make_expiry(now, duration),
                 },
                 row,
-                ArtworkInput::File,
+                artwork,
             );
         }
 
         // With the display output on, the one tag read of the row also
         // gives the picture. Both functions give the same tags.
-        let read = if self.display.is_some() {
-            read_tags_with_picture(&row.path)
-        } else {
-            read_tags(&row.path).map(|tags| (tags, None))
-        };
-        let (tags, picture) = match read {
-            Ok(read) => read,
-            Err(error) => {
-                if self.cli.verbose {
-                    eprintln!(
-                        "warning: could not read tags from {}: {error:#}",
-                        row.path.display()
-                    );
-                }
+        let (tags, picture) = match read_row_tags(&row.path, self.display.is_some()) {
+            Some(read) => read,
+            None => {
                 // ADR 0014: a V4V row with tags the producer cannot read
                 // follows the non-V4V path. It is not payable.
                 self.state.clear();
