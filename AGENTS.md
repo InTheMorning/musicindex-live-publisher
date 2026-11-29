@@ -1,9 +1,11 @@
 # musicindex-live-publisher Agent Guidelines
 
-This repository holds two binaries. `musicindex-live-publisher` is a headless
+This repository holds four binaries. `musicindex-live-publisher` is a headless
 service that reads now-playing drop files and sends live value payloads to a
 MusicIndex relay. `mixxx-now-playing` is a producer that reports the track that
-Mixxx plays.
+Mixxx plays. `liquidsoap-now-playing` is the producer of an AzuraCast station.
+`station-import` makes the song and episode files of a station.
+`docs/architecture/internal-map.md` shows the six crates.
 
 Read `docs/architecture/broadcast-chain-boundaries.md` before a change that
 crosses a repository boundary.
@@ -61,8 +63,8 @@ packet.
 - ADR 0010, the live value payload of the model server, has the status
   `Accepted`. It adds `line`, `author` and `podcastName` to the payload, and a
   drop file version 2 with the album and `play_id`. It adds no `link`. Its
-  two packets are implemented. The producer writes version 2, and the
-  publisher reads version 2 only. The app check is open.
+  two packets are implemented. ADR 0014 replaces version 2 with version 3.
+  The app check is open.
 - ADR 0011, the relay applies the stream delay, has the status `Accepted`. Its
   two packets are implemented. The publisher sends each block and display
   state at once, with `Listener-Delay-Secs`. Its review passed for each
@@ -261,7 +263,7 @@ packet.
 ```bash
 cargo build --release              # Production build
 cargo build                        # Debug build
-cargo test --workspace             # All tests in both crates
+cargo test --workspace             # All tests in the six crates
 cargo test --test golden           # One integration test file
 cargo fmt --all -- --check         # Check formatting
 cargo fmt --all                    # Auto-format
@@ -278,9 +280,9 @@ request. Change a command here and in the workflow in the same commit.
 `--bar-from 0019` to the guard. The guard requires a `- Bar:` line in each
 current ADR from number 0019. On CI the runner has no `~/.agents`, and the test passes without the guard.
 
-The workspace holds the publisher at the root and `mixxx-now-playing` as a
-member. Always pass `--workspace` so a change in one crate cannot break the
-other without a failure.
+The workspace holds the publisher at the root and five member crates. Always
+pass `--workspace` so a change in one crate cannot break a different crate
+without a failure.
 
 ## Conventions
 
@@ -365,7 +367,8 @@ This service routes money. These rules are not style preferences.
 - Never place a token in a log line, in an error message, in a command
   argument, or in a `Debug` output. `PublisherTarget` and `RelayTarget` have
   manual `Debug` implementations for this reason. Keep them.
-- Only `provision --json` prints a token, because the caller must store it.
+- No command prints a token (ADR 0004). `provision` writes the token to the token file
+  and prints the path of the file.
 
 ### 6. Output Safety
 
