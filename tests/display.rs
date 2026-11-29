@@ -389,6 +389,7 @@ fn relay_target(endpoint: &str) -> RelayTarget {
         endpoint: endpoint.to_owned(),
         event_id: "event-guid".to_owned(),
         token: TOKEN.to_owned(),
+        dead_block: musicindex_live_publisher::DeadBlockSettings::default(),
         listener_delay_secs: 0,
     }
 }
@@ -2507,6 +2508,34 @@ fn a_dropped_payload_stops_the_second_send_of_an_older_play() -> Result<()> {
     stub.expect_quiet(Duration::from_millis(300))?;
 
     assert_eq!(stub.of(Route::Metadata).len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_dropped_second_send_of_the_same_value_does_not_publish_a_dead_block() -> Result<()> {
+    let stub = Stub::start(
+        vec![
+            (Route::Metadata, accepted_with_interval(1, 60)),
+            (Route::Metadata, error_reply(413, "payload_too_large")),
+        ],
+        false,
+    )?;
+    let publisher = start(&stub)?;
+    publisher.publish(payable_payload("play-1", "block-1"))?;
+    stub.wait_for(Route::Metadata, 1)?;
+    publisher.publish_display(entry(paired_track(
+        "Artist - Track",
+        "play-1",
+        Some(Artwork::Url("https://img.example/a.jpg".to_owned())),
+    )));
+    stub.wait_for(Route::Metadata, 2)?;
+    stub.wait_for(Route::Display, 1)?;
+    stub.expect_quiet(Duration::from_millis(300))?;
+
+    let bodies = metadata_bodies(&stub);
+    assert_eq!(bodies.len(), 2);
+    assert_eq!(bodies[0]["value"], bodies[1]["value"]);
+    assert_ne!(bodies[1]["title"], "No V4V track playing");
     Ok(())
 }
 

@@ -1,12 +1,36 @@
 # Publish Order Task 002: A Dropped Track Payload Gives The Dead Block
 
-Status: Open - 2026-11-28. ADR 0029 §Publisher Behavior and ADR 0033 govern this task.
+Status: Implemented - 2026-11-28. ADR 0029 §Publisher Behavior and ADR 0033 govern this task.
 
 Each criterion is mechanical. No visual check applies to this task.
 
 Operator choice, 2026-11-28: this task corrects a defect. ADR 0029 §Publisher Behavior states that the publisher
 "does not keep the block of the last track, because that block pays the last artist". A dropped payload breaks that
 rule, so the task has no new ADR.
+
+## Result
+
+- `publish_or_dead` in `src/relay.rs` sends a payload with `run_publish` and applies the rule of this task. Each path
+  that sends a payload uses it: the worker loop, the second send, the `Publish` arm of `run_keepalive` and
+  `republish_last_accepted`. Thus a newer payload that replaces a second send or a republish during a retry also gets
+  the rule.
+- The review of 2026-11-28 gave two changes of the rule. Each has a test that fails without it:
+  - A dropped dead block of the watcher also stops the keepalive when `last_accepted` is not the dead block.
+  - A newer payload that replaces the dead block of this rule in its retry gets the rule again.
+- Open, from the same review:
+  - A relay reply that the publisher cannot read gives `Dropped` and no show log entry. This occurred before this task.
+    The rule then sends the dead block, which is safe.
+  - Two tests can pass with no test of the rule if a thread stops for more than their quiet time:
+    `relay_dropped_dead_block_stops_keepalive_until_a_publish_succeeds` and
+    `a_dropped_second_send_of_the_same_value_does_not_publish_a_dead_block`. They cannot fail by error.
+- `dead_payload_with_log` is in `src/livevalue.rs`. The watcher and the payload worker use it.
+- `RelayTarget` has the field `dead_block`.
+- Seven new tests in `tests/relay.rs` fail when `publish_or_dead` does not apply the rule. The new second send test in
+  `tests/display.rs` passes in the two conditions.
+- Operator choice, 2026-11-28: two existing tests got a changed setup and no changed assertion.
+  `relay_worker_survives_a_dropped_payload` now drops a dead block, so no second dead block takes the next reply.
+  `an_oversized_payload_gives_a_dropped_entry` first sends an accepted payload with the same value, so the drop gives
+  no dead block and no `clear` entry.
 
 ## Goal
 

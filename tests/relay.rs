@@ -11,7 +11,7 @@ use anyhow::{Result, anyhow};
 use musicindex_live_publisher::{
     ArtworkImage, DisplayState, ImageMime, LiveValue, LiveValueDestination, LiveValueModel,
     LiveValuePayload, ProducerState, PublishOutcome, PublisherConfig, PublisherTarget, RelayClient,
-    RelayPublisher, RelayTarget, dead_payload, write_token_file,
+    RelayPublisher, RelayTarget, ShowLog, dead_payload, write_token_file,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -248,6 +248,7 @@ fn target_with_delay(endpoint: &str, listener_delay_secs: u64) -> RelayTarget {
         endpoint: endpoint.to_owned(),
         event_id: "event-guid".to_owned(),
         token: "secret-token".to_owned(),
+        dead_block: musicindex_live_publisher::DeadBlockSettings::default(),
         listener_delay_secs,
     }
 }
@@ -487,6 +488,7 @@ fn relay_integration_round_trips_remote_value_against_local_relay() -> Result<()
         endpoint: endpoint.clone(),
         event_id: item.event_id,
         token: item.broadcaster_token,
+        dead_block: musicindex_live_publisher::DeadBlockSettings::default(),
         listener_delay_secs: 0,
     };
     let sent = payload("Integration");
@@ -541,7 +543,7 @@ fn relay_worker_stops_after_fatal_so_the_process_cannot_publish_silently() -> Re
 
 #[test]
 fn relay_worker_survives_a_dropped_payload() -> Result<()> {
-    // 413 drops one oversized payload but the target is still healthy.
+    // The relay drops this dead block, but the worker still accepts later work.
     let server = StubServer::start(vec![response(413), accepted(1)])?;
     let publisher = RelayPublisher::start_with_backoff(
         &config(&server.endpoint),
@@ -549,7 +551,11 @@ fn relay_worker_survives_a_dropped_payload() -> Result<()> {
         Duration::from_millis(20),
     )?;
 
-    publisher.publish(payload("Too Large"))?;
+    publisher.publish(dead_payload(
+        "event-guid",
+        "dead-block",
+        &musicindex_live_publisher::DeadBlockSettings::default(),
+    ))?;
     server.wait_for_requests(1)?;
     publisher.publish(payload("Next Track"))?;
     server.wait_for_requests(1)?;
@@ -561,6 +567,226 @@ fn relay_worker_survives_a_dropped_payload() -> Result<()> {
         "worker should still accept work after 413"
     );
     assert_eq!(requests[1].body["title"], "Next Track");
+    Ok(())
+}
+
+#[test]
+fn relay_dropped_new_track_publishes_the_dead_block() -> Result<()> {
+    let server = StubServer::start(vec![accepted(1), response(413), accepted(2)])?;
+    let publisher = RelayPublisher::start_with_backoff(
+        &config(&server.endpoint),
+        Duration::from_millis(5),
+        Duration::from_millis(20),
+    )?;
+    let mut first = payload("First");
+    first.value.destinations[0].address = Some("03first".to_owned());
+    let mut dropped = payload("Dropped");
+    dropped.value.destinations[0].address = Some("03dropped".to_owned());
+
+    publisher.publish(first)?;
+    server.wait_for_requests(1)?;
+    publisher.publish(dropped)?;
+    server.wait_for_requests(1)?;
+    server.wait_for_requests(1)?;
+
+    let requests = server.requests()?;
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[2].body["title"], "No V4V track playing");
+    assert_eq!(requests[2].body["eventGuid"], "event-guid");
+    assert_ne!(requests[2].body["blockGuid"], requests[0].body["blockGuid"]);
+    assert_ne!(requests[2].body["blockGuid"], requests[1].body["blockGuid"]);
+    assert_eq!(
+        requests[2].body["value"]["destinations"][0]["address"],
+        "no-v4v-track@example.invalid"
+    );
+    Ok(())
+}
+
+#[test]
+fn relay_keepalive_409_republishes_the_dead_block_after_a_dropped_track() -> Result<()> {
+    let server = StubServer::start(vec![
+        accepted_with_interval(1, 1),
+        response(413),
+        accepted_with_interval(2, 1),
+        response(409),
+        accepted_with_interval(3, 1),
+    ])?;
+    let publisher = RelayPublisher::start_with_backoff(
+        &config(&server.endpoint),
+        Duration::from_millis(100),
+        Duration::from_secs(1),
+    )?;
+    publisher.set_producer(ProducerState::Running);
+    let mut first = payload("First");
+    first.value.destinations[0].address = Some("03first".to_owned());
+    let mut dropped = payload("Dropped");
+    dropped.value.destinations[0].address = Some("03dropped".to_owned());
+
+    publisher.publish(first)?;
+    server.wait_for_requests(1)?;
+    publisher.publish(dropped)?;
+    server.wait_for_requests(1)?;
+    server.wait_for_requests(3)?;
+
+    let requests = server.requests()?;
+    assert_eq!(requests[3].path, "/v1/liveitems/event-guid/keepalive");
+    assert_eq!(requests[4].body["title"], "No V4V track playing");
+    Ok(())
+}
+
+#[test]
+fn relay_dropped_dead_block_stops_keepalive_until_a_publish_succeeds() -> Result<()> {
+    let server = StubServer::start(vec![
+        accepted_with_interval(1, 1),
+        response(413),
+        response(413),
+        accepted_with_interval(2, 1),
+        metadata(relay_payload(&payload("Next"))?),
+        keepalive_renewed(1),
+    ])?;
+    let publisher = RelayPublisher::start_with_backoff(
+        &config(&server.endpoint),
+        Duration::from_millis(50),
+        Duration::from_millis(100),
+    )?;
+    publisher.set_producer(ProducerState::Running);
+    publisher.publish(payload("First"))?;
+    server.wait_for_requests(1)?;
+    let mut dropped = payload("Dropped");
+    dropped.value.destinations[0].address = Some("03dropped".to_owned());
+    publisher.publish(dropped)?;
+    server.wait_for_requests(2)?;
+
+    server.expect_no_request_within(Duration::from_millis(2200))?;
+    publisher.publish(payload("Next"))?;
+    server.wait_for_requests(3)?;
+    let requests = server.requests()?;
+    assert_eq!(requests.len(), 6);
+    assert_eq!(requests[3].body["title"], "Next");
+    assert_eq!(requests[5].path, "/v1/liveitems/event-guid/keepalive");
+    Ok(())
+}
+
+#[test]
+fn relay_dropped_dead_block_of_the_watcher_stops_the_keepalive_of_a_track() -> Result<()> {
+    let server = StubServer::start(vec![accepted_with_interval(1, 1), response(413)])?;
+    let publisher = RelayPublisher::start_with_backoff(
+        &config(&server.endpoint),
+        Duration::from_millis(50),
+        Duration::from_millis(100),
+    )?;
+    publisher.set_producer(ProducerState::Running);
+    publisher.publish(payload("First"))?;
+    server.wait_for_requests(1)?;
+    publisher.publish(dead_payload(
+        "event-guid",
+        "dead-block",
+        &musicindex_live_publisher::DeadBlockSettings::default(),
+    ))?;
+    server.wait_for_requests(1)?;
+
+    // A keepalive would renew "First" on the relay.
+    server.expect_no_request_within(Duration::from_millis(2500))?;
+    assert_eq!(server.requests()?.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn relay_newer_track_in_the_retry_of_the_dead_block_also_gets_the_dead_block() -> Result<()> {
+    let server = StubServer::start(vec![
+        accepted(1),
+        response(413),
+        response(503),
+        response(413),
+        accepted(2),
+    ])?;
+    let publisher = RelayPublisher::start_with_backoff(
+        &config(&server.endpoint),
+        Duration::from_millis(500),
+        Duration::from_secs(1),
+    )?;
+    publisher.publish(payload("First"))?;
+    server.wait_for_requests(1)?;
+    let mut dropped = payload("Dropped");
+    dropped.value.destinations[0].address = Some("03dropped".to_owned());
+    publisher.publish(dropped)?;
+    // The dropped block, then the dead block that gets 503.
+    server.wait_for_requests(2)?;
+    let mut newer = payload("Newer");
+    newer.value.destinations[0].address = Some("03newer".to_owned());
+    publisher.publish(newer)?;
+    // The newer block that gets 413, then the dead block in its place.
+    server.wait_for_requests(2)?;
+
+    let requests = server.requests()?;
+    assert_eq!(requests.len(), 5);
+    assert_eq!(requests[2].body["title"], "No V4V track playing");
+    assert_eq!(requests[3].body["title"], "Newer");
+    assert_eq!(requests[4].body["title"], "No V4V track playing");
+    assert_ne!(requests[4].body["blockGuid"], requests[2].body["blockGuid"]);
+    Ok(())
+}
+
+#[test]
+fn relay_publish_during_keepalive_retry_replaces_dropped_track_with_dead_block() -> Result<()> {
+    let server = StubServer::start(vec![
+        accepted_with_interval(1, 1),
+        metadata(relay_payload(&payload("First"))?),
+        response(503),
+        response(413),
+        accepted_with_interval(2, 1),
+    ])?;
+    let publisher = RelayPublisher::start_with_backoff(
+        &config(&server.endpoint),
+        Duration::from_millis(500),
+        Duration::from_secs(1),
+    )?;
+    publisher.set_producer(ProducerState::Running);
+    publisher.publish(payload("First"))?;
+    server.wait_for_requests(1)?;
+    server.wait_for_requests(2)?;
+    let mut dropped = payload("Dropped");
+    dropped.value.destinations[0].address = Some("03dropped".to_owned());
+    publisher.publish(dropped)?;
+    server.wait_for_requests(2)?;
+
+    let requests = server.requests()?;
+    assert_eq!(requests.len(), 5);
+    assert_eq!(requests[4].body["title"], "No V4V track playing");
+    Ok(())
+}
+
+#[test]
+fn relay_dropped_track_dead_block_writes_one_clear_show_log_entry() -> Result<()> {
+    let server = StubServer::start(vec![accepted(1), response(413), accepted(2)])?;
+    let state_dir = TempDir::new()?;
+    let log_dir = state_dir.path().join("showlog");
+    let log = Arc::new(ShowLog::open(&log_dir, 365)?);
+    let publisher = RelayPublisher::start_with_show_log(
+        &config(&server.endpoint),
+        Duration::from_millis(5),
+        Duration::from_millis(20),
+        Some(log),
+    )?;
+    publisher.publish(payload("First"))?;
+    server.wait_for_requests(1)?;
+    let mut dropped = payload("Dropped");
+    dropped.value.destinations[0].address = Some("03dropped".to_owned());
+    publisher.publish(dropped)?;
+    server.wait_for_requests(2)?;
+
+    // The worker writes the entry after the relay reply.
+    thread::sleep(Duration::from_millis(300));
+    let files = fs::read_dir(&log_dir)?;
+    let mut entries = Vec::new();
+    for file in files {
+        for line in fs::read_to_string(file?.path())?.lines() {
+            entries.push(serde_json::from_str::<Value>(line)?);
+        }
+    }
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["kind"], "clear");
+    assert_eq!(entries[0]["publish_result"], "accepted");
     Ok(())
 }
 

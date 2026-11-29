@@ -355,6 +355,19 @@ pub fn dead_payload(
     }
 }
 
+/// Builds the dead block for `event_guid` with a new block GUID and the
+/// show log facts of a `clear` entry (ADR 0017, show log task 002) at
+/// `observed_at`. The watcher and the payload worker use it.
+pub(crate) fn dead_payload_with_log(
+    event_guid: &str,
+    settings: &DeadBlockSettings,
+    observed_at: SystemTime,
+) -> LiveValuePayload {
+    let mut payload = dead_payload(event_guid, &uuid::Uuid::new_v4().to_string(), settings);
+    payload.log = Some(LogFacts::clear(observed_at));
+    payload
+}
+
 /// Returns whether `value` is a dead block: only the dead block address, or no
 /// destination. A publisher of the ADR 0031 version can leave a dead block with
 /// no destination on the relay (ADR 0033).

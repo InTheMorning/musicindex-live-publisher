@@ -17,10 +17,10 @@ use reqwest::blocking::Client;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::livevalue::is_dead_block;
+use crate::livevalue::{dead_payload_with_log, is_dead_block};
 use crate::{
-    Artwork, ArtworkImage, DisplayEntry, DisplayState, LiveValuePayload, Pairing, ProducerState,
-    PublishResult, PublisherConfig, PublisherTarget, ShowLog, ShowLogEntry,
+    Artwork, ArtworkImage, DeadBlockSettings, DisplayEntry, DisplayState, LiveValuePayload,
+    Pairing, ProducerState, PublishResult, PublisherConfig, PublisherTarget, ShowLog, ShowLogEntry,
 };
 
 /// Default per-request timeout for relay calls.
@@ -40,6 +40,8 @@ pub struct RelayTarget {
     pub endpoint: String,
     pub event_id: String,
     pub token: String,
+    /// The title and image of this target's dead block.
+    pub dead_block: DeadBlockSettings,
     /// The stream delay of this target, rounded to the nearest second.
     ///
     /// `publish_value` sends this value in the `Listener-Delay-Secs`
@@ -55,6 +57,7 @@ impl fmt::Debug for RelayTarget {
             .field("endpoint", &self.endpoint)
             .field("event_id", &self.event_id)
             .field("token", &"<redacted>")
+            .field("dead_block", &self.dead_block)
             .field("listener_delay_secs", &self.listener_delay_secs)
             .finish()
     }
@@ -68,6 +71,7 @@ impl RelayTarget {
             endpoint: endpoint.to_owned(),
             event_id: target.event_id.clone(),
             token: target.token.clone(),
+            dead_block: target.dead_block.clone(),
             listener_delay_secs: target.listener_delay_secs,
         }
     }
@@ -974,7 +978,10 @@ enum PublishAttempt {
         keepalive_interval: Option<Duration>,
     },
     /// The relay refused the payload outright. The worker keeps running.
-    Dropped,
+    Dropped {
+        payload: Box<LiveValuePayload>,
+        dead_block: bool,
+    },
     /// A fatal relay failure, or the command channel closed. The caller
     /// must stop the worker. A relay-reported fatal outcome has already
     /// recorded the reason in `fatal` before this variant is returned.
@@ -1037,7 +1044,10 @@ fn run_publish(
                     "dropping live value payload"
                 );
                 record_show_log_entry(ctx.show_log, target, &payload, PublishResult::Dropped, None);
-                return PublishAttempt::Dropped;
+                return PublishAttempt::Dropped {
+                    payload: Box::new(payload),
+                    dead_block: false,
+                };
             }
             // A fatal outcome must never leave a live-looking daemon that
             // publishes nothing: the relay would keep serving the last
@@ -1122,7 +1132,10 @@ fn run_publish(
                     %error,
                     "invalid relay publish request; dropping payload"
                 );
-                return PublishAttempt::Dropped;
+                return PublishAttempt::Dropped {
+                    payload: Box::new(payload),
+                    dead_block: false,
+                };
             }
         }
     }
@@ -1310,7 +1323,13 @@ fn run_keepalive(
                     Ok(WorkerCommand::Publish(payload)) => {
                         // A new payload takes priority over a stalled
                         // keepalive retry.
-                        return match run_publish(ctx, *payload, producer_state, waiting) {
+                        return match publish_or_dead(
+                            ctx,
+                            *payload,
+                            last_accepted,
+                            producer_state,
+                            waiting,
+                        ) {
                             PublishAttempt::Accepted {
                                 payload,
                                 keepalive_interval,
@@ -1318,7 +1337,7 @@ fn run_keepalive(
                                 payload,
                                 interval: keepalive_interval,
                             },
-                            PublishAttempt::Dropped => KeepaliveAttempt::Idle,
+                            PublishAttempt::Dropped { .. } => KeepaliveAttempt::Idle,
                             PublishAttempt::Stop => KeepaliveAttempt::Stop,
                         };
                     }
@@ -1390,7 +1409,7 @@ fn republish_last_accepted(
     {
         payload.image = None;
     }
-    match run_publish(ctx, payload, producer_state, waiting) {
+    match publish_or_dead(ctx, payload, last_accepted, producer_state, waiting) {
         PublishAttempt::Accepted {
             payload,
             keepalive_interval,
@@ -1408,8 +1427,71 @@ fn republish_last_accepted(
                 interval: keepalive_interval,
             }
         }
-        PublishAttempt::Dropped => KeepaliveAttempt::Idle,
+        PublishAttempt::Dropped { .. } => KeepaliveAttempt::Idle,
         PublishAttempt::Stop => KeepaliveAttempt::Stop,
+    }
+}
+
+/// Publishes `payload` with [`run_publish`], and keeps the relay from the
+/// value of an older block after a drop (ADR 0029 §Publisher Behavior,
+/// publish order task 002).
+///
+/// - The relay drops a block whose value is not the value of
+///   `last_accepted`: the worker publishes the dead block in its place. A
+///   newer payload that replaces that dead block in its retry gets the same
+///   rule.
+/// - The relay drops a second send or a republish, which has the value of
+///   `last_accepted`: no dead block follows.
+/// - The relay drops a dead block while `last_accepted` is a block that is not
+///   the dead block: the result is `Dropped` with `dead_block: true`, and the
+///   caller stops the keepalive. Thus the keepalive does not renew the older
+///   block.
+fn publish_or_dead(
+    ctx: &WorkerContext<'_>,
+    payload: LiveValuePayload,
+    last_accepted: Option<&LiveValuePayload>,
+    producer_state: &mut ProducerState,
+    waiting: &mut VecDeque<WorkerCommand>,
+) -> PublishAttempt {
+    let mut attempt = run_publish(ctx, payload, producer_state, waiting);
+    loop {
+        let dropped = match attempt {
+            PublishAttempt::Dropped { payload, .. } => payload,
+            other => return other,
+        };
+        let same_value = last_accepted.is_some_and(|accepted| accepted.value == dropped.value);
+        if is_dead_block(&dropped.value) {
+            let stale = last_accepted.is_some_and(|accepted| !is_dead_block(&accepted.value));
+            if stale {
+                tracing::error!(
+                    target = %ctx.target.name,
+                    event_id = %ctx.target.event_id,
+                    "the relay dropped the dead block; stopping the keepalive"
+                );
+            }
+            return PublishAttempt::Dropped {
+                payload: dropped,
+                dead_block: stale,
+            };
+        }
+        if same_value {
+            return PublishAttempt::Dropped {
+                payload: dropped,
+                dead_block: false,
+            };
+        }
+        tracing::error!(
+            target = %ctx.target.name,
+            event_id = %ctx.target.event_id,
+            block_guid = %dropped.block_guid,
+            "the relay dropped a new block; publishing the dead block in its place"
+        );
+        let dead = dead_payload_with_log(
+            &dropped.event_guid,
+            &ctx.target.dead_block,
+            SystemTime::now(),
+        );
+        attempt = run_publish(ctx, dead, producer_state, waiting);
     }
 }
 
@@ -1625,7 +1707,13 @@ fn publish_worker(inputs: PublishWorkerInputs, fatal: &Mutex<Option<String>>) {
                     // gets no second send.
                     image_sent_for.clone_from(&payload.play_id);
                 }
-                run_publish(&ctx, payload, &mut producer_state, &mut waiting)
+                publish_or_dead(
+                    &ctx,
+                    payload,
+                    last_accepted.as_ref(),
+                    &mut producer_state,
+                    &mut waiting,
+                )
             }
             WorkerCommand::PayloadImage { play_id, image } => {
                 released = Some((play_id.clone(), image.clone()));
@@ -1659,7 +1747,13 @@ fn publish_worker(inputs: PublishWorkerInputs, fatal: &Mutex<Option<String>>) {
                 // accepted payload gets its facts back for a republish.
                 let facts = second.log.take();
                 image_sent_for = Some(play_id);
-                match run_publish(&ctx, second, &mut producer_state, &mut waiting) {
+                match publish_or_dead(
+                    &ctx,
+                    second,
+                    last_accepted.as_ref(),
+                    &mut producer_state,
+                    &mut waiting,
+                ) {
                     PublishAttempt::Accepted {
                         mut payload,
                         keepalive_interval,
@@ -1694,7 +1788,13 @@ fn publish_worker(inputs: PublishWorkerInputs, fatal: &Mutex<Option<String>>) {
                 last_accepted = Some(*payload);
                 keepalive_interval = interval;
             }
-            PublishAttempt::Dropped => {}
+            PublishAttempt::Dropped {
+                dead_block: true, ..
+            } => {
+                last_accepted = None;
+                keepalive_interval = None;
+            }
+            PublishAttempt::Dropped { .. } => {}
             PublishAttempt::Stop => return,
         }
     }

@@ -442,7 +442,7 @@ fn a_retried_publish_gives_a_retryable_entry_then_an_accepted_entry_with_the_sam
 
 #[test]
 fn an_oversized_payload_gives_a_dropped_entry() -> Result<()> {
-    let server = StubServer::start(vec![error_response(413)])?;
+    let server = StubServer::start(vec![accepted(1), error_response(413)])?;
     let watch_dir = TempDir::new()?;
     let state_dir = TempDir::new()?;
     let drop_path = watch_dir.path().join("default.json");
@@ -464,7 +464,12 @@ fn an_oversized_payload_gives_a_dropped_entry() -> Result<()> {
         },
         Instant::now(),
     )?;
-    publisher.publish(payloads.into_iter().next().expect("one payload"))?;
+    let payload = payloads.into_iter().next().expect("one payload");
+    let mut accepted_payload = payload.clone();
+    accepted_payload.log = None;
+    publisher.publish(accepted_payload)?;
+    server.wait_for_requests(1)?;
+    publisher.publish(payload)?;
     server.wait_for_requests(1)?;
 
     let entries = wait_for_log_entries(state_dir.path(), 1)?;

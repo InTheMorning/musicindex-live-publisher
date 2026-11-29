@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 use anyhow::{Context, Result};
 use uuid::Uuid;
 
-use crate::livevalue::has_payable_routes;
+use crate::livevalue::{dead_payload_with_log, has_payable_routes};
 use crate::{
     DeadBlockSettings, DropFile, LiveValuePayload, LogFacts, ProducerState, dead_payload, parse,
     payload_from_dropfile,
@@ -389,17 +389,4 @@ fn path_identity(path: &Path) -> PathBuf {
 
 fn fresh_guid() -> String {
     Uuid::new_v4().to_string()
-}
-
-/// Builds the dead block for `event_guid` with a fresh block GUID and the
-/// show log facts of a `clear` entry (ADR 0017, show log task 002): the
-/// drop file is gone, or was never there, at `observed_at`.
-fn dead_payload_with_log(
-    event_guid: &str,
-    settings: &DeadBlockSettings,
-    observed_at: SystemTime,
-) -> LiveValuePayload {
-    let mut payload = dead_payload(event_guid, &fresh_guid(), settings);
-    payload.log = Some(LogFacts::clear(observed_at));
-    payload
 }

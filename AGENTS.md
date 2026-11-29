@@ -323,6 +323,9 @@ This service routes money. These rules are not style preferences.
 - **A stale destination sends a listener boost to the wrong artist.** When no
   payable block plays, publish the dead block (ADR 0029). Never leave the last
   track in place.
+  When the relay drops a block with a new value, the payload worker publishes
+  the dead block in its place. When the relay drops a dead block while it
+  holds a track block, the keepalive stops (ADR 0029, publish order task 002).
 - When the MIDI connector is available, a drop file exists only while its
   linked deck plays (ADR 0006).
 - The dead block pays nobody. It has one destination at
