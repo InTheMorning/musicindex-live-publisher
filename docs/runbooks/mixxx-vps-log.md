@@ -27,6 +27,13 @@ These facts come from the files in `~/build/musicindex-stream-test` on 2026-11-2
   `id3_version = 4`. Segments are 4 seconds.
 - `radio.liq` changes no `settings.encoder.metadata` value.
 
+Observed on 2026-11-29 from the public `status-json.xsl` and the `butt` settings of the operator. No setting changed:
+
+- The one source is `/stream`, MP3 at 128 kbit/s and 48000 Hz, with `listenurl` `http://bastone.heycitizen.xyz:8000/stream`.
+  `deploy.sh` and `radio.liq` give the mount `/live`. Thus the VPS uses a value that is not in the stack files. The
+  status page does not show the Icecast `burst-size`. The stack default is 65535 bytes, which is 4.1 s at 128 kbit/s.
+- `butt` sends to port 8000 with TLS, from the PulseAudio device `pulse`.
+
 ## Pending Changes
 
 | # | Change | Owner of the rule | Status |
