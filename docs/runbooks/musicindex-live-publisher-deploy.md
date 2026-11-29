@@ -226,7 +226,8 @@ Check, in order:
 
 ## Make The State Directory
 
-Make the state directory of the publisher before the first start:
+`setup-mixxx-musicindex` makes this directory. Without the script, make
+the state directory of the publisher before the first start:
 
 ```bash
 install -d -m 0700 ~/.local/state/musicindex-live-publisher/mixxx
@@ -267,14 +268,31 @@ A healthy track change logs `published live value payload` with a rising `seq`.
 
 ## Rollback
 
-```bash
-systemctl --user disable --now mixxx-now-playing@mixxx.service
-systemctl --user disable --now musicindex-live-publisher@mixxx.service
-```
+The relay keeps the last payload that it accepted. Stop the producer first,
+so that the publisher sends the dead block (ADR 0029). Stop the publisher
+only after the relay shows the dead block.
 
-The relay keeps serving the last payload it accepted. If that was a track
-rather than the dead block, publish the dead block again before stopping, or
-the ended track keeps collecting boosts.
+1. Stop the producer:
+
+   ```bash
+   systemctl --user disable --now mixxx-now-playing@mixxx.service
+   ```
+
+2. Read the relay value. Use the `event_id` of the configuration:
+
+   ```bash
+   curl -s https://api.musicindex.org/v1/liveitems/<event_id>/remoteValue | python3 -m json.tool
+   ```
+
+   The only destination must be `no-v4v-track@example.invalid` (ADR 0033).
+   If the relay shows a track, do not stop the publisher. Read the publisher
+   log, and do this step again.
+
+3. Stop the publisher:
+
+   ```bash
+   systemctl --user disable --now musicindex-live-publisher@mixxx.service
+   ```
 
 ## Failure Modes
 

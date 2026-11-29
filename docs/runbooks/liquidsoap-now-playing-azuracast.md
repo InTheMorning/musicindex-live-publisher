@@ -375,14 +375,31 @@ Send the `songs/` and `episodes/` folders to the station with its AzuraCast SFTP
 
 ## Rollback
 
-```sh
-systemctl --user disable --now liquidsoap-now-playing@INSTANCE.service
-systemctl --user disable --now musicindex-live-publisher@INSTANCE.service
-```
+When the producer stops, the publisher sends the dead block one time (ADR 0029). Stop the publisher only after the
+relay shows the dead block.
 
-When the producer stops, the publisher sends the dead block one time (ADR 0029). Make sure that the relay shows the
-destination `no-v4v-track@example.invalid` (ADR 0033) before you stop the publisher. To remove the station side, use the section
-"Remove The Changes" of the tutorial.
+1. Stop the producer:
+
+   ```sh
+   systemctl --user disable --now liquidsoap-now-playing@INSTANCE.service
+   ```
+
+2. Read the relay value. Use the `event_id` of the configuration:
+
+   ```sh
+   curl -s https://api.musicindex.org/v1/liveitems/EVENT_ID/remoteValue | python3 -m json.tool
+   ```
+
+   The only destination must be `no-v4v-track@example.invalid` (ADR 0033). If the relay shows a track, do not stop
+   the publisher. Read the publisher log, and do this step again.
+
+3. Stop the publisher:
+
+   ```sh
+   systemctl --user disable --now musicindex-live-publisher@INSTANCE.service
+   ```
+
+To remove the station side, use the section "Remove The Changes" of the tutorial.
 
 ## Failure Modes
 

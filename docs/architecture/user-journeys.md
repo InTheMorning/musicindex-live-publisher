@@ -30,7 +30,7 @@ All runbooks are in `docs/runbooks/`.
 | 3 | In Mixxx, selects the mapping MusicIndex V4V Connector on `VirMIDI 31-0`, and sets Track duplicate distance to `0`. | No sign at this step. The sign comes at step 5. | The producer uses the history-only mode. |
 | 4 | Runs `setup-mixxx-musicindex`. | It shows `Live item provisioned.`, the event ID and two `Started:` lines. | When the configuration names an event that is not a placeholder, the script stops and changes nothing. It offers `--force`. |
 | 5 | Reads the logs of the two units with `journalctl --user`. | The publisher shows `configured publish target`. The producer shows `connector mode`. | The producer shows `history-only mode` and a cause, but no next step. |
-| 6 | Plays a V4V track, then reads the drop file and `/remoteValue` of the relay. | The drop file has the two GUIDs and routes. The publisher shows `published live value payload`. | Without the two GUIDs, the publisher sends the dead block. A tag read fault shows only with `--verbose`. |
+| 6 | Plays a V4V track, then reads the drop file and `/remoteValue` of the relay. | The drop file has the two GUIDs and routes. The publisher shows `published live value payload`. | Without the two GUIDs, the publisher sends the dead block. A tag read fault gives a warning with the path and the cause. |
 | 7 | Opens a podcast app and boosts. | No runbook gives this step. | No runbook gives this step. |
 
 Interruption: if the operator stops step 4 after `provision` and before the
@@ -92,7 +92,7 @@ sequences are different journeys.
 | Incorrect or revoked token | `fatal relay publish failure; stopping publisher`. After 5 starts, the unit is `failed`. | The runbook says "Re-provision". `provision` refuses a token file that exists. The runbook gives no full sequence with `systemctl --user reset-failed`. |
 | The relay does not have the event | HTTP `404`, fatal. | Provision a new event, change `event_id`, and change the RSS feed. |
 | The relay does not have the snapshot | `republishing the last accepted payload`. | None. The publisher recovers at the next keepalive. |
-| Route service is down, Mixxx | Nothing at the default log level. | The producer uses the routes of the file. It does not try again for the current play. |
+| Route service is down, Mixxx | `route lookup failed`, with the two GUIDs. | The producer uses the routes of the file. It does not try again for the current play. |
 | Route service is down, station | `route lookup failed`, with the two GUIDs. | None. The producer tries again after 30 s. A chapter with no route pays nobody. |
 | Mixxx stops | `producer lock freed; publishing the dead block for each target`. | Start Mixxx again. A crash and a usual close show the same lines. |
 | A different instance holds the lock | The message names the holder and says to stop it first. The Mixxx producer exits with status 3, and systemd does not start it again. | Stop the other producer. Do not remove the lock file. |
@@ -102,7 +102,8 @@ sequences are different journeys.
 The list starts with the worst. The rank comes from payment harm first, then
 loss of a token, then loss of air time, then operator work. Each item is an
 observation from the walk, not a decision. A correction that changes behavior
-needs a task or an ADR.
+needs a task or an ADR. A corrected item keeps its number and says where
+the correction is.
 
 1. **The DJ producer can run after the set (J4).** The listener can pay a DJ
    track during station audio. Proposal: one end-of-set procedure with the
@@ -114,8 +115,8 @@ needs a task or an ADR.
    podcast app adds its own buffer, so the block comes nearer to the audio
    there. A delay above `0` makes the block later. The ADR 0037 calculation
    with the measured burst gives 8 s, so it does not apply to the Mixxx path.
-   Proposal: keep the delay at `0` for Mixxx, and tell this in the
-   configuration runbook.
+   Corrected on 2026-11-29: the configuration runbook, §Stream Delay, says
+   to keep the delay at `0` for Mixxx.
 3. **An invalid replacement drop file keeps the last block.** The watcher
    skips an invalid file or an unknown target with a warning
    (`src/watcher.rs`). The last block stays payable while the producer lock
@@ -127,14 +128,18 @@ needs a task or an ADR.
    the message.
 5. **Mixxx payment faults are silent at the default settings (J1 step 6,
    J5).** The tag read fault and the route lookup fault show only with
-   `--verbose`, and the unit does not give `--verbose`. Proposal: a
-   warning at the default log level when a V4V track loses its routes or uses the fallback routes.
+   `--verbose`, and the unit does not give `--verbose`. Corrected on
+   2026-11-29: each fault is a warning at the default log level. An
+   unreadable file gives `cannot read the tags of the track file`, with the
+   path and the cause. A route lookup fault gives `route lookup failed`. The
+   configuration runbook, §Producer Mode In The Log, lists the two lines.
 6. **An interruption during provision can leave a token with no
    configuration (J1 step 4).** Proposal: a resume path that uses the saved
    event and token.
 7. **The rollback steps stop the publisher with the producer.** The two
    runbooks stop the two units in one block. The publisher must send the dead
-   block first. Proposal: a relay check between the two stop commands.
+   block first. Corrected on 2026-11-29: the two rollback sections stop the
+   producer, examine the relay, then stop the publisher.
 8. **A fault in the slot text can stop the station (J3 step 6).** The box has
    no name, and an `INSTANCE` that is not changed fails with no message.
    Proposal: a check of the text before the restart.
@@ -151,14 +156,20 @@ needs a task or an ADR.
     9).** Proposal: one log line for each change of the state, with its cause.
 13. **The configuration runbook names the old unit.** It gives
     `journalctl --user -u mixxx-now-playing`. The unit is
-    `mixxx-now-playing@<instance>.service`.
+    `mixxx-now-playing@<instance>.service`. Corrected on 2026-11-29.
 14. **The display procedure starts only the producer again.** The publisher
-    reads `display_dir` at startup, so it must also start again.
+    reads `display_dir` at startup, so it must also start again. Corrected
+    on 2026-11-29: the procedure restarts the two units.
 15. **The install message gives the setup command before the reboot.**
-    `setup-mixxx-musicindex` stops when the card is missing.
+    `setup-mixxx-musicindex` stops when the card is missing. Corrected on
+    2026-11-29: the message gives the reboot as step 1.
 16. **The upload step has no command and no sign (J3 step 3).**
 17. **`setup-mixxx-musicindex` does not make the state folder.** The deploy
-    runbook makes it before the first start.
+    runbook makes it before the first start. Without the folder, systemd 254
+    or a subsequent version makes it a link to the configuration folder.
+    The show log then goes into the folder of the token file. Corrected on 2026-11-29: the
+    script makes the folder before it writes the configuration. A test in
+    `tests/setup_helper.rs` examines it.
 
 ## Over-The-Shoulder Tasks
 

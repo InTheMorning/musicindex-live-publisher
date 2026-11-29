@@ -230,7 +230,12 @@ To turn on the display output for a target with a reserved event:
 1. Add this line to the `[[target]]` stanza named `default`:
    `display_dir = "$XDG_RUNTIME_DIR/musicindex-live-publisher/mixxx/display"`.
    Write the path of `$XDG_RUNTIME_DIR` in full in the file.
-2. Restart `mixxx-now-playing@mixxx.service`.
+2. Restart the publisher and the producer. The publisher reads
+   `display_dir` only at startup.
+
+   ```bash
+   systemctl --user restart musicindex-live-publisher@mixxx.service mixxx-now-playing@mixxx.service
+   ```
 
 The packaged template unit has no `--display-dir` option. The producer reads
 `display_dir` from the config (ADR 0021). The template `RuntimeDirectory=`
@@ -419,6 +424,16 @@ Measuring it:
 butt's own song-update delay is a different term. It shifts the icecast title
 only, and does not substitute for this setting. If you have one configured,
 measure with it in place rather than adding the two together.
+
+For the Mixxx stream, keep the delay at `0`. `setup-mixxx-musicindex`
+writes no delay, so the delay is `0`. On 2026-11-29 the block came 2.4 s
+after a stream client received a clean hard cut (`mixxx-vps-log.md`). A
+podcast app adds its own buffer, so the block comes nearer to the audio
+there.
+
+A delay above `0` adds more time between the audio and the block. Do not
+calculate the Mixxx delay with the formula of ADR 0037. With the measured
+burst, that formula gives 8 s.
 
 Verify the running value in the journal. The service logs one
 `configured publish target` line per target at startup, carrying
@@ -800,7 +815,7 @@ time. See
 Show the producer log:
 
 ```bash
-journalctl --user -u mixxx-now-playing
+journalctl --user -u mixxx-now-playing@mixxx.service
 ```
 
 The producer writes these lines at the default log level `info`:
@@ -813,6 +828,12 @@ The producer writes these lines at the default log level `info`:
   - `NoHeartbeat`: no heartbeat arrived in the last 3 seconds.
   - `UnknownVersion`: the heartbeat gives a protocol version that the
     producer does not know.
+- `cannot read the tags of the track file`, at level `WARN`: the producer
+  cannot read the file of the history row. The `path` and `error` fields give
+  the file and the cause. The track is not payable and has no picture. A
+  file in `/tmp` is an example: `PrivateTmp=` hides it from the unit.
+- `route lookup failed`, at level `WARN`: the route service gave no answer
+  for the two GUIDs. The track pays the routes of its file.
 
 Set `RUST_LOG` in the unit environment to change the log level.
 
