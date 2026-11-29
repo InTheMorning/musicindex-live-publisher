@@ -43,6 +43,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tracing_subscriber::EnvFilter;
 
+/// ADR 0046 §The Play Marker assigns a distinct ICY title to each play.
+const PLAY_MARKER: char = '\u{2060}';
+
 fn main() -> Result<()> {
     let args: Vec<OsString> = std::env::args_os().collect();
     // ADR 0007: the command needs no producer options, no configuration and
@@ -362,6 +365,10 @@ struct Runtime<'a> {
     row_artwork: Option<Artwork>,
     /// True after a new history row, until the display output gets it.
     row_artwork_changed: bool,
+    /// The last line written to the song file (ADR 0046).
+    last_song_line: String,
+    /// The line for the current play, keyed by its display identity (ADR 0046).
+    current_display_line: Option<(u64, String)>,
 }
 
 impl<'a> Runtime<'a> {
@@ -370,6 +377,10 @@ impl<'a> Runtime<'a> {
         ensure_output_parent(&config.id3_file)?;
         let mut now_playing = OutputFile::new(&config.txt_file);
         let mut metadata = OutputFile::new(&config.id3_file);
+        let last_song_line = fs::read_to_string(&config.txt_file)
+            .ok()
+            .and_then(|contents| contents.lines().next().map(str::to_owned))
+            .unwrap_or_default();
         // ADR 0008 §The Song File For `butt`: the song file holds no text at
         // startup. It is never deleted. The metadata (drop) file keeps its
         // present behavior.
@@ -409,6 +420,8 @@ impl<'a> Runtime<'a> {
             display,
             row_artwork: None,
             row_artwork_changed: false,
+            last_song_line,
+            current_display_line: None,
         })
     }
 
@@ -498,19 +511,51 @@ impl<'a> Runtime<'a> {
     fn apply_display_change(&mut self) -> Result<()> {
         let change = self.coordinator.take_display_change();
         if let Some(state) = change.as_ref() {
-            let line = match state {
-                DisplayState::Track { artist, title, .. } => {
-                    render_now_playing_line(artist, title, self.cli.strip_hyphens)
-                }
+            let line = self.song_line_for_display_state(state);
+            self.now_playing.set(Presence::Present(line))?;
+            self.last_song_line = match state {
+                DisplayState::Track { .. } => self
+                    .current_display_line
+                    .as_ref()
+                    .map(|(_, line)| line.clone())
+                    .unwrap_or_default(),
                 DisplayState::Null => String::new(),
             };
-            self.now_playing.set(Presence::Present(line))?;
         }
         let artwork_changed = std::mem::take(&mut self.row_artwork_changed);
         if change.is_some() || artwork_changed {
             self.apply_display_output();
         }
         Ok(())
+    }
+
+    /// Gives the stored song line for a display state (ADR 0046).
+    fn song_line_for_display_state(&mut self, state: &DisplayState) -> String {
+        match state {
+            DisplayState::Track {
+                artist,
+                title,
+                play,
+                ..
+            } => {
+                let line = self
+                    .current_display_line
+                    .as_ref()
+                    .filter(|(current, _)| current == play)
+                    .map(|(_, line)| line.clone())
+                    .unwrap_or_else(|| {
+                        let mut line =
+                            render_now_playing_line(artist, title, self.cli.strip_hyphens);
+                        if !self.last_song_line.ends_with(PLAY_MARKER) {
+                            line.push(PLAY_MARKER);
+                        }
+                        line
+                    });
+                self.current_display_line = Some((*play, line.clone()));
+                line
+            }
+            DisplayState::Null => String::new(),
+        }
     }
 
     /// Writes `display.json` from the display state and the artwork of the
@@ -524,9 +569,17 @@ impl<'a> Runtime<'a> {
                 artist,
                 title,
                 album,
+                play,
                 ..
             } => {
-                let song_line = render_now_playing_line(&artist, &title, self.cli.strip_hyphens);
+                let Some((_, song_line)) = self
+                    .current_display_line
+                    .as_ref()
+                    .filter(|(current_play, _)| current_play == &play)
+                else {
+                    return;
+                };
+                let song_line = song_line.clone();
                 // ADR 0039: the display `play_id` is the `play_id` of the
                 // drop file of this play. Since ADR 0014, a non-payable track
                 // has a drop file with a `play_id` too, so it gets one here.
@@ -982,6 +1035,80 @@ impl Drop for ShutdownCleanup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn artwork_only_change_keeps_display_song_line_adr_0046() -> Result<()> {
+        let temp = tempfile::TempDir::new()?;
+        let db_file = temp.path().join("mixxx.sqlite");
+        let connection = rusqlite::Connection::open(&db_file)?;
+        connection.execute_batch(
+            "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER);
+             CREATE TABLE Playlists (id INTEGER PRIMARY KEY, hidden INTEGER);
+             CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, pl_datetime_added TEXT);",
+        )?;
+        drop(connection);
+
+        let display_dir = temp.path().join("display");
+        fs::create_dir_all(&display_dir)?;
+        let cli = cli::Cli {
+            no_api: true,
+            ..cli::Cli::default()
+        };
+        let config = config::ResolvedConfig {
+            db_file,
+            txt_file: temp.path().join("now-playing.txt"),
+            id3_file: temp.path().join("metadata.txt"),
+            v4v_root: temp.path().join("V4Vmusic"),
+            musicindex_endpoint: "https://example.test".to_owned(),
+            target: "default".to_owned(),
+            display_dir: Some(display_dir.clone()),
+        };
+        let mut runtime = Runtime::new(&cli, &config, false)?;
+        runtime.coordinator.history_row(
+            Row::Other {
+                header_duration: None,
+                expiry: Expiry::none(),
+            },
+            DisplayTrack {
+                artist: "Marker Artist".to_owned(),
+                title: "Marker Title".to_owned(),
+                album: None,
+            },
+        );
+        runtime.apply_display_change()?;
+        let song_line = fs::read(&config.txt_file)?;
+
+        let playing = runtime.coordinator.display_state();
+        let stopped_line = runtime.song_line_for_display_state(&DisplayState::Null);
+        assert_eq!(
+            stopped_line, "",
+            "ADR 0046 requires a stopped play to write an empty line"
+        );
+        runtime.last_song_line = stopped_line;
+        assert_eq!(
+            runtime.song_line_for_display_state(&playing).as_bytes(),
+            song_line,
+            "ADR 0046 requires a resumed play to keep its cached song line"
+        );
+
+        runtime.row_artwork_changed = true;
+        runtime.apply_display_change()?;
+
+        assert_eq!(
+            fs::read(&config.txt_file)?,
+            song_line,
+            "ADR 0046 requires an artwork-only update to keep the song line"
+        );
+        let display: serde_json::Value =
+            serde_json::from_slice(&fs::read(display_dir.join("display.json"))?)?;
+        assert_eq!(
+            display["track"]["song_line"].as_str().map(str::as_bytes),
+            Some(song_line.as_slice()),
+            "ADR 0046 requires an artwork-only update to keep display.json song_line"
+        );
+        Ok(())
+    }
 
     #[test]
     fn shutdown_cleanup_writes_null_display() -> Result<()> {

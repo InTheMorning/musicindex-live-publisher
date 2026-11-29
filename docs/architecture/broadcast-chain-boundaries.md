@@ -183,8 +183,6 @@ of these commands, so keep the command-line interface stable.
 ## Decisions Without An Implementation
 
 - ADR 0009 (Accepted): this repository owns the song line that `butt` sends.
-- ADR 0046 (Accepted): the Mixxx producer changes the ICY title at each play,
-  so the Mixxx path needs no tagger. No implementation exists.
 - ADR 0015 (Accepted): HitIt starts a talk break or a live set through
   `segment` commands. It needs a HitIt ADR first.
 - ADR 0036 (Accepted): the HLS stream carries the picture one time for each

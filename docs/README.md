@@ -404,7 +404,7 @@ Packets for the segment rule. ADR 0045 governs them.
 Packets for the play marker. ADR 0046 governs them.
 
 - [001 — The Mixxx producer changes the song line at each play](tasks/play-marker-task-001-song-line-marker.md)
-  — Ready - 2026-11-29
+  — Implemented - 2026-11-29
 
 Packets for the publish order. ADR 0034 and ADR 0011 govern them.
 

@@ -100,6 +100,8 @@ pub enum DisplayState {
         v4v: bool,
         /// The album of the history row (ADR 0013).
         album: Option<String>,
+        /// The identity of this history row (ADR 0046).
+        play: u64,
     },
 }
 
@@ -209,6 +211,7 @@ struct CurrentRow {
 #[derive(Debug, Clone)]
 struct DisplayRow {
     track: DisplayTrack,
+    play: u64,
     v4v: bool,
     links: RowLink,
     /// True when the track shows.
@@ -233,6 +236,7 @@ pub struct Coordinator {
     present: bool,
     skip_next_row: bool,
     display_row: Option<DisplayRow>,
+    next_display_play: u64,
     /// The display state that `take_display_change` gave last.
     display_given: DisplayState,
 }
@@ -260,6 +264,7 @@ impl Coordinator {
             present: false,
             skip_next_row: false,
             display_row: None,
+            next_display_play: 0,
             display_given: DisplayState::Null,
         }
     }
@@ -323,6 +328,7 @@ impl Coordinator {
                 title: display.track.title.clone(),
                 v4v: display.v4v,
                 album: display.track.album.clone(),
+                play: display.play,
             },
             _ => DisplayState::Null,
         }
@@ -360,8 +366,10 @@ impl Coordinator {
         };
         // In the history-only mode, the track shows until the next row.
         let shown = self.mode == KnownMode::HistoryOnly || link.is_some();
+        self.next_display_play = self.next_display_play.wrapping_add(1);
         self.display_row = Some(DisplayRow {
             track,
+            play: self.next_display_play,
             v4v: matches!(row, Row::V4v { .. }),
             links: RowLink::at_row(link),
             shown,
@@ -936,6 +944,41 @@ mod tests {
         assert_eq!(coordinator.update(at(start, 2100)), vec![write(200)]);
         assert!(coordinator.file_present());
         assert_eq!(coordinator.update(at(start, 3000)), vec![]);
+    }
+
+    #[test]
+    fn connector_display_stop_and_resume_keep_one_play_identity_adr_0046() {
+        let start = Instant::now();
+        let mut coordinator = deck_2_plays(start);
+        coordinator.history_row(v4v_row(start, 200), track("A"));
+        let playing = coordinator.display_state();
+        assert_eq!(
+            coordinator.take_display_change(),
+            Some(playing.clone()),
+            "ADR 0046 expects the first display state for this play"
+        );
+
+        set_play(&mut coordinator, 2, false, start);
+        coordinator.update(start);
+        assert_eq!(
+            coordinator.display_state(),
+            DisplayState::Null,
+            "ADR 0046 expects a stopped play to clear its display state"
+        );
+        assert_eq!(
+            coordinator.take_display_change(),
+            Some(DisplayState::Null),
+            "ADR 0046 expects the stop to report Null"
+        );
+
+        set_play(&mut coordinator, 2, true, at(start, 100));
+        coordinator.update(at(start, 100));
+        coordinator.update(at(start, 2100));
+        assert_eq!(
+            coordinator.display_state(),
+            playing,
+            "ADR 0046 requires a resumed play to keep its identity and song line"
+        );
     }
 
     /// Mixxx sets `play` to 0 and then to 1 when a load into the linked deck
@@ -1615,11 +1658,16 @@ mod tests {
     }
 
     fn shown(name: &str, v4v: bool) -> DisplayState {
+        shown_play(name, v4v, 1)
+    }
+
+    fn shown_play(name: &str, v4v: bool, play: u64) -> DisplayState {
         DisplayState::Track {
             artist: format!("{name} Artist"),
             title: format!("{name} Title"),
             v4v,
             album: None,
+            play,
         }
     }
 
@@ -1806,7 +1854,11 @@ mod tests {
         other_row(&mut coordinator, "A");
         assert_eq!(coordinator.display_state(), DisplayState::Null);
         other_row(&mut coordinator, "B");
-        assert_eq!(coordinator.display_state(), shown("B", false));
+        assert_eq!(
+            coordinator.display_state(),
+            shown_play("B", false, 2),
+            "ADR 0046 requires a new identity for the next history row"
+        );
     }
 
     #[test]
@@ -1907,7 +1959,11 @@ mod tests {
         let mut coordinator = other_linked_deck_2(start);
         outage(&mut coordinator, start);
         other_row(&mut coordinator, "B");
-        assert_eq!(coordinator.display_state(), shown("B", false));
+        assert_eq!(
+            coordinator.display_state(),
+            shown_play("B", false, 2),
+            "ADR 0046 requires a new identity for the next history row"
+        );
 
         heartbeat_returns(&mut coordinator, at(start, 5000));
         complete_state(&mut coordinator, 2, true, SAMPLES, at(start, 5100));
@@ -1965,7 +2021,11 @@ mod tests {
         // ADR 0014: the non-V4V row keeps the payment link to the same
         // deck, so the file switches with no removal.
         assert_eq!(other_row(&mut coordinator, "A"), vec![write(200)]);
-        assert_eq!(coordinator.display_state(), shown("A", false));
+        assert_eq!(
+            coordinator.display_state(),
+            shown_play("A", false, 2),
+            "ADR 0046 requires a new identity for the next history row"
+        );
         assert!(coordinator.file_present());
     }
 
@@ -1991,7 +2051,31 @@ mod tests {
             other_row(&mut coordinator, "A"),
             vec![Action::WriteFile { duration: None }]
         );
-        assert_eq!(coordinator.display_state(), shown("A", false));
+        assert_eq!(
+            coordinator.display_state(),
+            shown_play("A", false, 2),
+            "ADR 0046 requires a new identity for the next history row"
+        );
+    }
+
+    #[test]
+    fn same_text_history_rows_have_distinct_display_plays_adr_0046() {
+        let mut coordinator = Coordinator::new(false, Instant::now());
+        other_row(&mut coordinator, "A");
+        let first = coordinator
+            .take_display_change()
+            .expect("ADR 0046 first play");
+        other_row(&mut coordinator, "A");
+        let second = coordinator
+            .take_display_change()
+            .expect("ADR 0046 second play");
+        assert_ne!(first, second, "ADR 0046 requires a change for each play");
+        match (first, second) {
+            (DisplayState::Track { play: first, .. }, DisplayState::Track { play: second, .. }) => {
+                assert_ne!(first, second, "ADR 0046 requires distinct play identities");
+            }
+            _ => panic!("ADR 0046 expects track states"),
+        }
     }
 
     #[test]
@@ -2002,6 +2086,10 @@ mod tests {
         other_row(&mut coordinator, "A");
         assert_eq!(coordinator.take_display_change(), Some(shown("A", false)));
         v4v_display_row(&mut coordinator, "V", start, 617);
-        assert_eq!(coordinator.take_display_change(), Some(shown("V", true)));
+        assert_eq!(
+            coordinator.take_display_change(),
+            Some(shown_play("V", true, 2)),
+            "ADR 0046 requires a new identity for the next history row"
+        );
     }
 }

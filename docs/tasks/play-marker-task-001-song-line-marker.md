@@ -1,6 +1,6 @@
 # Play Marker Task 001: The Mixxx Producer Changes The Song Line At Each Play
 
-Status: Ready - 2026-11-29. ADR 0046 governs this task.
+Status: Implemented - 2026-11-29. ADR 0046 governs this task.
 
 Each criterion is mechanical. ADR 0046 §Verification After Implementation has the VPS check and the visual check,
 and this task does not own them.

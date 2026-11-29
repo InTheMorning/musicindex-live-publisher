@@ -56,8 +56,8 @@ packet.
   do not have the same ICY title. The Mixxx path has no tagger and no new
   repository. The marker goes through `butt`, Icecast and the HLS `TIT2` of
   the Mixxx stream (checks of 2026-11-29 in the ADR). The Rainbrook text match
-  keeps U+2060, with no Rainbrook change. No implementation exists. Play
-  marker task 001 is ready.
+  keeps U+2060, with no Rainbrook change. Play marker task 001 implements
+  it. The VPS check and the Rainbrook check of ADR 0046 are open.
 - ADR 0010, the live value payload of the model server, has the status
   `Accepted`. It adds `line`, `author` and `podcastName` to the payload, and a
   drop file version 2 with the album and `play_id`. It adds no `link`. Its

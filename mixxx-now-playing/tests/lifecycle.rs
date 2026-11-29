@@ -67,7 +67,11 @@ fn lifecycle_drop_file_stays_present_for_v4v_and_non_v4v_tracks() -> Result<()> 
 
     db.append_history_row_with_metadata(Some("Test-Artist"), Some("Test-Title"), None, &first_v4v)?;
     run_once(db.path(), &txt_file, &metadata_file, &v4v_root)?;
-    assert_eq!(fs::read_to_string(&txt_file)?, "TestArtist - TestTitle");
+    assert_eq!(
+        fs::read_to_string(&txt_file)?,
+        "TestArtist - TestTitle\u{2060}",
+        "ADR 0046 requires the marker on the first play"
+    );
     assert!(metadata_file.exists());
     assert!(fs::read_to_string(&metadata_file)?.contains("[MusicIndex]\n"));
 
@@ -89,7 +93,11 @@ fn lifecycle_drop_file_stays_present_for_v4v_and_non_v4v_tracks() -> Result<()> 
         &second_v4v,
     )?;
     run_once(db.path(), &txt_file, &metadata_file, &v4v_root)?;
-    assert_eq!(fs::read_to_string(&txt_file)?, "Next Artist - Next Title");
+    assert_eq!(
+        fs::read_to_string(&txt_file)?,
+        "Next Artist - Next Title\u{2060}",
+        "ADR 0046 requires the marker state to alternate on each play"
+    );
     assert!(metadata_file.exists());
     assert!(fs::read_to_string(&metadata_file)?.contains("Value Routes = embedded-id3"));
 
@@ -137,8 +145,29 @@ fn lifecycle_two_plays_of_one_track_give_two_play_ids() -> Result<()> {
 
     db.append_history_row_with_metadata(Some("Artist"), Some("Title"), Some("Album"), &track)?;
     let first = read_json_drop_file(db.path(), &txt_file, &metadata_file, &v4v_root)?;
+    let first_line = fs::read_to_string(&txt_file)?;
     db.append_history_row_with_metadata(Some("Artist"), Some("Title"), Some("Album"), &track)?;
     let second = read_json_drop_file(db.path(), &txt_file, &metadata_file, &v4v_root)?;
+    let second_line = fs::read_to_string(&txt_file)?;
+
+    assert_ne!(
+        first_line, second_line,
+        "ADR 0046 requires distinct song lines"
+    );
+    assert_eq!(
+        first_line
+            .trim_end_matches('\n')
+            .trim_end_matches('\u{2060}'),
+        second_line
+            .trim_end_matches('\n')
+            .trim_end_matches('\u{2060}'),
+        "ADR 0046 keeps the visible song line equal"
+    );
+    assert_ne!(
+        first_line.ends_with('\u{2060}'),
+        second_line.ends_with('\u{2060}'),
+        "ADR 0046 marks exactly one of two plays"
+    );
 
     assert_eq!(first["schema"], "musicindex.nowplaying/3");
     assert_eq!(first["album"], "Album");
@@ -151,6 +180,54 @@ fn lifecycle_two_plays_of_one_track_give_two_play_ids() -> Result<()> {
         .ok_or_else(|| anyhow!("no play_id"))?;
     assert!(first_id.parse::<i64>().is_ok(), "{first_id}");
     assert_ne!(first_id, second_id);
+    Ok(())
+}
+
+#[test]
+fn lifecycle_previous_marker_selects_no_marker_for_the_first_play() -> Result<()> {
+    let temp = TempDir::new()?;
+    let v4v_root = temp.path().join("V4Vmusic");
+    fs::create_dir_all(&v4v_root)?;
+    let track = v4v_root.join("track.mp3");
+    fs::copy(fixture("musicindex-tagged.mp3"), &track)?;
+    let txt_file = temp.path().join("now-playing.txt");
+    fs::write(&txt_file, "TestArtist - TestTitle\u{2060}\n")?;
+    let metadata_file = temp.path().join("metadata.txt");
+    let mut db = SyntheticMixxxDb::new()?;
+    db.append_history_row_with_metadata(Some("Test-Artist"), Some("Test-Title"), None, &track)?;
+
+    run_once(db.path(), &txt_file, &metadata_file, &v4v_root)?;
+    assert_eq!(
+        fs::read_to_string(&txt_file)?,
+        "TestArtist - TestTitle",
+        "ADR 0046 must omit the marker after a marked startup line"
+    );
+    Ok(())
+}
+
+#[test]
+fn lifecycle_missing_and_empty_song_files_select_a_marker() -> Result<()> {
+    for initial_file in [None, Some("")] {
+        let temp = TempDir::new()?;
+        let v4v_root = temp.path().join("V4Vmusic");
+        fs::create_dir_all(&v4v_root)?;
+        let track = v4v_root.join("track.mp3");
+        fs::copy(fixture("musicindex-tagged.mp3"), &track)?;
+        let txt_file = temp.path().join("now-playing.txt");
+        if let Some(contents) = initial_file {
+            fs::write(&txt_file, contents)?;
+        }
+        let metadata_file = temp.path().join("metadata.txt");
+        let mut db = SyntheticMixxxDb::new()?;
+        db.append_history_row_with_metadata(Some("Test-Artist"), Some("Test-Title"), None, &track)?;
+
+        run_once(db.path(), &txt_file, &metadata_file, &v4v_root)?;
+        assert_eq!(
+            fs::read(&txt_file)?,
+            "TestArtist - TestTitle\u{2060}".as_bytes(),
+            "ADR 0046 requires a marker after a missing or empty song file"
+        );
+    }
     Ok(())
 }
 
@@ -324,7 +401,8 @@ fn lifecycle_sigterm_clears_now_playing_and_removes_metadata_before_exit() -> Re
     // plays. Only the exit must leave the file empty.
     assert_eq!(
         fs::read_to_string(&txt_file)?,
-        "Signal Artist - Signal Title"
+        "Signal Artist - Signal Title\u{2060}",
+        "ADR 0046 requires the song line to keep its marker until shutdown"
     );
     let status = Command::new("kill")
         .arg("-TERM")
@@ -424,12 +502,30 @@ fn lifecycle_display_pairs_with_the_song_file_and_the_drop_file() -> Result<()> 
     let song_file = fs::read_to_string(&txt_file)?;
     assert_eq!(display["schema"], "musicindex.display/3");
     assert_eq!(
-        display["track"]["song_line"].as_str(),
-        song_file.lines().next()
+        display["track"]["song_line"].as_str().map(str::as_bytes),
+        Some(song_file.as_bytes()),
+        "ADR 0046 requires byte-equal song file and display lines with a marker"
     );
     assert_ne!(display["track"]["song_line"], "A-ha - Take-On Me");
     assert!(display["track"]["play_id"].is_string());
     assert_eq!(display["track"]["play_id"], drop_file["play_id"]);
+
+    db.append_history_row_with_metadata(Some("A-ha"), Some("Take-On Me"), None, &track)?;
+    run_once_with_display(
+        db.path(),
+        &txt_file,
+        &metadata_file,
+        &v4v_root,
+        &display_dir,
+    )?;
+    let display = read_display(&display_dir)?;
+    let song_file = fs::read(&txt_file)?;
+    assert_eq!(
+        display["track"]["song_line"].as_str().map(str::as_bytes),
+        Some(song_file.as_slice()),
+        "ADR 0046 requires byte-equal song file and display lines without a marker"
+    );
+    assert_eq!(song_file, b"Aha - TakeOn Me");
     Ok(())
 }
 
@@ -489,6 +585,29 @@ fn lifecycle_display_startup_writes_null_track() -> Result<()> {
         read_display(&display_dir)?,
         serde_json::json!({"schema": "musicindex.display/3", "track": null})
     );
+    let txt_file = temp.path().join("now-playing.txt");
+    assert_eq!(
+        fs::read(&txt_file)?,
+        b"",
+        "ADR 0046 requires Null to write an empty song file"
+    );
+
+    let track = v4v_root.join("track.mp3");
+    fs::copy(fixture("musicindex-tagged.mp3"), &track)?;
+    let mut db = SyntheticMixxxDb::new()?;
+    db.append_history_row_with_metadata(Some("Next"), Some("Play"), None, &track)?;
+    run_once_with_display(
+        db.path(),
+        &txt_file,
+        &temp.path().join("metadata.txt"),
+        &v4v_root,
+        &display_dir,
+    )?;
+    assert_eq!(
+        fs::read(&txt_file)?,
+        "Next - Play\u{2060}".as_bytes(),
+        "ADR 0046 requires the next play after Null to have the marker"
+    );
     Ok(())
 }
 
@@ -526,7 +645,10 @@ fn lifecycle_display_writes_the_track_and_its_embedded_image() -> Result<()> {
     assert_eq!(display["track"]["title"], "Test-Title");
     // Version 2 includes song_line and play_id. The song_line uses the
     // strip_hyphens setting (default true), which removes hyphens.
-    assert_eq!(display["track"]["song_line"], "TestArtist - TestTitle");
+    assert_eq!(
+        display["track"]["song_line"], "TestArtist - TestTitle\u{2060}",
+        "ADR 0046 requires the display line to keep the song file marker"
+    );
     assert_eq!(display["track"]["play_id"], "1");
     assert_eq!(display["track"]["artwork"]["mime"], "image/jpeg");
     let sha256 = display["track"]["artwork"]["sha256"]
