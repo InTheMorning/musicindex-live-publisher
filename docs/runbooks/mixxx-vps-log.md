@@ -48,6 +48,18 @@ setting changed:
   track load (operator report). Its values were 1.5 s, 1.6 s and 2.7 s.
 - Five AutoDJ crossfades: the relay changed 0.6 to 1.3 s before this client received the ICY title.
 
+ADR 0046 check on 2026-11-29 from 21:55 to 22:05 UTC, producer `a3152f8`, Rainbrook on the Icecast stream:
+
+- The operator played two files with the same artist and title, "Artist - TEST", with a stop between them. The relay
+  states were seq 1029 with U+2060, seq 1030 `null`, and seq 1031 with no marker. Each play had its art.
+- Rainbrook changed to the second play approximately 3 s after the operator heard it (operator report). The ICY title
+  comes 3.7 s after the audio on this stream, so the change waits for the title as it must.
+- An earlier try used the producer before the fix of `a3152f8`. Each play after a stop got the marker (seq 1021 and
+  1022). An earlier try also used files in `/tmp`, which the producer cannot read because of `PrivateTmp=true`. Those
+  plays had no art.
+- Open: the HLS check of ADR 0046 §Verification After Implementation, in Rainbrook on HLS and with the agent check of
+  `TIT2`.
+
 ## Pending Changes
 
 | # | Change | Owner of the rule | Status |
