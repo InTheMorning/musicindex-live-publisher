@@ -133,6 +133,8 @@ the correction is.
    unreadable file gives `cannot read the tags of the track file`, with the
    path and the cause. A route lookup fault gives `route lookup failed`. The
    configuration runbook, §Producer Mode In The Log, lists the two lines.
+   On the Mixxx computer on 2026-11-29, two files in `/tmp` each gave the
+   tag read warning with the path.
 6. **An interruption during provision can leave a token with no
    configuration (J1 step 4).** Proposal: a resume path that uses the saved
    event and token.
