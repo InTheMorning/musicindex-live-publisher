@@ -66,7 +66,8 @@ packet.
   the player is approximately 34 s behind the relay, and the relay can remove
   the image before then (relay ADR 0011 §The Retention Rule). Operator
   choice, 2026-11-29: Rainbrook downloads each image when its state arrives.
-  The Rainbrook session has the work. The check with a library song is open.
+  Rainbrook commit `da54cb7` (Rainbrook ADR 0033) implements it. The build is
+  not on the phone. The check with a library song is open.
 - Open, accepted by the operator on 2026-11-29: a song that plays two times
   around a play of less than the listener delay can show its second play
   early in Rainbrook (ADR 0046 §Consequences).
