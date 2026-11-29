@@ -167,7 +167,8 @@ packet.
   jingle, with no page reload (station log step 46).
   A publish retry reads the queue of the second send check before the
   channel, and only the play of the newest send gets a second send (publish
-  order task 001). Relay ADR 0011 keeps each
+  order task 001). The test station has the publisher of `147db9e`, with
+  publish order tasks 001 and 002 (station log step 66). Relay ADR 0011 keeps each
   image that a pending listener update names, and the relay runs it. Item 2 of
   its §Before Acceptance is partly done: v4vmusic.com and Podcast Guru show the
   image, and a boost pays the song. The check for no new track is open.
