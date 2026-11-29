@@ -64,8 +64,12 @@ packet.
   when that second changes. Song file time task 001 implements it.
 - Open: Rainbrook downloads an image only when the screen shows it. On HLS
   the player is approximately 34 s behind the relay, and the relay can remove
-  the image before then (relay ADR 0011 §The Retention Rule). The Rainbrook
-  operator decides the fix.
+  the image before then (relay ADR 0011 §The Retention Rule). Operator
+  choice, 2026-11-29: Rainbrook downloads each image when its state arrives.
+  The Rainbrook session has the work. The check with a library song is open.
+- Open, accepted by the operator on 2026-11-29: a song that plays two times
+  around a play of less than the listener delay can show its second play
+  early in Rainbrook (ADR 0046 §Consequences).
 - ADR 0010, the live value payload of the model server, has the status
   `Accepted`. It adds `line`, `author` and `podcastName` to the payload, and a
   drop file version 2 with the album and `play_id`. It adds no `link`. Its
