@@ -107,14 +107,15 @@ needs a task or an ADR.
 1. **The DJ producer can run after the set (J4).** The listener can pay a DJ
    track during station audio. Proposal: one end-of-set procedure with the
    unit names and a relay check before the station gets the event back.
-2. **No one measured the payment time of the Mixxx stream (J1 step 4).**
-   `setup-mixxx-musicindex` writes no delay, so the delay is `0`. For the
-   Mixxx path, `0` is probably correct: Mixxx writes the history row about
-   4.5 s after the new deck starts (`mixxx-interfaces.md`). That lag is
-   approximately equal to the Icecast burst, so the block comes near the
-   audio. Inference: a delay equal to the burst keeps the last artist
-   payable for the full history lag after the new track starts. Proposal: one
-   measurement of the publish time against the audio of the stream.
+2. **The Mixxx block comes about 2 s after the audio (J1 step 4).**
+   `setup-mixxx-musicindex` writes no delay, so the delay is `0`. The
+   measurement of 2026-11-29 (`mixxx-vps-log.md`) used two hard cuts. The
+   block came 1.6 s and 2.4 s after a stream client received the cut. A
+   podcast app adds its own buffer, so the block comes nearer to the audio
+   there. A delay above `0` makes the block later. The ADR 0037 calculation
+   with the measured burst gives 8 s, so it does not apply to the Mixxx path.
+   Proposal: keep the delay at `0` for Mixxx, and tell this in the
+   configuration runbook.
 3. **An invalid replacement drop file keeps the last block.** The watcher
    skips an invalid file or an unknown target with a warning
    (`src/watcher.rs`). The last block stays payable while the producer lock

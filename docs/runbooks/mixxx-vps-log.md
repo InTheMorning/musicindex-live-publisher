@@ -34,6 +34,18 @@ Observed on 2026-11-29 from the public `status-json.xsl` and the `butt` settings
   status page does not show the Icecast `burst-size`. The stack default is 65535 bytes, which is 4.1 s at 128 kbit/s.
 - `butt` sends to port 8000 with TLS, from the PulseAudio device `pulse`.
 
+Measured on 2026-11-29 from 15:20 to 15:40 EST with a stream client and a relay poller in `.idea/mixxx-measure/`. The
+client read `https://bastone.heycitizen.xyz/stream` through nginx. Port 8000 was not available from the sandbox. No
+setting changed:
+
+- A new client gets 134,400 bytes in its first 0.25 s. That is 8.4 s of audio at 128 kbit/s, not the 4.1 s of the stack default.
+  The measurement does not show if Icecast or nginx holds the bytes.
+- The Mixxx event is `DFnUwDM1mzcljaF4pI9Q6w`. The Mixxx target sends no listener delay.
+- Two hard cuts by the operator: "Can It Be Done", then "Birdland" at 15:36. The relay display state changed 1.5 s and
+  2.2 s after this client received the cut. The payload changed 1.6 s and 2.4 s after the cut. The ICY title came
+  2.7 s and 3.7 s after the cut in the stream.
+- Five AutoDJ crossfades: the relay changed 0.6 to 1.3 s before this client received the ICY title.
+
 ## Pending Changes
 
 | # | Change | Owner of the rule | Status |
