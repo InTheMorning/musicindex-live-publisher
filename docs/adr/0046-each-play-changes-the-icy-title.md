@@ -128,7 +128,7 @@ data of the track.
 ### Two Different Invisible Characters
 
 Rejected. A second character, for example U+200B, would give a marker on each title. Only U+2060 went through the
-check of §Context item 3.
+check of §Context item 3. The Rainbrook trim also removes U+200B (§Before Acceptance item 1).
 
 ### The Tagger Of ADR 0009
 
@@ -162,13 +162,29 @@ Negative and risks:
 - Two plays with one play between them can have the same title. When the middle play is shorter than the listener
   delay, the third state can show early. This needs the same visible text two plays apart and a very short track.
 - A player with no Rainbrook rule gets only the text. No frame gives it the play identity.
+- The prefix rule of Rainbrook ADR 0011 (`IcySync.swift:212-218`) can select the state of the play before when the
+  title of the new play arrives before its display state. Rainbrook then shows the state that already shows, until the
+  new state arrives. The Rainbrook boost trigger compares the full text, so it sees the title change
+  (`BoostTrigger.swift:54`). This needs no change.
+- On iOS, no code sets how AVFoundation decodes the ICY `StreamTitle` bytes. If it decodes them as Latin-1, the marker
+  becomes `â`, U+0081 and U+00A0, and the match fails. Each title with a character that is not ASCII would then also
+  fail, so that is a separate Rainbrook defect. This is an inference, and no device check has occurred. The HLS `TIT2`
+  path uses the ID3 encoding byte, so this risk does not apply to it.
 - An agent or a tool that trims text can remove the marker. §Invariants and the tests guard the producer. The other
   components have no test for it.
 
 ## Before Acceptance
 
-1. **The Rainbrook match.** The Rainbrook session confirms that Rainbrook ADR 0011 and ADR 0025 compare the full text
-   of `TIT2` and `songLine`. The comparison must not trim or normalize U+2060.
+1. **The Rainbrook match.** Done 2026-11-29. The Rainbrook session answered yes, with no Rainbrook change.
+   - The comparison is `Rainbrook/Core/IcySync.swift:210` (Rainbrook HEAD `9b81c16`). Its `normalize`
+     (`IcySync.swift:231-238`) trims `.whitespacesAndNewlines`, makes one space of each run of white space, applies NFC
+     and lowercases. U+2060 has the general category Cf, and none of these steps removes or changes it.
+   - The HLS input (`IcyTitle.swift:91-97`), the ICY input (`IcyMetadataReader.swift:61-65`) and the `songLine` input
+     (`TrackDisplay.swift:246-247`) keep U+2060.
+   - The Rainbrook session ran `normalize` on Linux. `"Artist - Song\u{2060}"` kept U+2060 and was not equal to
+     `"Artist - Song"`.
+   - In a Linux Foundation test of 2026-11-28, the trim removed U+00A0, U+200B and U+3000. It kept U+2060 and
+     U+FEFF. No test on Apple Foundation or on a device has occurred.
 
 ## Verification After Implementation
 
