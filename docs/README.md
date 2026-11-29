@@ -406,6 +406,11 @@ Packets for the play marker. ADR 0046 governs them.
 - [001 — The Mixxx producer changes the song line at each play](tasks/play-marker-task-001-song-line-marker.md)
   — Implemented - 2026-11-29
 
+Packets for the song file time. ADR 0008 §The Song File For `butt` governs them.
+
+- [001 — Each song file write gets a new whole second](tasks/song-file-time-task-001-whole-second-steps.md)
+  — Implemented - 2026-11-29
+
 Packets for the publish order. ADR 0034 and ADR 0011 govern them.
 
 - [001 — The retry reads the queue, and a dropped payload stops the second send](tasks/publish-order-task-001-retry-and-dropped-payload.md)

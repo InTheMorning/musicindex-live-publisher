@@ -25,17 +25,19 @@ use mixxx_now_playing::render::{
 };
 use now_playing_drop::{
     ProducerLock,
-    sink::{OutputFile, Presence, ensure_empty_file, remove_file_if_exists},
+    sink::{OutputFile, Presence, remove_file_if_exists},
 };
 
 use mixxx_now_playing::tags::{read_tags, read_tags_with_picture};
 use signal_hook::consts::signal::{SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -216,7 +218,7 @@ fn run(cli: &cli::Cli, config: &config::ResolvedConfig) -> Result<()> {
 
     let _cleanup = ShutdownCleanup::new(
         config.id3_file.clone(),
-        config.txt_file.clone(),
+        Rc::clone(&runtime.now_playing),
         config.display_dir.clone(),
     );
     let (terminated, wakeup, wake_sender) = install_signal_flags()?;
@@ -238,7 +240,10 @@ fn run(cli: &cli::Cli, config: &config::ResolvedConfig) -> Result<()> {
     // ADR 0008 §The Song File For `butt`: the song file holds no text at
     // exit. It is never deleted. This call covers the ordinary exit path.
     // `ShutdownCleanup` covers an early return above it.
-    runtime.now_playing.set(Presence::Present(String::new()))?;
+    runtime
+        .now_playing
+        .borrow_mut()
+        .set(Presence::Present(String::new()))?;
     runtime.metadata.set(Presence::Absent)?;
     // ADR 0008 §The Display State: `ShutdownCleanup` writes the display state
     // `null` on every exit path.
@@ -352,7 +357,7 @@ struct Runtime<'a> {
     cli: &'a cli::Cli,
     config: &'a config::ResolvedConfig,
     watcher: HistoryWatcher,
-    now_playing: OutputFile,
+    now_playing: Rc<RefCell<OutputFile>>,
     metadata: OutputFile,
     state: RuntimeState,
     resolver: ValueRouteResolver,
@@ -376,7 +381,7 @@ impl<'a> Runtime<'a> {
     fn new(cli: &'a cli::Cli, config: &'a config::ResolvedConfig, connector: bool) -> Result<Self> {
         ensure_output_parent(&config.txt_file)?;
         ensure_output_parent(&config.id3_file)?;
-        let mut now_playing = OutputFile::new(&config.txt_file);
+        let mut now_playing = OutputFile::with_whole_second_steps(&config.txt_file);
         let mut metadata = OutputFile::new(&config.id3_file);
         let previous_play_line = fs::read_to_string(&config.txt_file)
             .ok()
@@ -412,7 +417,7 @@ impl<'a> Runtime<'a> {
             cli,
             config,
             watcher,
-            now_playing,
+            now_playing: Rc::new(RefCell::new(now_playing)),
             metadata,
             state: RuntimeState::default(),
             resolver,
@@ -513,7 +518,7 @@ impl<'a> Runtime<'a> {
         let change = self.coordinator.take_display_change();
         if let Some(state) = change.as_ref() {
             let line = self.song_line_for_display_state(state);
-            self.now_playing.set(Presence::Present(line))?;
+            self.now_playing.borrow_mut().set(Presence::Present(line))?;
         }
         let artwork_changed = std::mem::take(&mut self.row_artwork_changed);
         if change.is_some() || artwork_changed {
@@ -1004,15 +1009,19 @@ fn sleep_interruptibly(duration: Duration, wakeup: &mpsc::Receiver<()>) {
 #[derive(Debug)]
 struct ShutdownCleanup {
     metadata_path: PathBuf,
-    song_path: PathBuf,
+    song_output: Rc<RefCell<OutputFile>>,
     display_dir: Option<PathBuf>,
 }
 
 impl ShutdownCleanup {
-    fn new(metadata_path: PathBuf, song_path: PathBuf, display_dir: Option<PathBuf>) -> Self {
+    fn new(
+        metadata_path: PathBuf,
+        song_output: Rc<RefCell<OutputFile>>,
+        display_dir: Option<PathBuf>,
+    ) -> Self {
         Self {
             metadata_path,
-            song_path,
+            song_output,
             display_dir,
         }
     }
@@ -1021,7 +1030,10 @@ impl ShutdownCleanup {
 impl Drop for ShutdownCleanup {
     fn drop(&mut self) {
         let _ = remove_file_if_exists(&self.metadata_path);
-        let _ = ensure_empty_file(&self.song_path);
+        let _ = self
+            .song_output
+            .borrow_mut()
+            .set(Presence::Present(String::new()));
         if let Some(dir) = self.display_dir.as_deref() {
             let _ = write_null_at_exit(dir);
         }
@@ -1031,6 +1043,7 @@ impl Drop for ShutdownCleanup {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::UNIX_EPOCH;
 
     #[test]
     fn artwork_only_change_keeps_display_song_line_adr_0046() -> Result<()> {
@@ -1173,7 +1186,9 @@ mod tests {
 
         drop(ShutdownCleanup::new(
             temp.path().join("metadata.txt"),
-            temp.path().join("now-playing.txt"),
+            Rc::new(RefCell::new(OutputFile::with_whole_second_steps(
+                temp.path().join("now-playing.txt"),
+            ))),
             Some(display_dir.clone()),
         ));
 
@@ -1182,6 +1197,50 @@ mod tests {
         assert_eq!(
             display,
             serde_json::json!({"schema": "musicindex.display/3", "track": null})
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn stop_then_play_writes_distinct_song_file_seconds() -> Result<()> {
+        let temp = tempfile::TempDir::new()?;
+        let db_file = temp.path().join("mixxx.sqlite");
+        rusqlite::Connection::open(&db_file)?.execute_batch(
+            "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER);
+             CREATE TABLE Playlists (id INTEGER PRIMARY KEY, hidden INTEGER);
+             CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, pl_datetime_added TEXT);",
+        )?;
+        let cli = cli::Cli {
+            no_api: true,
+            ..cli::Cli::default()
+        };
+        let config = config::ResolvedConfig {
+            db_file,
+            txt_file: temp.path().join("now-playing.txt"),
+            id3_file: temp.path().join("metadata.txt"),
+            v4v_root: temp.path().join("V4Vmusic"),
+            musicindex_endpoint: "https://example.test".to_owned(),
+            target: "default".to_owned(),
+            display_dir: None,
+        };
+        let runtime = Runtime::new(&cli, &config, false)?;
+        runtime
+            .now_playing
+            .borrow_mut()
+            .set(Presence::Present(String::new()))?;
+        let stopped_mtime = fs::metadata(&config.txt_file)?.modified()?;
+
+        runtime
+            .now_playing
+            .borrow_mut()
+            .set(Presence::Present("Artist - Title".to_owned()))?;
+        let playing_mtime = fs::metadata(&config.txt_file)?.modified()?;
+
+        assert!(
+            playing_mtime.duration_since(UNIX_EPOCH)?.as_secs()
+                > stopped_mtime.duration_since(UNIX_EPOCH)?.as_secs(),
+            "ADR 0008 §The Song File For `butt` requires the next play after Null to get a new whole second"
         );
         Ok(())
     }

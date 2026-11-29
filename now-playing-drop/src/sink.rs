@@ -1,6 +1,8 @@
 use std::fs;
+use std::fs::File;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow};
 
@@ -18,6 +20,8 @@ pub enum Presence {
 pub struct OutputFile {
     path: PathBuf,
     last: Option<String>,
+    whole_second_steps: bool,
+    last_whole_second: Option<u64>,
 }
 
 impl OutputFile {
@@ -26,6 +30,18 @@ impl OutputFile {
         Self {
             path: path.into(),
             last: None,
+            whole_second_steps: false,
+            last_whole_second: None,
+        }
+    }
+
+    /// Creates an output sink that gives each changed write a new whole second.
+    pub fn with_whole_second_steps(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            last: None,
+            whole_second_steps: true,
+            last_whole_second: None,
         }
     }
 
@@ -37,7 +53,15 @@ impl OutputFile {
     pub fn set(&mut self, presence: Presence) -> Result<()> {
         match presence {
             Presence::Present(content) if self.last.as_deref() != Some(&content) => {
-                write_atomic(&self.path, content.as_bytes())?;
+                let written_second = write_atomic_inner(
+                    &self.path,
+                    content.as_bytes(),
+                    self.whole_second_steps
+                        .then_some(&mut self.last_whole_second),
+                )?;
+                if let Some(second) = written_second {
+                    self.last_whole_second = Some(second);
+                }
                 self.last = Some(content);
                 Ok(())
             }
@@ -59,6 +83,14 @@ impl OutputFile {
 /// Returns an error when the file name is not UTF-8, or when the write or the
 /// rename fails.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    write_atomic_inner(path, bytes, None).map(|_| ())
+}
+
+fn write_atomic_inner(
+    path: &Path,
+    bytes: &[u8],
+    last_whole_second: Option<&mut Option<u64>>,
+) -> Result<Option<u64>> {
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     let name = path
         .file_name()
@@ -67,6 +99,32 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let temp_path = parent.join(format!(".{name}.{}.tmp", std::process::id()));
     fs::write(&temp_path, bytes)
         .with_context(|| format!("write temporary output {}", temp_path.display()))?;
+    let written_second = if let Some(last_second) = last_whole_second {
+        let modified = fs::metadata(&temp_path)
+            .with_context(|| format!("read temporary output time {}", temp_path.display()))?
+            .modified()
+            .with_context(|| format!("read temporary output time {}", temp_path.display()))?;
+        let clock_second = modified
+            .duration_since(UNIX_EPOCH)
+            .context("temporary output time is before the Unix epoch")?
+            .as_secs();
+        let second = match *last_second {
+            Some(previous) if clock_second <= previous => {
+                let next = previous + 1;
+                File::open(&temp_path)
+                    .with_context(|| format!("open temporary output {}", temp_path.display()))?
+                    .set_modified(UNIX_EPOCH + Duration::from_secs(next))
+                    .with_context(|| {
+                        format!("set temporary output time {}", temp_path.display())
+                    })?;
+                next
+            }
+            _ => clock_second,
+        };
+        Some(second)
+    } else {
+        None
+    };
     if let Err(error) = fs::rename(&temp_path, path) {
         let _ = fs::remove_file(&temp_path);
         return Err(error).with_context(|| {
@@ -77,7 +135,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
             )
         });
     }
-    Ok(())
+    Ok(written_second)
 }
 
 /// Removes `path` and treats a missing file as success.
@@ -199,6 +257,65 @@ mod tests {
 
         assert!(path.exists());
         assert_eq!(fs::read_to_string(&path)?, "");
+        Ok(())
+    }
+
+    #[test]
+    fn whole_second_steps_advance_for_each_changed_write() -> Result<()> {
+        let temp = TempDir::new()?;
+        let path = temp.path().join("now-playing.txt");
+        let mut output = OutputFile::with_whole_second_steps(&path);
+        let mut seconds = Vec::new();
+
+        for content in ["one", "two", "three"] {
+            output.set(Presence::Present(content.to_owned()))?;
+            seconds.push(modified(&path)?.duration_since(UNIX_EPOCH)?.as_secs());
+        }
+
+        assert!(
+            seconds[0] < seconds[1] && seconds[1] < seconds[2],
+            "ADR 0008 §The Song File For `butt` requires each changed write to get a new whole second"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn whole_second_steps_skip_unchanged_content() -> Result<()> {
+        let temp = TempDir::new()?;
+        let path = temp.path().join("now-playing.txt");
+        let mut output = OutputFile::with_whole_second_steps(&path);
+        output.set(Presence::Present("same".to_owned()))?;
+        let first_mtime = modified(&path)?;
+
+        output.set(Presence::Present("same".to_owned()))?;
+
+        assert_eq!(
+            modified(&path)?,
+            first_mtime,
+            "ADR 0008 §The Song File For `butt` requires an unchanged write to keep its modification time"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn ordinary_output_keeps_the_clock_time() -> Result<()> {
+        let temp = TempDir::new()?;
+        let path = temp.path().join("metadata.txt");
+        let mut output = OutputFile::new(&path);
+        let before = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)?
+            .as_secs();
+
+        output.set(Presence::Present("content".to_owned()))?;
+
+        let after = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)?
+            .as_secs();
+        let actual = modified(&path)?.duration_since(UNIX_EPOCH)?.as_secs();
+        assert!(
+            actual >= before && actual <= after,
+            "ADR 0008 §The Song File For `butt` requires the whole-second option to leave ordinary output unchanged"
+        );
         Ok(())
     }
 }
