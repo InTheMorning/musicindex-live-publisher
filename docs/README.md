@@ -45,10 +45,9 @@ gives the state of each other area.
   — Accepted. Artwork and track text for every track, through the stream delay,
   to the display routes of the relay. A paused stream clears the `butt` title
 - [ADR 0009: Track metadata in the HLS stream](adr/0009-hls-track-metadata.md)
-  — Accepted. The song line, and a MusicIndex ID3 frame that a tagger on the
-  VPS releases at the ICY title. The Socket.IO live value and its `image` stay
-  as the compatibility path. The tagger reads the instant relay routes, and a
-  new repository holds it. Two device checks and one repository remain
+  — Accepted. The song line and the MusicIndex ID3 frame. The Socket.IO live
+  value and its `image` stay as the compatibility path. ADR 0046 removes the
+  tagger. Two device checks remain
 - [ADR 0010: The live value payload follows the model server](adr/0010-live-value-payload-reference-shape.md)
   — Accepted. Adds `line`, `author` and `podcastName` to the payload, as
   CurioHoster sends them, and a drop file version 2 with the album and
@@ -147,7 +146,7 @@ gives the state of each other area.
   the time fields only, so that each HLS frame names a display state. It
   changes ADR 0038 and ADR 0041
 - [ADR 0046: Each play changes the ICY title](adr/0046-each-play-changes-the-icy-title.md)
-  — Proposed. The Mixxx producer adds U+2060 to the song line of one play
+  — Accepted. The Mixxx producer adds U+2060 to the song line of one play
   and not to the next, so each play gives a boundary in the ICY and HLS streams.
   The Mixxx path gets no tagger. It changes ADR 0009
 
@@ -180,8 +179,6 @@ gives the state of each other area.
 - [Reserved event safety plan](plans/reserved-event-safety.md) — the four
   packets that keep a reserved event and its token safe, and the interim rules
   for the operator
-- [HLS track metadata plan](plans/hls-track-metadata.md) — Proposed. The five
-  gates of ADR 0009 and the packets that follow them. No packet exists yet
 - [Live value reference shape plan](plans/live-value-reference-shape.md) —
   Ready. Two packets for ADR 0010
 - [Display pairing plan](plans/display-pairing.md) — Implemented. Two packets
@@ -467,6 +464,8 @@ Superseded decisions and their packets. Read them for research only.
   — Superseded by ADR 0041 on 2026-11-26
 - [ADR 0040: A chapter song has the episode title as its album](archive/adr/0040-a-chapter-song-has-the-episode-title-as-its-album.md)
   — Superseded by ADR 0041 on 2026-11-26
+- [HLS track metadata plan](archive/plans/hls-track-metadata.md)
+  — the tagger packets of ADR 0009. Withdrawn by ADR 0046 on 2026-11-29
 - [Show log task 001 — Show log writer](archive/tasks/show-log-task-001-log-writer.md)
   — never started
 - [Show log task 002 — Read contract and documentation](archive/tasks/show-log-task-002-read-contract-and-docs.md)

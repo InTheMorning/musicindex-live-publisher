@@ -1,6 +1,6 @@
 # ADR 0046: Each Play Changes The ICY Title
 
-- Status: Proposed
+- Status: Accepted on 2026-11-29 by the operator.
 - Date: 2026-11-29
 - Bar: crosses repositories, and an agent can make the opposite choice by mistake. Rainbrook joins the ICY title to the
   display state by equal text, and an agent can remove a character that it cannot see.

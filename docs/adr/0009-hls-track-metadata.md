@@ -7,6 +7,10 @@ Date: 2026-10-05
   segment of each song.
 - Changed by: ADR 0038, accepted 2026-11-26. The station slot text writes the frame `musicindex.hls/2` in place of
   `musicindex.hls/1`.
+- Changed by: ADR 0046, accepted 2026-11-29. The Mixxx producer adds a play marker to the song line, and the Mixxx
+  path has no tagger. §The Join Point, §Where The Tagger Runs, §The Value Identity item 4, the tagger items of
+  §Invariants, §Before Acceptance item 3 and the tagger tests of §Verification After Implementation stop. This is
+  the third "Changed by" line. The next change of this record writes one current decision for the area.
 
 - Revised: 2026-11-21. §The MusicIndex Frame gets `feedGuid` and `itemGuid` in `track`, together or not at all
   (ADR 0024). The operator asked for the two GUIDs together. No decision was reversed.

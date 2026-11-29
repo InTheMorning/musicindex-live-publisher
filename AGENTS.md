@@ -50,16 +50,13 @@ packet.
   relay side is relay ADR 0003. The review of task 004 and the visual check
   are open.
 - ADR 0009, track metadata in the HLS stream, has the status `Accepted`. It
-  owns the song line that `butt` sends. The operator decided its tagger home
-  (a new repository, not made yet) and its pairing (ADR 0039). Two device
-  checks are open. No implementation exists.
-- ADR 0046 has the status `Proposed`. The Mixxx producer adds U+2060 to
+  owns the song line that `butt` sends. Two device checks are open.
+- ADR 0046 has the status `Accepted`. The Mixxx producer adds U+2060 to
   the song line of one play and not to the next. Thus two plays in sequence
-  do not have the same ICY title. The Mixxx path then gets no tagger and no new
+  do not have the same ICY title. The Mixxx path has no tagger and no new
   repository. The marker goes through `butt`, Icecast and the HLS `TIT2` of
   the Mixxx stream (checks of 2026-11-29 in the ADR). The Rainbrook text match
-  keeps U+2060, with no Rainbrook change (ADR 0046 §Before Acceptance). The
-  ADR waits for the operator.
+  keeps U+2060, with no Rainbrook change. No implementation exists.
 - ADR 0010, the live value payload of the model server, has the status
   `Accepted`. It adds `line`, `author` and `podcastName` to the payload, and a
   drop file version 2 with the album and `play_id`. It adds no `link`. Its

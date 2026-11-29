@@ -9,6 +9,9 @@
   the song can go into the first HLS segment of each song (§The Picture Frame). Each other frame rule of ADR 0009 stays.
 - Changes: ADR 0035 §The Slot Text Writes The Picture File. The slot text also gives the picture to the HLS output
   (§The Station).
+- Revised: 2026-11-29. ADR 0046 removes the tagger from the Mixxx path. The picture of a Mixxx song in the HLS stream
+  thus has no source, and Open Question 2 has no owner. The fixed test picture of §Before Acceptance item 1 stays. No
+  decision was reversed.
 - Operator choice, 2026-11-25: "If possible, embed the art into the HLS stream as a fallback." The station stream and
   the VPS stack both carry the picture.
 - Operator choice, 2026-11-25: one `APIC` frame for each song, only in the first segment of the song.

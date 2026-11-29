@@ -55,7 +55,7 @@ setting changed:
 | V1 | Change the Liquidsoap image to `savonet/liquidsoap:v2.4.6`, the version of the test station. The facts of ADR 0036 §Context come from the 2.4.6 source. The research repository has no 2.4.1 source, so the cover rule of 2.4.1 is not verified. | Publisher ADR 0036 | Open |
 | V2 | In `radio.liq`, before the output: remove `apic` from `settings.encoder.metadata.cover`, and add `apic` to `settings.request.metadata_decoders.recode.exclude`. | Publisher ADR 0036 §The Liquidsoap Settings | Open |
 | V3 | In `radio.liq`, a test only: at each ICY title change, put in the metadata with the key `APIC` and a fixed JPEG. The JPEG is less than 512 KiB. After 1 second, put in the same metadata with no `APIC`. | Publisher ADR 0036 §Before Acceptance item 1 | Open. Remove the fixed picture after the test. |
-| V4 | The tagger of ADR 0009 gives the picture of each Mixxx song from the relay display state. It replaces the fixed picture of V3. | Publisher ADR 0009, ADR 0036 §The VPS Stack | Open. It needs the tagger and its record. |
+| V4 | The tagger of ADR 0009 gives the picture of each Mixxx song from the relay display state. It replaces the fixed picture of V3. | Publisher ADR 0009, ADR 0036 §The VPS Stack | Withdrawn 2026-11-29. ADR 0046 removes the tagger from the Mixxx path. |
 
 ## Steps
 

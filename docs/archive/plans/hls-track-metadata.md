@@ -1,6 +1,6 @@
 # Track Metadata In The HLS Stream: Phase Plan
 
-Status: Proposed 2026-10-06. This plan does not make rules. ADR 0009 owns
+Status: Withdrawn by ADR 0046 on 2026-11-29. Proposed 2026-10-06. This plan does not make rules. ADR 0009 owns
 them. No tagger packet exists yet. Each packet waits for the gate that it
 needs, because a packet must not make an architecture decision. The pairing
 packets of G4 exist under ADR 0012 and relay ADR 0005.
