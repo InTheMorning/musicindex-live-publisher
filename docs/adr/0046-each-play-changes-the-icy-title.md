@@ -1,6 +1,6 @@
 # ADR 0046: Each Play Changes The ICY Title
 
-- Status: Accepted on 2026-11-29 by the operator.
+- Status: Implemented on 2026-11-29. Accepted on 2026-11-29 by the operator.
 - Date: 2026-11-29
 - Bar: crosses repositories, and an agent can make the opposite choice by mistake. Rainbrook joins the ICY title to the
   display state by equal text, and an agent can remove a character that it cannot see.
@@ -13,6 +13,10 @@
   last line written. In the connector mode, a stop writes the empty line of `null` between two plays. With the first
   text, each play after a stop got the marker, and two plays of one song had equal lines again (relay seq 1021 and
   1022 of the event `DFnUwDM1mzcljaF4pI9Q6w`). The decision and the invariants did not change.
+- Implemented: 2026-11-29. The VPS agent check and the visual check passed (`docs/runbooks/mixxx-vps-log.md`,
+  checks of 22:29 to 23:11 UTC). Rainbrook on HLS changed approximately 3 s after the audio at each play. The
+  Rainbrook HLS player was approximately 34 s behind the relay. The case of §Consequences with two plays between one
+  play occurred in the test with the same file, so the screen showed no difference.
 - Operator choice, 2026-11-29: the operator selected "an invisible marker on each play" from three options. The other
   two options are in §Alternatives Considered.
 

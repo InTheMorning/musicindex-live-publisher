@@ -51,15 +51,21 @@ packet.
   are open.
 - ADR 0009, track metadata in the HLS stream, has the status `Accepted`. It
   owns the song line that `butt` sends. Two device checks are open.
-- ADR 0046 has the status `Accepted`. The Mixxx producer adds U+2060 to
+- ADR 0046 has the status `Implemented`. The Mixxx producer adds U+2060 to
   the song line of one play and not to the next. Thus two plays in sequence
   do not have the same ICY title. The Mixxx path has no tagger and no new
   repository. The marker goes through `butt`, Icecast and the HLS `TIT2` of
   the Mixxx stream (checks of 2026-11-29 in the ADR). The Rainbrook text match
   keeps U+2060, with no Rainbrook change. Play marker task 001 implements
-  it. On the Icecast stream, Rainbrook changes after the audio for two
-  plays of one song (`docs/runbooks/mixxx-vps-log.md`). The HLS checks are
-  open.
+  it. On Icecast and on HLS, Rainbrook changes after the audio for two
+  plays of one song (`docs/runbooks/mixxx-vps-log.md`).
+- ADR 0008 §The Song File For `butt` gives each song file write a new whole
+  second of the modification time, because `butt` 1.47.0 reads the file only
+  when that second changes. Song file time task 001 implements it.
+- Open: Rainbrook downloads an image only when the screen shows it. On HLS
+  the player is approximately 34 s behind the relay, and the relay can remove
+  the image before then (relay ADR 0011 §The Retention Rule). The Rainbrook
+  operator decides the fix.
 - ADR 0010, the live value payload of the model server, has the status
   `Accepted`. It adds `line`, `author` and `podcastName` to the payload, and a
   drop file version 2 with the album and `play_id`. It adds no `link`. Its
