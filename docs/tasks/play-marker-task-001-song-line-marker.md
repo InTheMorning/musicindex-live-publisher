@@ -2,6 +2,10 @@
 
 Status: Implemented - 2026-11-29. ADR 0046 governs this task.
 
+Correction, 2026-11-29: a `Null` state no longer changes the line that the next play compares with. The first
+Rainbrook check showed that each play after a stop got the marker (ADR 0046 revision of 2026-11-29). The test
+`a_stop_between_two_plays_keeps_their_lines_different_adr_0046` in `mixxx-now-playing/src/main.rs` covers it.
+
 Each criterion is mechanical. ADR 0046 §Verification After Implementation has the VPS check and the visual check,
 and this task does not own them.
 
@@ -45,7 +49,7 @@ write two different song lines.
 - At a new play identity, the runtime makes the line one time: the text of `render_now_playing_line`, then the marker
   only when the last written line does not end with the marker.
 - When the play identity did not change, for example at a resume after a stop, the runtime uses the stored line again.
-- `DisplayState::Null` writes an empty line. An empty line has no marker.
+- `DisplayState::Null` writes an empty line. It does not change the line that the next play compares with.
 - The marker is the last character. No text comes after it. `strip_hyphens` does not change it.
 
 ### The Startup State

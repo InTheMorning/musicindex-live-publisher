@@ -9,6 +9,10 @@
   - §The Join Point, §Where The Tagger Runs and §The Value Identity item 4.
   - The tagger items of §Invariants and §Before Acceptance item 3.
   - The tagger tests of §Verification After Implementation.
+- Revised: 2026-11-29, after the first Rainbrook check. The previous line is the line of the previous play, not the
+  last line written. In the connector mode, a stop writes the empty line of `null` between two plays. With the first
+  text, each play after a stop got the marker, and two plays of one song had equal lines again (relay seq 1021 and
+  1022 of the event `DFnUwDM1mzcljaF4pI9Q6w`). The decision and the invariants did not change.
 - Operator choice, 2026-11-29: the operator selected "an invisible marker on each play" from three options. The other
   two options are in §Alternatives Considered.
 
@@ -74,9 +78,10 @@ The play marker is the character U+2060 WORD JOINER.
   play marker to the end of the line, or it does not add it.
 - At each new play, the producer changes the marker state. When the line of the previous play has the marker, the
   new line has no marker. When the line of the previous play has no marker, the new line has the marker.
-- The previous line is the last line that the producer wrote to the song file. At startup, the producer reads the
-  first line of the song file. A file that is missing or empty counts as a line with no marker.
-- The `null` display state gives an empty line with no marker (ADR 0008 §The Song File For `butt`).
+- The previous line is the song line of the previous play. At startup, the producer reads the first line of the song
+  file. A file that is missing or empty counts as a line with no marker.
+- The `null` display state gives an empty line (ADR 0008 §The Song File For `butt`). It does not change the previous
+  line. Thus a stop between two plays does not make their lines equal.
 - The marker is the last character of the line. No other text comes after it.
 
 Thus two plays in sequence never have the same ICY title. Each play gives a boundary in the ICY stream and in the HLS
@@ -194,6 +199,7 @@ Mechanical. Each item is a test in `mixxx-now-playing`:
 - The song file line and `display.json` `song_line` of a play are equal byte for byte, with and without the marker.
 - The producer reads the marker state of the song file at startup. The first play has the opposite state.
 - The `null` state gives an empty line with no marker.
+- A stop between two plays with the same text does not make their lines equal.
 
 Agent check on the VPS, in `docs/runbooks/mixxx-vps-log.md`:
 

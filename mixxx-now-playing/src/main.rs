@@ -365,8 +365,9 @@ struct Runtime<'a> {
     row_artwork: Option<Artwork>,
     /// True after a new history row, until the display output gets it.
     row_artwork_changed: bool,
-    /// The last line written to the song file (ADR 0046).
-    last_song_line: String,
+    /// The song line of the previous play. The empty line of a `Null`
+    /// state does not change it (ADR 0046 §The Play Marker).
+    previous_play_line: String,
     /// The line for the current play, keyed by its display identity (ADR 0046).
     current_display_line: Option<(u64, String)>,
 }
@@ -377,7 +378,7 @@ impl<'a> Runtime<'a> {
         ensure_output_parent(&config.id3_file)?;
         let mut now_playing = OutputFile::new(&config.txt_file);
         let mut metadata = OutputFile::new(&config.id3_file);
-        let last_song_line = fs::read_to_string(&config.txt_file)
+        let previous_play_line = fs::read_to_string(&config.txt_file)
             .ok()
             .and_then(|contents| contents.lines().next().map(str::to_owned))
             .unwrap_or_default();
@@ -420,7 +421,7 @@ impl<'a> Runtime<'a> {
             display,
             row_artwork: None,
             row_artwork_changed: false,
-            last_song_line,
+            previous_play_line,
             current_display_line: None,
         })
     }
@@ -513,14 +514,6 @@ impl<'a> Runtime<'a> {
         if let Some(state) = change.as_ref() {
             let line = self.song_line_for_display_state(state);
             self.now_playing.set(Presence::Present(line))?;
-            self.last_song_line = match state {
-                DisplayState::Track { .. } => self
-                    .current_display_line
-                    .as_ref()
-                    .map(|(_, line)| line.clone())
-                    .unwrap_or_default(),
-                DisplayState::Null => String::new(),
-            };
         }
         let artwork_changed = std::mem::take(&mut self.row_artwork_changed);
         if change.is_some() || artwork_changed {
@@ -529,7 +522,13 @@ impl<'a> Runtime<'a> {
         Ok(())
     }
 
-    /// Gives the stored song line for a display state (ADR 0046).
+    /// Gives the song line for a display state (ADR 0046 §The Play Marker).
+    ///
+    /// A new play gets the marker when the line of the previous play has no
+    /// marker. A play that shows again, for example after a resume, keeps
+    /// its line. `Null` gives an empty line and does not change the line of
+    /// the previous play, so a stop between two plays does not make their
+    /// lines equal.
     fn song_line_for_display_state(&mut self, state: &DisplayState) -> String {
         match state {
             DisplayState::Track {
@@ -538,19 +537,16 @@ impl<'a> Runtime<'a> {
                 play,
                 ..
             } => {
-                let line = self
-                    .current_display_line
-                    .as_ref()
-                    .filter(|(current, _)| current == play)
-                    .map(|(_, line)| line.clone())
-                    .unwrap_or_else(|| {
-                        let mut line =
-                            render_now_playing_line(artist, title, self.cli.strip_hyphens);
-                        if !self.last_song_line.ends_with(PLAY_MARKER) {
-                            line.push(PLAY_MARKER);
-                        }
-                        line
-                    });
+                if let Some((current, line)) = &self.current_display_line
+                    && current == play
+                {
+                    return line.clone();
+                }
+                let mut line = render_now_playing_line(artist, title, self.cli.strip_hyphens);
+                if !self.previous_play_line.ends_with(PLAY_MARKER) {
+                    line.push(PLAY_MARKER);
+                }
+                self.previous_play_line = line.clone();
                 self.current_display_line = Some((*play, line.clone()));
                 line
             }
@@ -1085,7 +1081,6 @@ mod tests {
             stopped_line, "",
             "ADR 0046 requires a stopped play to write an empty line"
         );
-        runtime.last_song_line = stopped_line;
         assert_eq!(
             runtime.song_line_for_display_state(&playing).as_bytes(),
             song_line,
@@ -1106,6 +1101,62 @@ mod tests {
             display["track"]["song_line"].as_str().map(str::as_bytes),
             Some(song_line.as_slice()),
             "ADR 0046 requires an artwork-only update to keep display.json song_line"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_stop_between_two_plays_keeps_their_lines_different_adr_0046() -> Result<()> {
+        let temp = tempfile::TempDir::new()?;
+        let cli = cli::Cli {
+            no_api: true,
+            ..cli::Cli::default()
+        };
+        let db_file = temp.path().join("mixxx.sqlite");
+        rusqlite::Connection::open(&db_file)?.execute_batch(
+            "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER);
+             CREATE TABLE Playlists (id INTEGER PRIMARY KEY, hidden INTEGER);
+             CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, pl_datetime_added TEXT);",
+        )?;
+        let config = config::ResolvedConfig {
+            db_file,
+            txt_file: temp.path().join("now-playing.txt"),
+            id3_file: temp.path().join("metadata.txt"),
+            v4v_root: temp.path().join("V4Vmusic"),
+            musicindex_endpoint: "https://example.test".to_owned(),
+            target: "default".to_owned(),
+            display_dir: None,
+        };
+        let mut runtime = Runtime::new(&cli, &config, false)?;
+        let play = |play: u64| DisplayState::Track {
+            artist: "Same Artist".to_owned(),
+            title: "Same Title".to_owned(),
+            v4v: false,
+            album: None,
+            play,
+        };
+
+        let first = runtime.song_line_for_display_state(&play(1));
+        let stopped = runtime.song_line_for_display_state(&DisplayState::Null);
+        let second = runtime.song_line_for_display_state(&play(2));
+        let stopped_again = runtime.song_line_for_display_state(&DisplayState::Null);
+        let third = runtime.song_line_for_display_state(&play(3));
+
+        assert_eq!(stopped, "", "ADR 0046: a stop writes an empty line");
+        assert_eq!(stopped_again, "", "ADR 0046: a stop writes an empty line");
+        assert_ne!(
+            first, second,
+            "ADR 0046 §The Play Marker: a stop between two plays must not make their lines equal"
+        );
+        assert_ne!(
+            second, third,
+            "ADR 0046 §The Play Marker: a stop between two plays must not make their lines equal"
+        );
+        assert_eq!(
+            first.ends_with(PLAY_MARKER),
+            third.ends_with(PLAY_MARKER),
+            "ADR 0046 §The Play Marker: the marker changes at each play"
         );
         Ok(())
     }
