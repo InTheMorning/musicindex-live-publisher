@@ -266,6 +266,114 @@ journalctl --user -u musicindex-live-publisher@mixxx.service -f | grep published
 
 A healthy track change logs `published live value payload` with a rising `seq`.
 
+## Check In A Podcast App
+
+This check needs a person. It proves the audio, the display, the destination and the payment. It applies to the
+Mixxx stream and to a station. Use v4vmusic.com or Podcast Guru. Station log step 43 used this method.
+
+1. Open the live item of the show in the app, and start the audio.
+
+   The audio plays.
+
+2. Play a V4V track. On a station, wait for a song with routes.
+
+   In the time of the listener delay plus 2 seconds or less, the app shows "artist - title" of the track. The
+   2 seconds are the wait for the picture (ADR 0034). With a display path, the app also shows the picture.
+
+3. Read the relay value:
+
+   ```bash
+   curl -s https://api.musicindex.org/v1/liveitems/<event_id>/remoteValue | python3 -m json.tool
+   ```
+
+   This value changes after the listener delay. Write down the `address` of each destination, and its
+   `customKey` and `customValue` when it has them.
+
+4. Send a small boost from the app, for example 100 sats.
+
+5. Open the receipt of the boost in the wallet of the app.
+
+   The destination of the receipt is the `address` of step 3. If the destination has a `customKey`, the TLV
+   record with that number has the `customValue`. The TLV record 7629169 has the `guid` of the live item.
+
+6. Play a track that is not V4V. After the listener delay, read the relay value again.
+
+   The only destination is `no-v4v-track@example.invalid` (ADR 0033). A boost then fails, and no artist
+   gets it.
+
+If a step shows a different result, record the step and the result. Do not send more boosts.
+
+## Recover From A Revoked Token
+
+The publisher log shows `fatal relay publish failure; stopping publisher` with HTTP `401` or `403`. After five
+starts, the unit is `failed`.
+
+This sequence applies to an event that `provision` made. For a reserved event, a new token needs the admin credential
+of the relay (relay ADR 0001). Get the token from the relay operator.
+
+A new token comes with a new event. The listeners of the revoked event get no value, so the RSS feed must change.
+The commands use the instance `mixxx`. On a station, use the instance of the station. In steps 1 and 6, use
+`liquidsoap-now-playing@INSTANCE.service` in place of the Mixxx producer.
+
+1. Stop the producer:
+
+   ```bash
+   systemctl --user stop mixxx-now-playing@mixxx.service
+   ```
+
+2. Move the revoked token file. Do not remove it:
+
+   ```bash
+   mv ~/.config/musicindex-live-publisher/mixxx/tokens/default.token ~/.config/musicindex-live-publisher/mixxx/tokens/default.token.revoked
+   ```
+
+3. Provision a new event:
+
+   ```bash
+   musicindex-live-publisher provision --endpoint https://api.musicindex.org --target default --token-file ~/.config/musicindex-live-publisher/mixxx/tokens/default.token
+   ```
+
+   The output shows `event_id = "…"`. Write it down.
+
+4. Write the new event into the target. Use the event ID of step 3:
+
+   ```bash
+   musicindex-live-publisher target add --config ~/.config/musicindex-live-publisher/mixxx/config.toml --name default --event-id NEW_EVENT_ID --token-file ~/.config/musicindex-live-publisher/mixxx/tokens/default.token --replace
+   ```
+
+5. Read the target:
+
+   ```bash
+   musicindex-live-publisher config show --config ~/.config/musicindex-live-publisher/mixxx/config.toml --json
+   ```
+
+   The target `default` has the new `event_id`. The output has no token.
+
+6. Reset the `failed` state of the publisher unit, then start the two units:
+
+   ```bash
+   systemctl --user reset-failed musicindex-live-publisher@mixxx.service
+   systemctl --user start musicindex-live-publisher@mixxx.service mixxx-now-playing@mixxx.service
+   ```
+
+7. Read the publisher log:
+
+   ```bash
+   journalctl --user -u musicindex-live-publisher@mixxx.service -n 20 --no-pager
+   ```
+
+   The log shows `configured publish target` with the new event, and no `fatal` line.
+
+8. Read the newest block of the new event:
+
+   ```bash
+   curl -s https://api.musicindex.org/v1/liveitems/NEW_EVENT_ID/metadata | python3 -m json.tool
+   ```
+
+   With no V4V track, the only destination is `no-v4v-track@example.invalid`.
+
+9. Change the event in the RSS feed of the show to the new event ID.
+
 ## Rollback
 
 The relay keeps the last payload that it accepted. Stop the producer first,
@@ -278,10 +386,10 @@ only after the relay shows the dead block.
    systemctl --user disable --now mixxx-now-playing@mixxx.service
    ```
 
-2. Read the relay value. Use the `event_id` of the configuration:
+2. Read the newest block on the relay. Use the `event_id` of the configuration:
 
    ```bash
-   curl -s https://api.musicindex.org/v1/liveitems/<event_id>/remoteValue | python3 -m json.tool
+   curl -s https://api.musicindex.org/v1/liveitems/<event_id>/metadata | python3 -m json.tool
    ```
 
    The only destination must be `no-v4v-track@example.invalid` (ADR 0033).
@@ -304,7 +412,8 @@ only after the relay shows the dead block.
   `journalctl --user -u musicindex-live-publisher@mixxx -n 50` for the HTTP
   status.
 - **HTTP 401 or 403** — the token is wrong or revoked. The service now exits
-  non-zero rather than idling silently, so the unit goes `failed`. Re-provision.
+  non-zero rather than idling silently, so the unit goes `failed`. Use
+  §Recover From A Revoked Token.
 - **HTTP 404** — the live item no longer exists. Provision a new one and update
   `event_id`, then republish your RSS live value block.
 - **Drop files appear but nothing publishes** — confirm `target` in the drop file

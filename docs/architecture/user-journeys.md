@@ -31,7 +31,7 @@ All runbooks are in `docs/runbooks/`.
 | 4 | Runs `setup-mixxx-musicindex`. | It shows `Live item provisioned.`, the event ID and two `Started:` lines. | When the configuration names an event that is not a placeholder, the script stops and changes nothing. It offers `--force`. |
 | 5 | Reads the logs of the two units with `journalctl --user`. | The publisher shows `configured publish target`. The producer shows `connector mode`. | The producer shows `history-only mode` and a cause, but no next step. |
 | 6 | Plays a V4V track, then reads the drop file and `/remoteValue` of the relay. | The drop file has the two GUIDs and routes. The publisher shows `published live value payload`. | Without the two GUIDs, the publisher sends the dead block. A tag read fault gives a warning with the path and the cause. |
-| 7 | Opens a podcast app and boosts. | No runbook gives this step. | No runbook gives this step. |
+| 7 | Opens a podcast app and boosts (deploy runbook §Check In A Podcast App). | The boost receipt has the destination of the relay value. | The runbook says to record the step and send no more boosts. |
 
 Interruption: if the operator stops step 4 after `provision` and before the
 configuration write, the token file exists but the configuration does not.
@@ -57,7 +57,7 @@ dead block.
 |---|---|---|---|
 | 1 | Runs `scripts/make-station-bundle.sh` on a different computer, copies the bundle, and runs `sha256sum -c SHA256SUMS`. | `The bundle is in …`, and each checksum is `OK`. | A changed working tree stops the script, and the message tells what to do. |
 | 2 | Runs `station-import` with `--dry-run`, reads `manifest.json`, then runs it again with no `--dry-run`. | The line `songs: …, episodes: …, errors: …, unresolved splits: …`. | An item fault gives exit status 1. Unresolved splits do not change the exit status. |
-| 3 | Uploads `songs/` and `episodes/` through the SFTP account. | No runbook gives a sign. | No runbook gives a step. |
+| 3 | Uploads `songs/` and `episodes/` with `sftp`. | `ls` in `sftp` shows each file. AzuraCast Media shows the files after its scan. | The runbook gives no recovery. |
 | 4 | Makes a backup, makes the state folder and adds the bind mount to `docker-compose.override.yml`. | `docker compose config` shows the two paths. | The tutorial gives no recovery. |
 | 5 | Runs `docker compose up -d`, then makes `.test` in the container. | The file `.test` is in the host folder. | The tutorial gives no recovery. |
 | 6 | Pastes the slot text, sets `INSTANCE`, saves, and restarts broadcasting. | `written` in `state.json` increases. `hls_id3_dump.py` shows `musicindex.hls/2` frames. The audio plays. | A parse fault can stop Liquidsoap and the station. An `INSTANCE` that is not changed stops each state write, with no message. |
@@ -72,24 +72,23 @@ ADR 0023 owns this journey.
 
 | Step | The operator does | Result |
 |---|---|---|
-| 1 | Sets up the DJ computer with the token of the station event: `setup-mixxx-musicindex --event-id … --token-file …`. | The script starts the units immediately, before the set. |
+| 1 | Sets up the DJ computer with the token of the station event: `setup-mixxx-musicindex --event-id … --token-file … --no-start`. | The script writes the configuration and starts no unit. |
 | 2 | Connects the DJ audio to AzuraCast. | The state gets `live = true`. The station producer removes its drop file and releases its lock. The station publisher sends the dead block. |
-| 3 | Starts the DJ producer and publisher. | The DJ block replaces the dead block. A dead block of the station that arrives after it stays at most one keepalive interval. |
-| 4 | Ends the set: stops the DJ producer, examines the relay, and disconnects. | The station state gets `live = false`. The station producer takes the lock again and writes the track that plays. |
+| 3 | Starts the DJ units with `systemctl --user start`. | The DJ block replaces the dead block. A dead block of the station that arrives after it stays at most one keepalive interval. |
+| 4 | Ends the set: stops the DJ producer, examines the relay, stops and disables the DJ publisher, and disconnects. | The station state gets `live = false`. The station producer takes the lock again and writes the track that plays. |
 
 Risk: the DJ producer can run after the set. Its payable block can then
 replace the dead block of a station track that is not V4V. The listener then pays the DJ
 track during station audio. ADR 0023 records this risk.
 
-The tutorial also gives a manual sequence that stops and starts the station
-producer. The code does that step with no operator step (ADR 0041). The two
-sequences are different journeys.
+The tutorial gives one procedure for the start and the end of the set. The
+station side has no operator step (ADR 0041).
 
 ## J5. Recovery From A Failure
 
 | Failure | What the operator sees | Next step that the operator must find |
 |---|---|---|
-| Incorrect or revoked token | `fatal relay publish failure; stopping publisher`. After 5 starts, the unit is `failed`. | The runbook says "Re-provision". `provision` refuses a token file that exists. The runbook gives no full sequence with `systemctl --user reset-failed`. |
+| Incorrect or revoked token | `fatal relay publish failure; stopping publisher`. After 5 starts, the unit is `failed`. | Deploy runbook §Recover From A Revoked Token. A reserved event needs the relay operator. |
 | The relay does not have the event | HTTP `404`, fatal. | Provision a new event, change `event_id`, and change the RSS feed. |
 | The relay does not have the snapshot | `republishing the last accepted payload`. | None. The publisher recovers at the next keepalive. |
 | Route service is down, Mixxx | `route lookup failed`, with the two GUIDs. | The producer uses the routes of the file. It does not try again for the current play. |
@@ -108,6 +107,9 @@ the correction is.
 1. **The DJ producer can run after the set (J4).** The listener can pay a DJ
    track during station audio. Proposal: one end-of-set procedure with the
    unit names and a relay check before the station gets the event back.
+   Corrected on 2026-11-29: the tutorial §DJ Takeover has the procedure. The
+   DJ units start with `start`, not `enable`. At the end of the set, the DJ
+   disables them and makes sure that they are stopped.
 2. **The Mixxx block comes about 2 s after the audio (J1 step 4).**
    `setup-mixxx-musicindex` writes no delay, so the delay is `0`. The
    measurement of 2026-11-29 (`mixxx-vps-log.md`) used one clean hard cut.
@@ -146,11 +148,12 @@ the correction is.
    no name, and an `INSTANCE` that is not changed fails with no message.
    Proposal: a check of the text before the restart.
 9. **No runbook gives the app check and the boost check (J1 step 7, J3 step
-   10).** Proposal: one app procedure for the audio, the display, the
-   destination and the payment.
+   10).** Corrected on 2026-11-29: the deploy runbook §Check In A Podcast
+   App compares the boost receipt with the relay value.
 10. **The token recovery has no full sequence (J5).** Proposal: one sequence
     for the token, the target, `reset-failed`, the restart and the relay
-    check.
+    check. Corrected on 2026-11-29: the deploy runbook §Recover From A
+    Revoked Token.
 11. **"Started" does not prove that the producer runs (J1 step 4).** The
     script examines only the publisher. Proposal: examine the producer and
     its mode.
@@ -165,7 +168,9 @@ the correction is.
 15. **The install message gives the setup command before the reboot.**
     `setup-mixxx-musicindex` stops when the card is missing. Corrected on
     2026-11-29: the message gives the reboot as step 1.
-16. **The upload step has no command and no sign (J3 step 3).**
+16. **The upload step has no command and no sign (J3 step 3).** Corrected
+    on 2026-11-29: the station runbook gives the `sftp` commands and the
+    signs.
 17. **`setup-mixxx-musicindex` does not make the state folder.** The deploy
     runbook makes it before the first start. Without the folder, systemd 254
     or a subsequent version makes it a link to the configuration folder.

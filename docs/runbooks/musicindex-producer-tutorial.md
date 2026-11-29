@@ -25,7 +25,7 @@ Read this section before you start.
 | The state file (`state.json`, in a bind mount, with all keys, a live flag and a heartbeat) | Tested on the HeyCitizen test station on 2026-11-22 |
 | The bind mount through `docker-compose.override.yml` | Tested on the HeyCitizen test station on 2026-11-22, also after a reboot |
 | The producer `liquidsoap-now-playing` that reads `state.json` | Implemented in publisher commits `e809d75` and `b808fd5`. Not released. Manual checks 1 to 3 of the publisher plan passed on the test station. Check 4, the DJ takeover, is open. |
-| An automatic DJ takeover | Accepted in publisher ADR 0023. The publisher part is in commit `1a3350d`, not released. The station producer part is in commit `e809d75`. Not released. See [DJ Takeover](#dj-takeover). |
+| An automatic DJ takeover | Accepted in publisher ADR 0023. The test station runs it (publisher `147db9e`, station log step 66). Check 4 is open. See [DJ Takeover](#dj-takeover). |
 | Jingle mode | Tested on the HeyCitizen test station on 2026-11-22. A jingle pays nobody. See [Jingle Mode](#jingle-mode). |
 
 Do not use this tutorial on a station with listeners until each part has the status "Tested".
@@ -252,39 +252,83 @@ Why: the DJ plays tracks that the station does not know. The DJ sends the value 
 - Thus a station publisher that continues during the DJ set replaces the value of the DJ.
 - Publisher ADR 0016 finds a second writer for one event only on one host. A DJ on a different host is not found.
 
-### The Procedure Now: Manual, In This Sequence
+### The Automatic Takeover
 
-The current publisher rules permit a takeover if the two sides change in this sequence.
-
-At the start of the DJ set:
-
-1. The station operator stops the station producer. The station publisher then sends the dead block one time and stops its keepalives (ADR 0005).
-2. Make sure that the relay has the dead block before you continue. `GET /v1/liveitems/EVENT_ID/metadata` must show the destination `no-v4v-track@example.invalid`. The publisher finds the stopped producer only at its next health check, so this can be some seconds after step 1.
-3. The DJ connects the audio to AzuraCast.
-4. The DJ starts the DJ producer and the DJ publisher. The first publish of the DJ publisher replaces the dead block.
-
-At the end of the DJ set:
-
-1. The DJ stops the DJ producer. The DJ publisher sends the dead block one time and stops its keepalives.
-2. Make sure that the relay has the dead block, with the same request as in step 2 of the start.
-3. The DJ disconnects the audio.
-4. The station operator starts the station producer. The station publisher sends the value of the current track.
-
-If the sequence changes, an incorrect value can stay on the relay.
-An example: the DJ publisher sends its first block, and after that the station publisher sends its dead block. Then the listeners get the dead block until the next track of the DJ.
-The lease end of the relay does not correct this. It removes the snapshot after 90 seconds with no keepalive, and a keepalive cannot restore a snapshot (relay ADR 0002).
-
-### The Automatic Takeover: Accepted
-
-Publisher ADR 0023 (Accepted) gives the automatic takeover. The relay does not change. This is a summary. The ADR owns the rules.
+Publisher ADR 0023 owns the takeover. This section restates it. The relay does not change.
 
 - While `live` is `true`, the station producer releases its lock. The station publisher sends the dead block one time and stops its keepalives. When `live` is `false`, the producer takes the lock again.
-- At each keepalive, a publisher with a held lock and a payable last block reads the relay snapshot. If the snapshot is a dead block with a different `blockGuid`, the publisher sends its last block again. A different payable block gives only a warning, so two senders do not replace each other again and again.
+- At each keepalive, a publisher with a held lock and a payable last block reads the relay snapshot. If the snapshot is a dead block with a different `blockGuid`, the publisher sends its last block again. A different payable block gives only a warning.
 - Thus the sequence of the two sides has no effect on the result. An incorrect value is only a dead block, and it stays for one keepalive interval or less (30 seconds by default).
-- The DJ side stays manual. The DJ starts the DJ producer when the DJ audio is connected, and stops it at the end of the set. The DJ publisher needs a copy of the token of the station event.
+- The DJ side stays manual. A DJ producer that runs after the set can make the DJ track payable during station audio (ADR 0023 §Risks). The procedure below prevents this.
 
-The publisher part is in commit `1a3350d` of `musicindex-live-publisher`. It is not in a release. The station part is in the producer `liquidsoap-now-playing` (commit `e809d75`). It is not in a release.
-When a release has the two parts, this section replaces the manual procedure. Until then, use the manual procedure.
+The test station runs the two parts (publisher `147db9e`, station log step 66). Check 4 of the publisher plan, the DJ takeover on the test station, is open.
+
+### Before The Set: Prepare The DJ Computer
+
+The DJ computer needs its own copy of the token file of the station event (ADR 0023). Copy it as in §Put The Token File On The Host of `liquidsoap-now-playing-azuracast.md`.
+
+This procedure uses the instance `mixxx` of the DJ computer. If that instance has an event of its own, do not use this procedure. The setup command refuses to replace that event.
+
+1. Write the configuration, and start no unit:
+
+   ```sh
+   setup-mixxx-musicindex --event-id EVENT_ID --token-file ~/.config/musicindex-live-publisher/mixxx/tokens/default.token --no-start
+   ```
+
+   The output shows `Wrote config:` and the event ID. It shows no `Started:` line.
+
+### Start The Set
+
+1. The DJ connects the audio to AzuraCast. The station producer releases its lock, and the station publisher sends the dead block.
+2. The DJ starts the two DJ units. Use `start`, not `enable`, so that the units do not start again at the next login:
+
+   ```sh
+   systemctl --user start musicindex-live-publisher@mixxx.service mixxx-now-playing@mixxx.service
+   ```
+
+3. The DJ plays a V4V track. Read the newest block on the relay:
+
+   ```sh
+   curl -s https://api.musicindex.org/v1/liveitems/EVENT_ID/metadata | python3 -m json.tool
+   ```
+
+   In 30 seconds or less, the destinations are the routes of the DJ track.
+
+### End The Set
+
+Do these steps in this sequence. The DJ units must not run after the set.
+
+1. The DJ stops the DJ producer:
+
+   ```sh
+   systemctl --user stop mixxx-now-playing@mixxx.service
+   ```
+
+2. Read the newest block on the relay:
+
+   ```sh
+   curl -s https://api.musicindex.org/v1/liveitems/EVENT_ID/metadata | python3 -m json.tool
+   ```
+
+   The only destination must be `no-v4v-track@example.invalid` (ADR 0033). If the relay shows the DJ track, do not continue. Read the log of `musicindex-live-publisher@mixxx.service`, and do this step again.
+
+3. The DJ stops the DJ publisher, and makes sure that the two units do not start at the next login:
+
+   ```sh
+   systemctl --user stop musicindex-live-publisher@mixxx.service
+   systemctl --user disable musicindex-live-publisher@mixxx.service mixxx-now-playing@mixxx.service
+   ```
+
+4. Make sure that the two DJ units are stopped:
+
+   ```sh
+   systemctl --user is-active musicindex-live-publisher@mixxx.service mixxx-now-playing@mixxx.service
+   ```
+
+   Each line must be `inactive`.
+
+5. The DJ disconnects the audio. The state gets `live = false`. The station producer takes its lock again, and the station publisher sends the block of the track that plays.
+6. Read the newest block on the relay again, with the command of step 2. In 30 seconds or less, it shows the routes of the station track. A jingle or a track that is not V4V shows `no-v4v-track@example.invalid`.
 
 ## Remove The Changes
 

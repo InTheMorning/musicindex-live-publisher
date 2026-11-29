@@ -371,7 +371,32 @@ Each file gets the image URL of its feed in `TXXX:Podcast Image` (musicindex ADR
 producer shows that image. A downloaded file that has this frame keeps its value. An item with no image URL gets no
 frame. A file that you imported before this change has no frame. Import it again to get the frame.
 
-Send the `songs/` and `episodes/` folders to the station with its AzuraCast SFTP account. The command does not upload files (musicindex ADR 0092 R-STATION-5).
+The command does not upload files (musicindex ADR 0092 R-STATION-5). Send the `songs/` and `episodes/` folders to the
+station with its AzuraCast SFTP account:
+
+1. In AzuraCast, open the station, then Media, then SFTP Users. Add a user if the station has none. The page shows
+   the host and the port of the SFTP server. The AzuraCast default port is `2022`.
+2. On the computer that ran `station-import`, open the output folder of the import, and connect. Use the user, the
+   host and the port of step 1:
+
+   ```sh
+   sftp -P 2022 SFTP_USER@radio.heycitizen.xyz
+   ```
+
+3. In the `sftp` prompt, send the two folders:
+
+   ```text
+   put -r songs
+   put -r episodes
+   ls songs
+   ls episodes
+   ```
+
+   The two `ls` commands show each file of the two folders.
+
+4. In AzuraCast, open Media. After the next media scan, the two folders show each file, with the title of the feed.
+   They are the files that `ls` showed in step 3.
+5. Add the folders to a playlist of the station. Make sure that the station plays a file of each folder.
 
 ## Rollback
 
@@ -384,10 +409,10 @@ relay shows the dead block.
    systemctl --user disable --now liquidsoap-now-playing@INSTANCE.service
    ```
 
-2. Read the relay value. Use the `event_id` of the configuration:
+2. Read the newest block on the relay. Use the `event_id` of the configuration:
 
    ```sh
-   curl -s https://api.musicindex.org/v1/liveitems/EVENT_ID/remoteValue | python3 -m json.tool
+   curl -s https://api.musicindex.org/v1/liveitems/EVENT_ID/metadata | python3 -m json.tool
    ```
 
    The only destination must be `no-v4v-track@example.invalid` (ADR 0033). If the relay shows a track, do not stop

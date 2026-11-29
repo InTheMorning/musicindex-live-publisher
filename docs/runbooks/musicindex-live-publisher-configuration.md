@@ -400,7 +400,8 @@ client shows the next block before the listener hears the change. A boost
 sent in that window then pays the incorrect artist. `stream_delay_secs`
 closes this gap for a Socket.IO client.
 
-SSE and `GET /remoteValue` have no such gap. The relay serves them at once.
+`GET /remoteValue` also waits for `stream_delay_secs` (relay ADR 0004). SSE and
+`GET /metadata` never wait. Use `GET /metadata` to see the newest block at once.
 
 What goes out at once, with no wait:
 
