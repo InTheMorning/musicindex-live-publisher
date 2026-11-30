@@ -112,6 +112,12 @@ The helper stops when the config names a real event ID. It then sends no
 relay request and changes no file. Only `--force` replaces that config. See
 [Upgrade](#upgrade).
 
+If an earlier run stopped after provision, the token file exists but no
+configuration names its event. The helper then stops and gives the command
+that uses `--event-id` and `--token-file`. Find the event ID in the line
+`event_id = "..."` of the output of the earlier run. Without the event ID,
+run the helper again with `--force`. That provisions a new live item.
+
 To use an event that already exists, give its ID and its token file. The
 token file must have mode `0600`. The helper sends no relay request:
 

@@ -35,7 +35,8 @@ All runbooks are in `docs/runbooks/`.
 
 Interruption: if the operator stops step 4 after `provision` and before the
 configuration write, the token file exists but the configuration does not.
-A second run then stops on the token file.
+A second run then stops on the token file. Its message gives the command
+that resumes with the event ID and the token file.
 
 ## J2. Home DJ: A Normal Show
 
@@ -145,7 +146,10 @@ the correction is.
    tag read warning with the path.
 6. **An interruption during provision can leave a token with no
    configuration (J1 step 4).** Proposal: a resume path that uses the saved
-   event and token.
+   event and token. Corrected on 2026-11-29 (operator choice): the stop on
+   the token file gives the full command with `--event-id` and
+   `--token-file`. The event ID is in the output of the earlier run. A test
+   in `tests/setup_helper.rs` examines it.
 7. **The rollback steps stop the publisher with the producer.** The two
    runbooks stop the two units in one block. The publisher must send the dead
    block first. Corrected on 2026-11-29: the two rollback sections stop the

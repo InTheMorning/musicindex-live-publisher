@@ -357,7 +357,7 @@ fn a_token_link_that_points_nowhere_stops_the_helper() -> Result<()> {
 
     assert!(!output.status.success(), "the helper must stop");
     assert!(
-        stderr(&output).contains("existing token"),
+        stderr(&output).contains("exists, but no configuration names its event"),
         "{}",
         stderr(&output)
     );
@@ -657,6 +657,33 @@ fn mark_unit(helper: &Helper, unit: &str) -> Result<()> {
     for state in ["enabled", "active"] {
         fs::write(helper.path("unitstate").join(format!("{state}.{unit}")), "")?;
     }
+    Ok(())
+}
+
+#[test]
+fn a_token_with_no_configuration_gives_the_resume_command() -> Result<()> {
+    // Journey friction point 6: a run that stopped after provision leaves the
+    // token file and no configuration.
+    let helper = Helper::new()?;
+    fs::create_dir_all(helper.token_dir())?;
+    let token = helper.token_dir().join("default.token");
+    fs::write(&token, "stub-token\n")?;
+
+    let output = helper.run(&[])?;
+
+    assert!(!output.status.success());
+    let expected = format!(
+        // `run` adds --no-start. The command keeps each argument of the run.
+        "setup-mixxx-musicindex --no-start --event-id EVENT_ID --token-file {}",
+        token.display()
+    );
+    assert!(
+        stderr(&output).contains(&expected),
+        "journeys item 6: the stop must give the resume command: {}",
+        stderr(&output)
+    );
+    assert!(helper.publisher_calls().is_empty(), "no provision");
+    assert_eq!(fs::read_to_string(&token)?, "stub-token\n");
     Ok(())
 }
 

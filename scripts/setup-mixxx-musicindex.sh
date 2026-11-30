@@ -96,6 +96,8 @@ require_arg() {
   printf '%s' "$value"
 }
 
+# The resume command of journey friction point 6 repeats these arguments.
+original_args=("$@")
 while (($#)); do
   case "$1" in
     --instance)
@@ -561,8 +563,20 @@ if [[ -z "$event_id_arg" ]]; then
   # Reserved safety task 001 review: -e does not see a symbolic link that points
   # nowhere. Check -L too.
   if [[ -e "$token_file" || -L "$token_file" ]]; then
-    [[ "$force" -eq 1 ]] \
-      || die "refusing to replace existing token $token_file; rerun with --force to provision a new live item"
+    if [[ "$force" -ne 1 ]]; then
+      # Journey friction point 6: the configuration check above passed, so no
+      # configuration names a real event. An earlier run can have stopped
+      # after provision and before the configuration write.
+      # The command keeps each argument of this run, for example --endpoint
+      # and --no-start, and adds the event and the token file.
+      resume=$(printf ' %q' setup-mixxx-musicindex "${original_args[@]}" \
+        --event-id EVENT_ID --token-file "$token_file")
+      printf '%s: the token file %s exists, but no configuration names its event.\n' "$program" "$token_file" >&2
+      printf 'An earlier run can have stopped after provision. Find the line event_id = "..." in the output of that run.\n' >&2
+      printf 'Replace EVENT_ID with that value, and run:\n\n %s\n\n' "$resume" >&2
+      printf 'Without the event ID, run again with --force to provision a new live item.\n' >&2
+      exit 1
+    fi
     mv "$token_file" "$token_file.bak.$stamp"
     warn "backed up $token_file to $token_file.bak.$stamp"
   fi
