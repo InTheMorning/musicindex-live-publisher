@@ -157,6 +157,12 @@ the correction is.
 8. **A fault in the slot text can stop the station (J3 step 6).** The box has
    no name, and an `INSTANCE` that is not changed fails with no message.
    Proposal: a check of the text before the restart.
+   Open on 2026-11-29: the operator did not make a selection. The
+   recommendation is a script, like `scripts/check-slot-boundaries.sh`, that
+   runs in the station container. It refuses the placeholder `INSTANCE`,
+   makes sure that the state folder exists, and parses the text with stubs
+   for `radio` and `azuracast.to_live`. First, find out if AzuraCast
+   examines the configuration when the operator saves it.
 9. **No runbook gives the app check and the boost check (J1 step 7, J3 step
    10).** Corrected on 2026-11-29: the deploy runbook §Check In A Podcast
    App compares the boost receipt with the relay value.
