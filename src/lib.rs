@@ -42,6 +42,4 @@ pub use showlog::{
     PublishResult, SHOW_LOG_SCHEMA, ShowLog, ShowLogArtwork, ShowLogEntry, ShowLogEntryKind,
     format_observed_at,
 };
-pub use watcher::{
-    DEFAULT_DEBOUNCE_WINDOW, DropEvent, DropEventKind, DropWatcher, WatchTarget, is_final_drop_file,
-};
+pub use watcher::{DropEvent, DropEventKind, DropWatcher, WatchTarget, is_final_drop_file};

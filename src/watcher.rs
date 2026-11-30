@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::SystemTime;
 
 use anyhow::{Context, Result};
 use uuid::Uuid;
@@ -13,9 +13,6 @@ use crate::{
     DeadBlockSettings, DropFile, LiveValuePayload, LogFacts, ProducerState, dead_payload, parse,
     payload_from_dropfile,
 };
-
-/// Debounce window for repeated filesystem notifications on one path.
-pub const DEFAULT_DEBOUNCE_WINDOW: Duration = Duration::from_millis(75);
 
 /// A configured publish target needed by the watcher.
 #[derive(Debug, Clone, PartialEq)]
@@ -46,7 +43,6 @@ pub struct DropWatcher {
     targets: HashMap<String, WatchTarget>,
     path_targets: HashMap<PathBuf, String>,
     blocks: HashMap<PathBuf, BlockIdentity>,
-    debouncer: Debouncer,
 }
 
 /// The track a path is currently publishing, and the block GUID it publishes under.
@@ -84,12 +80,12 @@ fn track_identity(dropfile: &DropFile) -> TrackIdentity {
 
 impl DropWatcher {
     /// Creates a drop-event processor for one target.
-    pub fn new(target: WatchTarget, debounce_window: Duration) -> Self {
-        Self::new_targets(vec![target], debounce_window)
+    pub fn new(target: WatchTarget) -> Self {
+        Self::new_targets(vec![target])
     }
 
     /// Creates a drop-event processor for configured targets.
-    pub fn new_targets(targets: Vec<WatchTarget>, debounce_window: Duration) -> Self {
+    pub fn new_targets(targets: Vec<WatchTarget>) -> Self {
         Self {
             targets: targets
                 .into_iter()
@@ -97,7 +93,6 @@ impl DropWatcher {
                 .collect(),
             path_targets: HashMap::new(),
             blocks: HashMap::new(),
-            debouncer: Debouncer::new(debounce_window),
         }
     }
 
@@ -181,18 +176,10 @@ impl DropWatcher {
     }
 
     /// Processes one normalized event and returns payloads to emit.
-    pub fn process_event(
-        &mut self,
-        event: DropEvent,
-        now: Instant,
-    ) -> Result<Vec<LiveValuePayload>> {
+    pub fn process_event(&mut self, event: DropEvent) -> Result<Vec<LiveValuePayload>> {
         if !is_final_drop_file(&event.path) {
             return Ok(Vec::new());
         }
-        if self.debouncer.is_duplicate(&event, now) {
-            return Ok(Vec::new());
-        }
-
         match event.kind {
             DropEventKind::Upsert => Ok(self
                 .payload_for_upsert(&event.path)?
@@ -331,37 +318,6 @@ impl DropWatcher {
                 dead_payload_with_log(&target.event_guid, &target.dead_block, observed_at)
             })
             .collect()
-    }
-}
-
-/// Drops a repeat of the last event of a path inside the window.
-///
-/// Only the last event of each path counts. An event of the other kind ends
-/// the window, so remove, write and remove inside the window give three
-/// events. The last one decides the live block.
-#[derive(Debug)]
-struct Debouncer {
-    window: Duration,
-    last: HashMap<PathBuf, (DropEventKind, Instant)>,
-}
-
-impl Debouncer {
-    fn new(window: Duration) -> Self {
-        Self {
-            window,
-            last: HashMap::new(),
-        }
-    }
-
-    fn is_duplicate(&mut self, event: &DropEvent, now: Instant) -> bool {
-        let key = path_identity(&event.path);
-        let duplicate = self.last.get(&key).is_some_and(|(kind, last)| {
-            *kind == event.kind && now.duration_since(*last) < self.window
-        });
-        if !duplicate {
-            self.last.insert(key, (event.kind, now));
-        }
-        duplicate
     }
 }
 

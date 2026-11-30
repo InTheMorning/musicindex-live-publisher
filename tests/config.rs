@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Result, anyhow};
 use musicindex_live_publisher::{
@@ -1263,15 +1263,12 @@ fn config_loads_two_targets_and_routes_dropfile_to_matching_target() -> Result<(
         .iter()
         .map(|target| target.watch_target())
         .collect();
-    let mut watcher = DropWatcher::new_targets(targets, Duration::from_millis(75));
+    let mut watcher = DropWatcher::new_targets(targets);
 
-    let payload = one_payload(watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?)?;
+    let payload = one_payload(watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?)?;
 
     assert_eq!(payload["title"], "Alice - Aux Track");
     assert_eq!(payload["eventGuid"], "event-aux");
@@ -1412,15 +1409,12 @@ fn config_unknown_dropfile_target_is_skipped() -> Result<()> {
         .iter()
         .map(|target| target.watch_target())
         .collect();
-    let mut watcher = DropWatcher::new_targets(targets, Duration::from_millis(75));
+    let mut watcher = DropWatcher::new_targets(targets);
 
-    let payloads = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?;
+    let payloads = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
 
     assert!(payloads.is_empty());
     Ok(())

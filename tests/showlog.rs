@@ -284,15 +284,12 @@ fn a_payable_drop_file_gives_an_accepted_track_entry_with_the_sent_value() -> Re
         Duration::from_millis(200),
         Some(log),
     )?;
-    let mut watcher = DropWatcher::new_targets(vec![watch_target()], Duration::ZERO);
+    let mut watcher = DropWatcher::new_targets(vec![watch_target()]);
 
-    let payloads = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?;
+    let payloads = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
     assert_eq!(payloads.len(), 1);
     let payload = payloads.into_iter().next().expect("one payload");
     publisher.publish(payload)?;
@@ -326,15 +323,12 @@ fn a_non_payable_drop_file_gives_a_track_entry_with_the_dead_value() -> Result<(
         Duration::from_millis(200),
         Some(log),
     )?;
-    let mut watcher = DropWatcher::new_targets(vec![watch_target()], Duration::ZERO);
+    let mut watcher = DropWatcher::new_targets(vec![watch_target()]);
 
-    let payloads = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?;
+    let payloads = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
     let payload = payloads.into_iter().next().expect("one payload");
     // The payload is the dead block: ADR 0029 keeps neither the drop
     // file's title nor its GUIDs for a non-payable track.
@@ -369,27 +363,21 @@ fn a_removed_drop_file_gives_a_clear_entry() -> Result<()> {
         Duration::from_millis(200),
         Some(log),
     )?;
-    let mut watcher = DropWatcher::new_targets(vec![watch_target()], Duration::ZERO);
+    let mut watcher = DropWatcher::new_targets(vec![watch_target()]);
 
-    let upserted = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path.clone(),
-        },
-        Instant::now(),
-    )?;
+    let upserted = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
     publisher.publish(upserted.into_iter().next().expect("one payload"))?;
     server.wait_for_requests(1)?;
     wait_for_log_entries(state_dir.path(), 1)?;
 
     fs::remove_file(&drop_path)?;
-    let removed = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Remove,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?;
+    let removed = watcher.process_event(DropEvent {
+        kind: DropEventKind::Remove,
+        path: drop_path.clone(),
+    })?;
     publisher.publish(removed.into_iter().next().expect("one payload"))?;
     // `wait_for_requests` counts from zero on each call: the first request
     // was already awaited above, so this call awaits only the one more
@@ -419,15 +407,12 @@ fn a_retried_publish_gives_a_retryable_entry_then_an_accepted_entry_with_the_sam
         Duration::from_millis(200),
         Some(log),
     )?;
-    let mut watcher = DropWatcher::new_targets(vec![watch_target()], Duration::ZERO);
+    let mut watcher = DropWatcher::new_targets(vec![watch_target()]);
 
-    let payloads = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?;
+    let payloads = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
     publisher.publish(payloads.into_iter().next().expect("one payload"))?;
     server.wait_for_requests(2)?;
 
@@ -455,15 +440,12 @@ fn an_oversized_payload_gives_a_dropped_entry() -> Result<()> {
         Duration::from_millis(200),
         Some(log),
     )?;
-    let mut watcher = DropWatcher::new_targets(vec![watch_target()], Duration::ZERO);
+    let mut watcher = DropWatcher::new_targets(vec![watch_target()]);
 
-    let payloads = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?;
+    let payloads = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
     let payload = payloads.into_iter().next().expect("one payload");
     let mut accepted_payload = payload.clone();
     accepted_payload.log = None;
@@ -493,15 +475,12 @@ fn rewriting_the_same_drop_file_unchanged_gives_no_second_entry() -> Result<()> 
         Duration::from_millis(200),
         Some(log),
     )?;
-    let mut watcher = DropWatcher::new_targets(vec![watch_target()], Duration::ZERO);
+    let mut watcher = DropWatcher::new_targets(vec![watch_target()]);
 
-    let payloads = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path.clone(),
-        },
-        Instant::now(),
-    )?;
+    let payloads = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
     publisher.publish(payloads.into_iter().next().expect("one payload"))?;
     server.wait_for_requests(1)?;
     let entries = wait_for_log_entries(state_dir.path(), 1)?;
@@ -511,13 +490,10 @@ fn rewriting_the_same_drop_file_unchanged_gives_no_second_entry() -> Result<()> 
     // second payload, so the relay worker never gets a second outcome to
     // log.
     write_dropfile(&drop_path, "Alice", "Track One", payable_routes())?;
-    let unchanged = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?;
+    let unchanged = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
     assert!(unchanged.is_empty());
 
     let entries_after = read_log_entries(state_dir.path())?;
@@ -541,15 +517,12 @@ fn the_log_file_holds_no_target_token() -> Result<()> {
         Duration::from_millis(200),
         Some(log),
     )?;
-    let mut watcher = DropWatcher::new_targets(vec![watch_target()], Duration::ZERO);
+    let mut watcher = DropWatcher::new_targets(vec![watch_target()]);
 
-    let payloads = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?;
+    let payloads = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
     publisher.publish(payloads.into_iter().next().expect("one payload"))?;
     server.wait_for_requests(1)?;
     wait_for_log_entries(state_dir.path(), 1)?;
@@ -582,15 +555,12 @@ fn a_read_only_log_directory_does_not_stop_the_publish() -> Result<()> {
         Duration::from_millis(200),
         Some(log),
     )?;
-    let mut watcher = DropWatcher::new_targets(vec![watch_target()], Duration::ZERO);
+    let mut watcher = DropWatcher::new_targets(vec![watch_target()]);
 
-    let payloads = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?;
+    let payloads = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
     publisher.publish(payloads.into_iter().next().expect("one payload"))?;
     // The relay still gets the payload: a log failure never stops a
     // publish (ADR 0017 §The Log Never Stops A Publish).
@@ -618,15 +588,12 @@ fn with_no_show_log_configured_a_publish_creates_no_showlog_directory() -> Resul
         Duration::from_millis(50),
         Duration::from_millis(200),
     )?;
-    let mut watcher = DropWatcher::new_targets(vec![watch_target()], Duration::ZERO);
+    let mut watcher = DropWatcher::new_targets(vec![watch_target()]);
 
-    let payloads = watcher.process_event(
-        DropEvent {
-            kind: DropEventKind::Upsert,
-            path: drop_path,
-        },
-        Instant::now(),
-    )?;
+    let payloads = watcher.process_event(DropEvent {
+        kind: DropEventKind::Upsert,
+        path: drop_path.clone(),
+    })?;
     publisher.publish(payloads.into_iter().next().expect("one payload"))?;
     server.wait_for_requests(1)?;
 

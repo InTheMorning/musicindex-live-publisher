@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Result, anyhow};
 use musicindex_live_publisher::{
@@ -79,11 +79,9 @@ fn one_payload(payloads: Vec<musicindex_live_publisher::LiveValuePayload>) -> Re
 fn watcher_create_modify_remove_emits_track_then_dead_block() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
-    let start = Instant::now();
-
+    let mut watcher = DropWatcher::new(target());
     write(&path, dropfile("First Track"))?;
-    let first = one_payload(watcher.process_event(upsert(&path), start)?)?;
+    let first = one_payload(watcher.process_event(upsert(&path))?)?;
     let first_block = first["blockGuid"]
         .as_str()
         .ok_or_else(|| anyhow!("blockGuid should be string"))?
@@ -92,14 +90,12 @@ fn watcher_create_modify_remove_emits_track_then_dead_block() -> Result<()> {
     assert_eq!(first["value"]["destinations"][0]["split"], "90");
 
     write(&path, dropfile("Edited Track"))?;
-    let second =
-        one_payload(watcher.process_event(upsert(&path), start + Duration::from_millis(100))?)?;
+    let second = one_payload(watcher.process_event(upsert(&path))?)?;
     assert_eq!(second["title"], "Alice - Edited Track");
     assert_eq!(second["blockGuid"], first_block);
 
     fs::remove_file(&path)?;
-    let dead_block =
-        one_payload(watcher.process_event(remove(&path), start + Duration::from_millis(200))?)?;
+    let dead_block = one_payload(watcher.process_event(remove(&path))?)?;
     assert_eq!(dead_block["title"], "No V4V track playing");
     assert_eq!(dead_block["eventGuid"], "event-guid");
     assert_eq!(dead_block["value"]["destinations"][0]["split"], "100");
@@ -108,8 +104,7 @@ fn watcher_create_modify_remove_emits_track_then_dead_block() -> Result<()> {
     assert_ne!(dead_block["blockGuid"], first_block);
 
     write(&path, dropfile("New Track"))?;
-    let third =
-        one_payload(watcher.process_event(upsert(&path), start + Duration::from_millis(300))?)?;
+    let third = one_payload(watcher.process_event(upsert(&path))?)?;
     assert_eq!(third["title"], "Alice - New Track");
     assert_ne!(third["blockGuid"], first_block);
     Ok(())
@@ -120,15 +115,15 @@ fn watcher_two_dead_blocks_have_different_block_guids() -> Result<()> {
     let temp = TempDir::new()?;
     let path_a = temp.path().join("a.json");
     let path_b = temp.path().join("b.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path_a, dropfile("Track A"))?;
-    watcher.process_event(upsert(&path_a), Instant::now())?;
+    watcher.process_event(upsert(&path_a))?;
     write(&path_b, dropfile("Track B"))?;
-    watcher.process_event(upsert(&path_b), Instant::now())?;
+    watcher.process_event(upsert(&path_b))?;
 
-    let dead_a = one_payload(watcher.process_event(remove(&path_a), Instant::now())?)?;
-    let dead_b = one_payload(watcher.process_event(remove(&path_b), Instant::now())?)?;
+    let dead_a = one_payload(watcher.process_event(remove(&path_a))?)?;
+    let dead_b = one_payload(watcher.process_event(remove(&path_b))?)?;
 
     assert_eq!(dead_a["title"], "No V4V track playing");
     assert_eq!(dead_b["title"], "No V4V track playing");
@@ -140,10 +135,10 @@ fn watcher_two_dead_blocks_have_different_block_guids() -> Result<()> {
 fn watcher_empty_value_routes_publishes_dead_block() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile_with_routes("Silence", json!([])))?;
-    let payload = one_payload(watcher.process_event(upsert(&path), Instant::now())?)?;
+    let payload = one_payload(watcher.process_event(upsert(&path))?)?;
 
     assert_eq!(payload["title"], "No V4V track playing");
     assert_eq!(
@@ -169,12 +164,12 @@ fn watcher_routes_without_both_nonempty_guids_publish_dead_block() -> Result<()>
     ] {
         let temp = TempDir::new()?;
         let path = temp.path().join("default.json");
-        let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+        let mut watcher = DropWatcher::new(target());
         let mut dropfile: Value = serde_json::from_str(&dropfile("Track with incomplete GUIDs"))?;
         dropfile[field] = value;
 
         write(&path, dropfile.to_string())?;
-        let payload = one_payload(watcher.process_event(upsert(&path), Instant::now())?)?;
+        let payload = one_payload(watcher.process_event(upsert(&path))?)?;
 
         assert_eq!(payload["title"], "No V4V track playing", "field: {field}");
         assert_eq!(
@@ -189,10 +184,10 @@ fn watcher_routes_without_both_nonempty_guids_publish_dead_block() -> Result<()>
 fn watcher_routes_with_both_guids_publish_routes() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("default.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile("Track with both GUIDs"))?;
-    let payload = one_payload(watcher.process_event(upsert(&path), Instant::now())?)?;
+    let payload = one_payload(watcher.process_event(upsert(&path))?)?;
 
     assert_eq!(payload["title"], "Alice - Track with both GUIDs");
     assert_eq!(payload["value"]["destinations"][0]["address"], "03alice");
@@ -203,10 +198,10 @@ fn watcher_routes_with_both_guids_publish_routes() -> Result<()> {
 fn watcher_malformed_file_is_skipped_without_dead_block() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, br#"{"schema":"musicindex.nowplaying/1","target":"#)?;
-    let payloads = watcher.process_event(upsert(&path), Instant::now())?;
+    let payloads = watcher.process_event(upsert(&path))?;
 
     assert!(payloads.is_empty());
     Ok(())
@@ -228,30 +223,26 @@ fn watcher_an_unusable_replacement_file_publishes_the_dead_block() -> Result<()>
     for bad in unusable {
         let temp = TempDir::new()?;
         let path = temp.path().join("nowplaying.json");
-        let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
-        let start = Instant::now();
+        let mut watcher = DropWatcher::new(target());
 
         write(&path, dropfile("Paid Track"))?;
-        let track = one_payload(watcher.process_event(upsert(&path), start)?)?;
+        let track = one_payload(watcher.process_event(upsert(&path))?)?;
         assert_eq!(track["title"], "Alice - Paid Track");
 
         write(&path, &bad)?;
-        let dead =
-            one_payload(watcher.process_event(upsert(&path), start + Duration::from_millis(10))?)
-                .map_err(|_| {
-                anyhow!(
-                    "ADR 0029 §Publisher Behavior: a drop file that the publisher cannot use \
+        let dead = one_payload(watcher.process_event(upsert(&path))?).map_err(|_| {
+            anyhow!(
+                "ADR 0029 §Publisher Behavior: a drop file that the publisher cannot use \
                          must publish the dead block, not keep the last track block. File: {}",
-                    String::from_utf8_lossy(&bad)
-                )
-            })?;
+                String::from_utf8_lossy(&bad)
+            )
+        })?;
         assert_eq!(dead["title"], "No V4V track playing");
         assert_eq!(dead["value"]["destinations"][0]["split"], "100");
         assert_ne!(dead["blockGuid"], track["blockGuid"]);
 
         write(&path, dropfile("Paid Track"))?;
-        let again =
-            one_payload(watcher.process_event(upsert(&path), start + Duration::from_millis(20))?)?;
+        let again = one_payload(watcher.process_event(upsert(&path))?)?;
         assert_eq!(again["title"], "Alice - Paid Track");
         assert_ne!(again["blockGuid"], track["blockGuid"]);
     }
@@ -262,13 +253,13 @@ fn watcher_an_unusable_replacement_file_publishes_the_dead_block() -> Result<()>
 fn watcher_unknown_schema_is_skipped_without_dead_block() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
+    let mut watcher = DropWatcher::new(target());
 
     write(
         &path,
         dropfile("Future Track").replace("musicindex.nowplaying/3", "musicindex.nowplaying/4"),
     )?;
-    let payloads = watcher.process_event(upsert(&path), Instant::now())?;
+    let payloads = watcher.process_event(upsert(&path))?;
 
     assert!(payloads.is_empty());
     Ok(())
@@ -279,16 +270,13 @@ fn watcher_ignores_temp_file_and_rename_to_final_is_one_payload() -> Result<()> 
     let temp = TempDir::new()?;
     let temp_path = temp.path().join(".nowplaying.json.123.tmp");
     let final_path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
-    let start = Instant::now();
+    let mut watcher = DropWatcher::new(target());
 
     write(&temp_path, dropfile("Renamed Track"))?;
-    assert!(watcher.process_event(upsert(&temp_path), start)?.is_empty());
+    assert!(watcher.process_event(upsert(&temp_path))?.is_empty());
 
     fs::rename(&temp_path, &final_path)?;
-    let payload = one_payload(
-        watcher.process_event(upsert(&final_path), start + Duration::from_millis(100))?,
-    )?;
+    let payload = one_payload(watcher.process_event(upsert(&final_path))?)?;
     assert_eq!(payload["title"], "Alice - Renamed Track");
     Ok(())
 }
@@ -297,7 +285,7 @@ fn watcher_ignores_temp_file_and_rename_to_final_is_one_payload() -> Result<()> 
 fn watcher_startup_running_with_existing_file_publishes_track() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile("Already Playing"))?;
     let payload = one_payload(watcher.startup_payloads(temp.path(), ProducerState::Running)?)?;
@@ -309,7 +297,7 @@ fn watcher_startup_running_with_existing_file_publishes_track() -> Result<()> {
 #[test]
 fn watcher_startup_running_with_empty_directory_publishes_dead_block() -> Result<()> {
     let temp = TempDir::new()?;
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
+    let mut watcher = DropWatcher::new(target());
 
     let payload = one_payload(watcher.startup_payloads(temp.path(), ProducerState::Running)?)?;
 
@@ -325,7 +313,7 @@ fn watcher_startup_running_with_empty_directory_publishes_dead_block() -> Result
 fn watcher_startup_missing_with_file_present_publishes_dead_block() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile("Left Behind"))?;
     let payload = one_payload(watcher.startup_payloads(temp.path(), ProducerState::Missing)?)?;
@@ -346,8 +334,7 @@ fn watcher_startup_fills_a_target_with_no_file_with_the_dead_block() -> Result<(
             image: None,
         },
     };
-    let mut watcher =
-        DropWatcher::new_targets(vec![target(), other.clone()], Duration::from_millis(75));
+    let mut watcher = DropWatcher::new_targets(vec![target(), other.clone()]);
 
     write(&present_path, dropfile("Only Default Plays"))?;
     let mut payloads = watcher.startup_payloads(temp.path(), ProducerState::Running)?;
@@ -370,7 +357,7 @@ fn watcher_startup_fills_a_target_with_no_file_with_the_dead_block() -> Result<(
 #[test]
 fn watcher_scan_track_payloads_gives_no_dead_block_for_an_empty_directory() -> Result<()> {
     let temp = TempDir::new()?;
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
+    let mut watcher = DropWatcher::new(target());
 
     let payloads = watcher.scan_track_payloads(temp.path())?;
 
@@ -382,7 +369,7 @@ fn watcher_scan_track_payloads_gives_no_dead_block_for_an_empty_directory() -> R
 fn watcher_scan_track_payloads_gives_the_track_for_a_present_file() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile("Rescanned Track"))?;
     let payload = one_payload(watcher.scan_track_payloads(temp.path())?)?;
@@ -401,8 +388,7 @@ fn watcher_producer_missing_payloads_gives_one_dead_block_for_each_target() -> R
             image: Some("https://example.com/station.png".to_owned()),
         },
     };
-    let mut watcher =
-        DropWatcher::new_targets(vec![target(), other.clone()], Duration::from_millis(75));
+    let mut watcher = DropWatcher::new_targets(vec![target(), other.clone()]);
 
     let mut payloads = watcher.producer_missing_payloads();
     payloads.sort_by(|a, b| a.event_guid.cmp(&b.event_guid));
@@ -427,10 +413,10 @@ fn watcher_producer_missing_payloads_gives_one_dead_block_for_each_target() -> R
 fn watcher_producer_missing_payloads_clears_block_state_for_a_reused_path() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile("Before Producer Left"))?;
-    let before = one_payload(watcher.process_event(upsert(&path), Instant::now())?)?;
+    let before = one_payload(watcher.process_event(upsert(&path))?)?;
     let before_block = before["blockGuid"]
         .as_str()
         .ok_or_else(|| anyhow!("blockGuid should be a string"))?
@@ -439,33 +425,100 @@ fn watcher_producer_missing_payloads_clears_block_state_for_a_reused_path() -> R
     watcher.producer_missing_payloads();
 
     write(&path, dropfile("Before Producer Left"))?;
-    let after = one_payload(watcher.process_event(upsert(&path), Instant::now())?)?;
+    let after = one_payload(watcher.process_event(upsert(&path))?)?;
 
     assert_ne!(after["blockGuid"], before_block);
     Ok(())
 }
 
 #[test]
-fn watcher_debounces_same_action_on_same_path() -> Result<()> {
+fn watcher_reads_each_track_change_within_ten_milliseconds() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
-    let start = Instant::now();
+    let mut watcher = DropWatcher::new(target());
 
-    write(&path, dropfile("Debounced Track"))?;
-    assert_eq!(watcher.process_event(upsert(&path), start)?.len(), 1);
-    assert!(
-        watcher
-            .process_event(upsert(&path), start + Duration::from_millis(20))?
-            .is_empty()
-    );
-    write(&path, dropfile("Debounced Track Edited"))?;
+    write(&path, dropfile_with_guid("Track A", "track-a"))?;
+    let track_a = one_payload(watcher.process_event(upsert(&path))?)?;
+    std::thread::sleep(Duration::from_millis(10));
+    write(&path, dropfile_with_guid("Track B", "track-b"))?;
+    let track_b = one_payload(watcher.process_event(upsert(&path))?)?;
+
     assert_eq!(
-        watcher
-            .process_event(upsert(&path), start + Duration::from_millis(80))?
-            .len(),
-        1
+        track_b["title"], "Alice - Track B",
+        "ADR 0029 §Publisher Behavior"
     );
+    assert_ne!(
+        track_b["blockGuid"], track_a["blockGuid"],
+        "ADR 0029 §Publisher Behavior"
+    );
+    Ok(())
+}
+
+#[test]
+fn watcher_reads_track_after_unusable_file_within_ten_milliseconds() -> Result<()> {
+    let temp = TempDir::new()?;
+    let path = temp.path().join("nowplaying.json");
+    let mut watcher = DropWatcher::new(target());
+
+    write(&path, dropfile("Track A"))?;
+    let track_a = one_payload(watcher.process_event(upsert(&path))?)?;
+    std::thread::sleep(Duration::from_millis(10));
+    write(&path, br#"{"schema":"musicindex.nowplaying/99"}"#)?;
+    let dead = one_payload(watcher.process_event(upsert(&path))?)?;
+    std::thread::sleep(Duration::from_millis(10));
+    write(&path, dropfile("Track A"))?;
+    let track_again = one_payload(watcher.process_event(upsert(&path))?)?;
+
+    assert_eq!(
+        dead["title"], "No V4V track playing",
+        "ADR 0029 §Publisher Behavior"
+    );
+    assert_eq!(
+        track_again["title"], "Alice - Track A",
+        "ADR 0029 §Publisher Behavior"
+    );
+    assert_ne!(
+        track_again["blockGuid"], track_a["blockGuid"],
+        "ADR 0029 §Publisher Behavior"
+    );
+    Ok(())
+}
+
+#[test]
+fn watcher_ignores_duplicate_reads_of_unchanged_content() -> Result<()> {
+    let temp = TempDir::new()?;
+    let path = temp.path().join("nowplaying.json");
+    let mut watcher = DropWatcher::new(target());
+
+    write(&path, dropfile("Track A"))?;
+    let first = watcher.process_event(upsert(&path))?;
+    let duplicate_one = watcher.process_event(upsert(&path))?;
+    let duplicate_two = watcher.process_event(upsert(&path))?;
+
+    assert_eq!(first.len(), 1, "ADR 0029 §Publisher Behavior");
+    assert!(duplicate_one.is_empty(), "ADR 0029 §Publisher Behavior");
+    assert!(duplicate_two.is_empty(), "ADR 0029 §Publisher Behavior");
+    Ok(())
+}
+
+#[test]
+fn watcher_publishes_only_one_dead_block_for_repeated_remove() -> Result<()> {
+    let temp = TempDir::new()?;
+    let path = temp.path().join("nowplaying.json");
+    let mut watcher = DropWatcher::new(target());
+
+    write(&path, dropfile("Track A"))?;
+    watcher.process_event(upsert(&path))?;
+    fs::remove_file(&path)?;
+    let dead = watcher.process_event(remove(&path))?;
+    let duplicate_remove = watcher.process_event(remove(&path))?;
+
+    assert_eq!(dead.len(), 1, "ADR 0029 §Publisher Behavior");
+    assert_eq!(
+        dead[0].title, "No V4V track playing",
+        "ADR 0029 §Publisher Behavior"
+    );
+    assert!(duplicate_remove.is_empty(), "ADR 0029 §Publisher Behavior");
     Ok(())
 }
 
@@ -509,13 +562,13 @@ fn dropfile_with_routes_source(title: &str, track_guid: &str, source: &str) -> S
 fn watcher_next_track_at_same_path_gets_a_new_block_guid() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("default.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile_with_guid("Track One", "guid-one"))?;
-    let first = watcher.process_event(upsert(&path), Instant::now())?;
+    let first = watcher.process_event(upsert(&path))?;
 
     write(&path, dropfile_with_guid("Track Two", "guid-two"))?;
-    let second = watcher.process_event(upsert(&path), Instant::now())?;
+    let second = watcher.process_event(upsert(&path))?;
 
     assert_eq!(first[0].title, "Alice - Track One");
     assert_eq!(second[0].title, "Alice - Track Two");
@@ -528,13 +581,13 @@ fn watcher_next_track_at_same_path_gets_a_new_block_guid() -> Result<()> {
 fn watcher_same_track_rewritten_keeps_its_block_guid() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("default.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile_with_guid("Track One", "guid-one"))?;
-    let first = watcher.process_event(upsert(&path), Instant::now())?;
+    let first = watcher.process_event(upsert(&path))?;
 
     write(&path, dropfile_with_api_routes("Track One", "guid-one"))?;
-    let second = watcher.process_event(upsert(&path), Instant::now())?;
+    let second = watcher.process_event(upsert(&path))?;
 
     assert_eq!(first[0].block_guid, second[0].block_guid);
     Ok(())
@@ -548,16 +601,16 @@ fn watcher_same_track_rewritten_keeps_its_block_guid() -> Result<()> {
 fn watcher_same_track_from_dead_block_to_track_block_gets_a_new_block_guid() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("default.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile_with_routes("Track One", json!([])))?;
-    let pending = watcher.process_event(upsert(&path), Instant::now())?;
+    let pending = watcher.process_event(upsert(&path))?;
 
     write(&path, dropfile("Track One"))?;
-    let payable = watcher.process_event(upsert(&path), Instant::now())?;
+    let payable = watcher.process_event(upsert(&path))?;
 
     write(&path, dropfile_with_routes("Track One", json!([])))?;
-    let dead_again = watcher.process_event(upsert(&path), Instant::now())?;
+    let dead_again = watcher.process_event(upsert(&path))?;
 
     assert_eq!(pending[0].title, "No V4V track playing");
     assert_eq!(payable[0].title, "Alice - Track One");
@@ -571,19 +624,19 @@ fn watcher_same_track_from_dead_block_to_track_block_gets_a_new_block_guid() -> 
 fn watcher_same_track_identical_payload_rewrite_is_skipped() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("default.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     write(
         &path,
         dropfile_with_routes_source("Track One", "guid-one", "embedded-id3"),
     )?;
-    let first = watcher.process_event(upsert(&path), Instant::now())?;
+    let first = watcher.process_event(upsert(&path))?;
 
     write(
         &path,
         dropfile_with_routes_source("Track One", "guid-one", "musicindex-api"),
     )?;
-    let second = watcher.process_event(upsert(&path), Instant::now())?;
+    let second = watcher.process_event(upsert(&path))?;
 
     assert_eq!(first.len(), 1);
     assert!(
@@ -597,15 +650,15 @@ fn watcher_same_track_identical_payload_rewrite_is_skipped() -> Result<()> {
 fn watcher_value_route_upgrade_for_one_track_stays_in_the_same_block() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("default.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     // The producer's first write carries embedded ID3 routes.
     write(&path, dropfile_with_guid("Track One", "guid-one"))?;
-    let embedded = watcher.process_event(upsert(&path), Instant::now())?;
+    let embedded = watcher.process_event(upsert(&path))?;
 
     // Its second write replaces them with authoritative MusicIndex API routes.
     write(&path, dropfile_with_api_routes("Track One", "guid-one"))?;
-    let upgraded = watcher.process_event(upsert(&path), Instant::now())?;
+    let upgraded = watcher.process_event(upsert(&path))?;
 
     assert_eq!(embedded[0].block_guid, upgraded[0].block_guid);
     assert_ne!(
@@ -619,7 +672,7 @@ fn watcher_value_route_upgrade_for_one_track_stays_in_the_same_block() -> Result
 fn watcher_track_without_guid_uses_artist_and_title_for_block_identity() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("default.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     let untagged = |title: &str| -> String {
         let mut value: Value = serde_json::from_str(&dropfile(title)).expect("valid dropfile json");
@@ -628,11 +681,11 @@ fn watcher_track_without_guid_uses_artist_and_title_for_block_identity() -> Resu
     };
 
     write(&path, untagged("Track One"))?;
-    let first = watcher.process_event(upsert(&path), Instant::now())?;
+    let first = watcher.process_event(upsert(&path))?;
     write(&path, untagged("Track One"))?;
-    let same = watcher.process_event(upsert(&path), Instant::now())?;
+    let same = watcher.process_event(upsert(&path))?;
     write(&path, untagged("Track Two"))?;
-    let next = watcher.process_event(upsert(&path), Instant::now())?;
+    let next = watcher.process_event(upsert(&path))?;
 
     assert!(same.is_empty());
     assert_ne!(first[0].block_guid, next[0].block_guid);
@@ -643,49 +696,40 @@ fn watcher_track_without_guid_uses_artist_and_title_for_block_identity() -> Resu
 fn watcher_track_returning_after_removal_gets_a_new_block_guid() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("default.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile_with_guid("Track One", "guid-one"))?;
-    let first = watcher.process_event(upsert(&path), Instant::now())?;
+    let first = watcher.process_event(upsert(&path))?;
     fs::remove_file(&path)?;
-    watcher.process_event(remove(&path), Instant::now())?;
+    watcher.process_event(remove(&path))?;
 
     write(&path, dropfile_with_guid("Track One", "guid-one"))?;
-    let replayed = watcher.process_event(upsert(&path), Instant::now())?;
+    let replayed = watcher.process_event(upsert(&path))?;
 
     assert_ne!(first[0].block_guid, replayed[0].block_guid);
     Ok(())
 }
 
 #[test]
-fn watcher_a_remove_after_a_rewrite_inside_the_window_gives_the_dead_block() -> Result<()> {
-    // Live failure, 2026-10-06: the producer removed the drop file, wrote the
-    // same track again, and removed it again, in less than 75 ms. The second
-    // remove must give the dead block, or the old track stays live.
+fn watcher_a_remove_after_a_rewrite_gives_the_dead_block() -> Result<()> {
+    // The second remove must give the dead block, or the old track stays live.
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
-    let mut watcher = DropWatcher::new(target(), Duration::from_millis(75));
-    let start = Instant::now();
+    let mut watcher = DropWatcher::new(target());
 
     write(&path, dropfile("Old Track"))?;
-    one_payload(watcher.process_event(upsert(&path), start)?)?;
+    one_payload(watcher.process_event(upsert(&path))?)?;
 
     fs::remove_file(&path)?;
-    let dead = one_payload(watcher.process_event(remove(&path), start + Duration::from_secs(60))?)?;
+    let dead = one_payload(watcher.process_event(remove(&path))?)?;
     assert_eq!(dead["title"], "No V4V track playing");
 
     write(&path, dropfile("Old Track"))?;
-    let again = one_payload(watcher.process_event(
-        upsert(&path),
-        start + Duration::from_secs(60) + Duration::from_millis(10),
-    )?)?;
+    let again = one_payload(watcher.process_event(upsert(&path))?)?;
     assert_eq!(again["title"], "Alice - Old Track");
 
     fs::remove_file(&path)?;
-    let last = one_payload(watcher.process_event(
-        remove(&path),
-        start + Duration::from_secs(60) + Duration::from_millis(20),
-    )?)?;
+    let last = one_payload(watcher.process_event(remove(&path))?)?;
     assert_eq!(last["title"], "No V4V track playing");
     Ok(())
 }

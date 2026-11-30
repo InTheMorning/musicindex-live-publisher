@@ -7,12 +7,12 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result, anyhow};
 use musicindex_live_publisher::{
-    Artwork, ConfigEditError, ConfigOverrides, DEFAULT_CONFIG_PATH, DEFAULT_DEBOUNCE_WINDOW,
-    DEFAULT_INITIAL_BACKOFF, DEFAULT_MAX_BACKOFF, DISPLAY_FILE_NAME, DisplayEntry, DisplayState,
-    DropEvent, DropEventKind, DropWatcher, LiveValuePayload, ProducerState, PublisherConfig,
-    RedactedPublisherConfig, RelayClient, RelayPublisher, ShowLog, ShowLogArtwork, ShowLogEntry,
-    ShowLogEntryKind, TargetConfigEdit, TargetConfigSummary, add_target_to_config,
-    check_event_ownership, list_config_targets, load_config, probe_producer, read_display_state,
+    Artwork, ConfigEditError, ConfigOverrides, DEFAULT_CONFIG_PATH, DEFAULT_INITIAL_BACKOFF,
+    DEFAULT_MAX_BACKOFF, DISPLAY_FILE_NAME, DisplayEntry, DisplayState, DropEvent, DropEventKind,
+    DropWatcher, LiveValuePayload, ProducerState, PublisherConfig, RedactedPublisherConfig,
+    RelayClient, RelayPublisher, ShowLog, ShowLogArtwork, ShowLogEntry, ShowLogEntryKind,
+    TargetConfigEdit, TargetConfigSummary, add_target_to_config, check_event_ownership,
+    list_config_targets, load_config, probe_producer, read_display_state,
     remove_target_from_config, show_config, write_token_file,
 };
 use notify::event::{CreateKind, ModifyKind, RemoveKind, RenameMode};
@@ -114,7 +114,7 @@ fn run_cli(cli: Cli) -> Result<()> {
         .iter()
         .map(|target| target.watch_target())
         .collect();
-    let mut processor = DropWatcher::new_targets(targets, DEFAULT_DEBOUNCE_WINDOW);
+    let mut processor = DropWatcher::new_targets(targets);
 
     wait_for_watch_dir(&config.watch_dir)?;
     let producer_state = probe_producer(&config.watch_dir)?;
@@ -1066,7 +1066,7 @@ fn run_watch_loop(
                 for drop_event in drop_events {
                     items.extend(
                         processor
-                            .process_event(drop_event, now)?
+                            .process_event(drop_event)?
                             .into_iter()
                             .map(EmitItem::Payload),
                     );
@@ -1558,14 +1558,12 @@ mod tests {
     fn a_producer_that_becomes_missing_gives_the_dead_block_and_the_display_null_at_once()
     -> Result<()> {
         let watch = tempfile::TempDir::new()?;
-        let mut processor = DropWatcher::new_targets(
-            vec![musicindex_live_publisher::WatchTarget {
+        let mut processor =
+            DropWatcher::new_targets(vec![musicindex_live_publisher::WatchTarget {
                 name: "default".to_owned(),
                 event_guid: "event".to_owned(),
                 dead_block: musicindex_live_publisher::DeadBlockSettings::default(),
-            }],
-            Duration::ZERO,
-        );
+            }]);
         let mut display = display_path(Path::new("/display"), &["event"]);
         let mut pending_missing = HashMap::new();
 
@@ -1625,25 +1623,18 @@ mod tests {
             })
             .to_string(),
         )?;
-        let mut processor = DropWatcher::new_targets(
-            vec![musicindex_live_publisher::WatchTarget {
+        let mut processor =
+            DropWatcher::new_targets(vec![musicindex_live_publisher::WatchTarget {
                 name: "default".to_owned(),
                 event_guid: "event-default".to_owned(),
                 dead_block: musicindex_live_publisher::DeadBlockSettings::default(),
-            }],
-            Duration::ZERO,
-        );
+            }]);
 
-        // One `Instant`, used once: nothing here waits for a second one.
-        let now = Instant::now();
         let items: Vec<EmitItem> = processor
-            .process_event(
-                DropEvent {
-                    kind: DropEventKind::Upsert,
-                    path,
-                },
-                now,
-            )?
+            .process_event(DropEvent {
+                kind: DropEventKind::Upsert,
+                path,
+            })?
             .into_iter()
             .map(EmitItem::Payload)
             .collect();

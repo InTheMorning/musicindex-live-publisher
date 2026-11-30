@@ -1,6 +1,6 @@
 # Watch Events Task 001: The Watcher Reads Each Change Of A Drop File
 
-Status: Proposed - 2026-11-29.
+Status: Implemented - 2026-11-29.
 
 Operator choice, 2026-11-29: correct this defect. It is a defect correction, so it has no ADR. ADR 0029 §Publisher
 Behavior governs the result: the last block must not stay payable after a change that the watcher did not read.

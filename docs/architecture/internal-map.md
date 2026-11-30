@@ -81,17 +81,16 @@ The show log has no thread. A caller adds a line through a mutex.
 1. A producer writes `<target>.json`. `notify` gives the event to the main
    loop.
 2. If the producer lock is free, the main loop ignores the event.
-3. `DropWatcher` ignores a second event in 75 ms for the same file.
-4. The watcher reads the file. The `target` field selects the target.
-5. A track with a feed GUID and a track GUID gets a track block. Each other
+3. The watcher reads the file. The `target` field selects the target.
+4. A track with a feed GUID and a track GUID gets a track block. Each other
    track gets the dead block (ADR 0024, ADR 0029).
-6. The same track keeps its `blockGuid`. A new track gets a new `blockGuid`.
-7. The watcher ignores a payload that is the same as the last payload.
-8. The payload goes to the payload worker of the target.
-9. If the drop file has no image URL, the worker waits at most 2 seconds for
+5. The same track keeps its `blockGuid`. A new track gets a new `blockGuid`.
+6. The watcher ignores a payload that is the same as the last payload.
+7. The payload goes to the payload worker of the target.
+8. If the drop file has no image URL, the worker waits at most 2 seconds for
    the image of the display path (ADR 0034).
-10. The worker sends `POST /metadata` with `Listener-Delay-Secs`.
-11. The worker gives the accepted block to the display worker. The display
+9. The worker sends `POST /metadata` with `Listener-Delay-Secs`.
+10. The worker gives the accepted block to the display worker. The display
     state of the same play then gets `value` (ADR 0039).
 
 A retry uses backoff from 250 ms to 30 s. A newer payload replaces a payload
