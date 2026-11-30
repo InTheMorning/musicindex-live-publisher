@@ -198,26 +198,24 @@ impl DropWatcher {
                 .payload_for_upsert(&event.path)?
                 .into_iter()
                 .collect::<Vec<_>>()),
-            DropEventKind::Remove => {
-                let identity = path_identity(&event.path);
-                self.blocks.remove(&identity);
-                let Some(target_name) = self.path_targets.remove(&identity) else {
-                    return Ok(Vec::new());
-                };
-                let observed_at = SystemTime::now();
-                Ok(self
-                    .targets
-                    .get(&target_name)
-                    .map(|target| {
-                        vec![dead_payload_with_log(
-                            &target.event_guid,
-                            &target.dead_block,
-                            observed_at,
-                        )]
-                    })
-                    .unwrap_or_default())
-            }
+            DropEventKind::Remove => Ok(self
+                .dead_for_path(&event.path, SystemTime::now())
+                .into_iter()
+                .collect()),
         }
+    }
+
+    /// Forgets the block of `path` and gives the dead block of the target of
+    /// the last valid file at that path. A path with no valid file gives
+    /// `None`. ADR 0029 §Publisher Behavior: a removed drop file and a
+    /// replacement file that the publisher cannot use publish the dead block.
+    fn dead_for_path(&mut self, path: &Path, observed_at: SystemTime) -> Option<LiveValuePayload> {
+        let identity = path_identity(path);
+        self.blocks.remove(&identity);
+        let target_name = self.path_targets.remove(&identity)?;
+        self.targets.get(&target_name).map(|target| {
+            dead_payload_with_log(&target.event_guid, &target.dead_block, observed_at)
+        })
     }
 
     fn payload_for_upsert(&mut self, path: &Path) -> Result<Option<LiveValuePayload>> {
@@ -226,23 +224,31 @@ impl DropWatcher {
         // right after the read, not after the payload is built or
         // published.
         let observed_at = SystemTime::now();
+        // ADR 0029 §Publisher Behavior: a file that the publisher cannot use
+        // does not keep the block of the last file. That block can pay the
+        // last artist.
         let dropfile = match parse(&bytes) {
             Ok(Some(dropfile)) => dropfile,
-            Ok(None) => return Ok(None),
+            Ok(None) => return Ok(self.dead_for_path(path, observed_at)),
             Err(error) => {
-                tracing::warn!(path = %path.display(), %error, "skipping invalid drop file");
-                return Ok(None);
+                tracing::warn!(
+                    path = %path.display(),
+                    %error,
+                    "invalid drop file; publishing the dead block"
+                );
+                return Ok(self.dead_for_path(path, observed_at));
             }
         };
 
-        let Some(target) = self.targets.get(&dropfile.target) else {
+        if !self.targets.contains_key(&dropfile.target) {
             tracing::warn!(
                 path = %path.display(),
                 target = dropfile.target,
-                "skipping drop file for unknown target"
+                "drop file for unknown target; publishing the dead block"
             );
-            return Ok(None);
-        };
+            return Ok(self.dead_for_path(path, observed_at));
+        }
+        let target = &self.targets[&dropfile.target];
 
         let identity = path_identity(path);
         let track = track_identity(&dropfile);

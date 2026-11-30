@@ -213,6 +213,52 @@ fn watcher_malformed_file_is_skipped_without_dead_block() -> Result<()> {
 }
 
 #[test]
+fn watcher_an_unusable_replacement_file_publishes_the_dead_block() -> Result<()> {
+    // ADR 0029 §Publisher Behavior, revision of 2026-11-29: the block of the
+    // last file must not stay payable.
+    let unusable = [
+        br#"{"schema":"musicindex.nowplaying/3","target":"#.to_vec(),
+        dropfile("Future Track")
+            .replace("musicindex.nowplaying/3", "musicindex.nowplaying/4")
+            .into_bytes(),
+        dropfile("Other Target")
+            .replace("\"target\":\"default\"", "\"target\":\"nobody\"")
+            .into_bytes(),
+    ];
+    for bad in unusable {
+        let temp = TempDir::new()?;
+        let path = temp.path().join("nowplaying.json");
+        let mut watcher = DropWatcher::new(target(), Duration::from_millis(0));
+        let start = Instant::now();
+
+        write(&path, dropfile("Paid Track"))?;
+        let track = one_payload(watcher.process_event(upsert(&path), start)?)?;
+        assert_eq!(track["title"], "Alice - Paid Track");
+
+        write(&path, &bad)?;
+        let dead =
+            one_payload(watcher.process_event(upsert(&path), start + Duration::from_millis(10))?)
+                .map_err(|_| {
+                anyhow!(
+                    "ADR 0029 §Publisher Behavior: a drop file that the publisher cannot use \
+                         must publish the dead block, not keep the last track block. File: {}",
+                    String::from_utf8_lossy(&bad)
+                )
+            })?;
+        assert_eq!(dead["title"], "No V4V track playing");
+        assert_eq!(dead["value"]["destinations"][0]["split"], "100");
+        assert_ne!(dead["blockGuid"], track["blockGuid"]);
+
+        write(&path, dropfile("Paid Track"))?;
+        let again =
+            one_payload(watcher.process_event(upsert(&path), start + Duration::from_millis(20))?)?;
+        assert_eq!(again["title"], "Alice - Paid Track");
+        assert_ne!(again["blockGuid"], track["blockGuid"]);
+    }
+    Ok(())
+}
+
+#[test]
 fn watcher_unknown_schema_is_skipped_without_dead_block() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");

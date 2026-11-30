@@ -124,6 +124,10 @@ the correction is.
    (`src/watcher.rs`). The last block stays payable while the producer lock
    is held. Inference: the risk is small, because the producers write
    atomically. Proposal: decide the correct block for this condition.
+   Corrected on 2026-11-29 (operator choice): when a file that the publisher
+   cannot use replaces a valid file, the publisher publishes the dead block.
+   ADR 0029 §Publisher Behavior has the rule. A test in `tests/watcher.rs`
+   examines it.
 4. **The history-only mode changes the stop behavior (J2 step 4).** The
    message gives the reason but not the result: a stopped deck stays payable
    until its time limit. Proposal: say the payment result and the recovery in

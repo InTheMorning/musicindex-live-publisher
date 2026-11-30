@@ -25,6 +25,9 @@
   a dead block.
 - Operator choice 2, 2026-11-24: the `title` of a payable track block is "artist - title", for example "Anni Powell -
   Beyond the Hills". The display state does not change.
+- Revised: 2026-11-29. Operator choice for friction point 3 of `docs/architecture/user-journeys.md`: a replacement drop
+  file that the publisher cannot use publishes the dead block (§Publisher Behavior). Before this revision, the
+  watcher skipped such a file, and the block of the last file stayed payable.
 
 ## Context
 
@@ -119,9 +122,13 @@ different in these conditions. The publisher has only the drop file, so it does 
 | Held | Present, payable | The track block | Keepalive |
 | Held | Present, not payable | The dead block | Keepalive |
 | Held | Absent | The dead block | Keepalive |
+| Held | Replaced by a file that the publisher cannot use | The dead block | Keepalive |
 | Free or missing | Any | The dead block one time | No keepalive |
 
 - The publisher never publishes a block with zero destinations. An empty `value_routes` list gives the dead block.
+- A file that the publisher cannot use does not parse as a drop file of version 3, or names an unknown target. When
+  such a file replaces a valid file, the publisher publishes the dead block for the target of the valid file. A first
+  file that the publisher cannot use replaces no block, so it gives no payload.
 - Each block has its own `blockGuid`. A next track gets a new `blockGuid`. A change from the dead block to a track
   block gets a new `blockGuid`, also for the same track. The reverse change also gets a new `blockGuid`. Only a
   rewrite of the same track that stays a track block keeps its `blockGuid`, for example a route change.
@@ -158,6 +165,7 @@ The evidence is in `docs/architecture/mixxx-interfaces.md` §Track Duration.
 - The dead block pays no real destination. No setting changes its model or its destination.
 - The publisher sends a keepalive only while the producer lock is held.
 - A removed drop file, an empty route list and a free producer lock each publish the dead block before a lease expiry.
+- A replacement file that the publisher cannot use also publishes the dead block before a lease expiry.
 - In the history-only mode, the expiry timer never reads an RSS duration or `TLEN`, and never exceeds the configured
   maximum plus the slack.
 

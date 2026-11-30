@@ -344,6 +344,8 @@ This service routes money. These rules are not style preferences.
 - **A stale destination sends a listener boost to the wrong artist.** When no
   payable block plays, publish the dead block (ADR 0029). Never leave the last
   track in place.
+  When a drop file that the publisher cannot use replaces a valid file, the
+  publisher publishes the dead block (ADR 0029, revision of 2026-11-29).
   When the relay drops a block with a new value, the payload worker publishes
   the dead block in its place. When the relay drops a dead block while it
   holds a track block, the keepalive stops (ADR 0029, publish order task 002).
