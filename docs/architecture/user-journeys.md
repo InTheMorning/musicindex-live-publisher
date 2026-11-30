@@ -159,10 +159,15 @@ the correction is.
    Proposal: a check of the text before the restart.
    Open on 2026-11-29: the operator did not make a selection. The
    recommendation is a script, like `scripts/check-slot-boundaries.sh`, that
-   runs in the station container. It refuses the placeholder `INSTANCE`,
-   makes sure that the state folder exists, and parses the text with stubs
-   for `radio` and `azuracast.to_live`. First, find out if AzuraCast
-   examines the configuration when the operator saves it.
+   runs in the station container. It refuses the placeholder `INSTANCE` and
+   makes sure that the state folder is present.
+
+   Result of 2026-11-29 (station log step 67): AzuraCast runs
+   `liquidsoap --check` on the full configuration at each save. A parse
+   error or a type error gives an error with the Liquidsoap output. But the
+   incorrect text stays saved, and the next restart uses it. `--check` does
+   not catch `INSTANCE` or a missing state folder. Thus the script does not
+   parse the text.
 9. **No runbook gives the app check and the boost check (J1 step 7, J3 step
    10).** Corrected on 2026-11-29: the deploy runbook §Check In A Podcast
    App compares the boost receipt with the relay value.
