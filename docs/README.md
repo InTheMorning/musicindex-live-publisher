@@ -411,6 +411,11 @@ Packets for the song file time. ADR 0008 §The Song File For `butt` governs them
 - [001 — Each song file write gets a new whole second](tasks/song-file-time-task-001-whole-second-steps.md)
   — Implemented - 2026-11-29
 
+Packets for the watch events. ADR 0029 §Publisher Behavior governs them.
+
+- [001 — The watcher reads each change of a drop file](tasks/watch-events-task-001-each-change-counts.md)
+  — Proposed - 2026-11-29
+
 Packets for the publish order. ADR 0034 and ADR 0011 govern them.
 
 - [001 — The retry reads the queue, and a dropped payload stops the second send](tasks/publish-order-task-001-retry-and-dropped-payload.md)
