@@ -315,6 +315,21 @@ The log of the two units:
 journalctl --user -u liquidsoap-now-playing@INSTANCE.service -u musicindex-live-publisher@INSTANCE.service -n 50
 ```
 
+The producer writes one line at each change of the station state. The `path` field gives the state file:
+
+- `station state is fresh; writing the drop file`, at level `INFO`.
+- `waiting for the first change of written in the station state; no drop file`, at level `INFO`. This line is
+  usual at the start. It stays when Liquidsoap does not write the state.
+- `cannot read the station state file; no drop file`, at level `WARN`. The `error` field gives the cause. Make sure
+  that the slot text has the correct `INSTANCE`.
+- `the station state file is not valid; the drop file stays until the freshness limit`, at level `WARN`.
+- `the station state file is not valid; no drop file`, at level `WARN`. The state stayed bad after the freshness limit,
+  or the producer had no drop file.
+- `unknown Liquidsoap state format; no drop file`, at level `ERROR`. The `format` field gives the value.
+- `written in the station state did not change in the freshness limit; no drop file`, at level `WARN`. Liquidsoap
+  stopped, or it does not write the state.
+- `a live DJ holds the station; no drop file`, at level `INFO`.
+
 ## Import Songs And Episodes
 
 Run `station-import` on your computer, not on the station host. Do not install it on
@@ -428,8 +443,8 @@ To remove the station side, use the section "Remove The Changes" of the tutorial
 
 ## Failure Modes
 
-- **The producer writes no drop file.** `written` in `state.json` does not change, or `live` is `true`. Read
-  `state.json`. A value of `format` that is not `musicindex-liquidsoap-state/1` or `musicindex-liquidsoap-state/2`
+- **The producer writes no drop file.** Read the last state line of the producer log (§Examine The Result). It gives
+  the cause. A value of `format` that is not `musicindex-liquidsoap-state/1` or `musicindex-liquidsoap-state/2`
   gives an `error` line in the log.
 - **The producer stops with an ADR 0016 error.** A different producer holds `.producer.lock` in the drop directory.
   Stop the other producer, or give each producer its own instance.

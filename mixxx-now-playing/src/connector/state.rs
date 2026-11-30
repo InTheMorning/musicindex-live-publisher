@@ -94,6 +94,27 @@ pub enum HistoryOnlyReason {
     UnknownVersion,
 }
 
+impl HistoryOnlyReason {
+    /// The payment result of the history-only mode. It is the same for each
+    /// reason (ADR 0029).
+    pub const RESULT: &'static str = "a stopped deck stays payable until the expiry of ADR 0029: by default the track duration, at most 600 s, plus 5 s";
+
+    /// The step that gets the connector mode back.
+    pub fn next_step(self) -> &'static str {
+        match self {
+            Self::NoDevice => {
+                "make sure that `cat /proc/asound/cards` shows the card V4V, reboot if not, then restart this unit"
+            }
+            Self::NoHeartbeat => {
+                "in Mixxx, select the mapping MusicIndex V4V Connector on VirMIDI 31-0 and enable it"
+            }
+            Self::UnknownVersion => {
+                "install the Mixxx mapping of the same release as this producer"
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 struct DeckState {
     play: Option<bool>,

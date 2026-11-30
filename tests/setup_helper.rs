@@ -80,6 +80,7 @@ printf '%s\n' "$*" >> '{log}'
 case "$2" in
   is-enabled) [ -e '{state}/enabled.'"$4" ] || exit 1 ;;
   is-active) [ -e '{state}/active.'"$4" ] || exit 1 ;;
+  is-failed) [ -e '{state}/failed.'"$4" ] || exit 1 ;;
   enable)
     # Record the publisher state directory at the start of the units.
     if [ -d '{home}/.local/state/musicindex-live-publisher/mixxx' ] \
@@ -92,6 +93,22 @@ exit 0
                 log = systemctl_log.display(),
                 state = helper.path("unitstate").display(),
                 home = helper.path("home").display()
+            ),
+        )?;
+        // The stub journal gives the producer log that a test writes. The
+        // stub `pgrep` finds Mixxx only when a test marks it as running.
+        helper.write_stub(
+            "journalctl",
+            &format!(
+                "#!/bin/sh\n[ -e '{log}' ] && cat '{log}'\nexit 0\n",
+                log = helper.path("unitstate").join("producer.log").display()
+            ),
+        )?;
+        helper.write_stub(
+            "pgrep",
+            &format!(
+                "#!/bin/sh\n[ -e '{mark}' ]\n",
+                mark = helper.path("unitstate").join("mixxx-running").display()
             ),
         )?;
         Ok(helper)
@@ -211,6 +228,7 @@ exit 0
             .env("XDG_RUNTIME_DIR", self.path("runtime"))
             .env("MUSICINDEX_ASOUND_DIR", self.path("asound"))
             .env("MUSICINDEX_ENDPOINT", "http://127.0.0.1:9")
+            .env("MUSICINDEX_PRODUCER_WAIT_SECS", "0")
             .env(
                 "MUSICINDEX_LIVE_PUBLISHER_BIN",
                 bin.join("musicindex-live-publisher"),
@@ -639,6 +657,100 @@ fn mark_unit(helper: &Helper, unit: &str) -> Result<()> {
     for state in ["enabled", "active"] {
         fs::write(helper.path("unitstate").join(format!("{state}.{unit}")), "")?;
     }
+    Ok(())
+}
+
+/// Runs a default start with the producer log `log` and gives the output.
+fn start_with_producer_log(log: Option<&str>, mixxx_running: bool) -> Result<(Helper, Output)> {
+    let helper = Helper::new()?;
+    mark_unit(&helper, PUBLISHER_UNIT_NAME)?;
+    if let Some(log) = log {
+        fs::write(helper.path("unitstate").join("producer.log"), log)?;
+    }
+    if mixxx_running {
+        fs::write(helper.path("unitstate").join("mixxx-running"), "")?;
+    }
+    let output = helper.run_started(&[])?;
+    Ok((helper, output))
+}
+
+#[test]
+fn the_start_reports_the_connector_mode() -> Result<()> {
+    let log = "\x1b[32m INFO\x1b[0m mixxx_now_playing::connector::link: connector mode\n";
+    let (_helper, output) = start_with_producer_log(Some(log), true)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("Producer mode: connector"),
+        "journeys item 11: the setup helper must report the producer mode: {stdout}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_start_reports_the_history_only_mode_and_its_result() -> Result<()> {
+    let log = " WARN mixxx_now_playing::connector::link: history-only mode \
+               reason=NoHeartbeat result=\"a stopped deck stays payable\"\n";
+    let (_helper, output) = start_with_producer_log(Some(log), true)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("Producer mode: history-only, reason NoHeartbeat"),
+        "{stdout}"
+    );
+    assert!(
+        stderr(&output).contains("stays payable"),
+        "{}",
+        stderr(&output)
+    );
+    Ok(())
+}
+
+#[test]
+fn the_start_reports_the_last_mode_line() -> Result<()> {
+    let log = " INFO mixxx_now_playing::connector::link: connector mode\n\
+               INFO mixxx_now_playing::connector::link: history row existed before the connector mode; no link loudest=1\n\
+               WARN mixxx_now_playing::connector::link: history-only mode reason=NoHeartbeat\n";
+    let (_helper, output) = start_with_producer_log(Some(log), true)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("Producer mode: history-only, reason NoHeartbeat"),
+        "{stdout}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_start_says_that_the_producer_waits_for_mixxx() -> Result<()> {
+    let (_helper, output) = start_with_producer_log(None, false)?;
+    assert!(output.status.success(), "{}", stderr(&output));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Producer: waits for Mixxx."), "{stdout}");
+    assert!(
+        stdout.contains(&format!("journalctl --user -u {PRODUCER_UNIT_NAME}")),
+        "{stdout}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_failed_producer_stops_the_start() -> Result<()> {
+    let helper = Helper::new()?;
+    mark_unit(&helper, PUBLISHER_UNIT_NAME)?;
+    fs::write(
+        helper
+            .path("unitstate")
+            .join(format!("failed.{PRODUCER_UNIT_NAME}")),
+        "",
+    )?;
+    let output = helper.run_started(&[])?;
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains(&format!("{PRODUCER_UNIT_NAME} failed")),
+        "{}",
+        stderr(&output)
+    );
     Ok(())
 }
 

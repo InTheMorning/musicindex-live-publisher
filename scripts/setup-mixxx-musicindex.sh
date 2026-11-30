@@ -233,6 +233,44 @@ emit_json() {
     "$(json_string "$producer_unit_name")" "$2" >&3
 }
 
+# Journey friction point 11: "Started" does not prove that the producer runs.
+# The producer exits when Mixxx does not run, and systemd starts it again
+# after 10 s. When Mixxx runs, the producer logs its mode in at most 3 s.
+# $1 is the producer unit. $2 is the start time in seconds since the epoch.
+report_producer() {
+  local unit=$1 since=$2 log last reason
+  local deadline=$((SECONDS + ${MUSICINDEX_PRODUCER_WAIT_SECS:-5}))
+  while :; do
+    if systemctl --user is-failed --quiet "$unit"; then
+      systemctl --user --no-pager --full status "$unit" >&2 || true
+      die "$unit failed. If its log says that a different instance holds the Mixxx lock, stop that producer first."
+    fi
+    # The producer log can hold color codes. Remove them before the match.
+    log=$(journalctl --user -u "$unit" --since "@$since" -o cat --no-pager 2>/dev/null \
+      | sed 's/\x1b\[[0-9;]*m//g' || true)
+    # The mode can change after the start. Only the last mode line applies.
+    last=$(grep -E ': connector mode$|: history-only mode( |$)' <<<"$log" | tail -n 1 || true)
+    if [[ "$last" == *': connector mode' ]]; then
+      printf 'Producer mode: connector\n'
+      return
+    fi
+    if [[ -n "$last" ]]; then
+      reason=$(sed -n 's/.*reason=\([A-Za-z]*\).*/\1/p' <<<"$last")
+      printf 'Producer mode: history-only, reason %s\n' "${reason:-unknown}"
+      warn "in the history-only mode, a stopped deck stays payable until the expiry of ADR 0029: by default the track duration, at most 600 s, plus 5 s. The log line gives the next step: journalctl --user -u $unit"
+      return
+    fi
+    if (( SECONDS >= deadline )); then break; fi
+    sleep 1
+  done
+  if ! pgrep -x -i mixxx >/dev/null 2>&1; then
+    printf 'Producer: waits for Mixxx. Start Mixxx, then read the producer mode with:\n'
+  else
+    printf 'Producer mode: not known yet. Read it with:\n'
+  fi
+  printf '  journalctl --user -u %s\n' "$unit"
+}
+
 require_systemctl() {
   command -v systemctl >/dev/null 2>&1 || die "systemctl is required to start user services"
   systemctl --user show-environment >/dev/null 2>&1 \
@@ -573,6 +611,7 @@ printf 'Event ID: %s\n' "$event_id"
 started=false
 if [[ "$run_systemctl" -eq 1 ]]; then
   systemctl --user daemon-reload
+  start_time=$(date +%s)
   systemctl --user enable --now "$publisher_unit_name" "$producer_unit_name"
   sleep 1
   if ! systemctl --user is-active --quiet "$publisher_unit_name"; then
@@ -582,6 +621,7 @@ if [[ "$run_systemctl" -eq 1 ]]; then
   started=true
   printf 'Started: %s\n' "$publisher_unit_name"
   printf 'Started: %s\n' "$producer_unit_name"
+  report_producer "$producer_unit_name" "$start_time"
 elif [[ "$instance" == mixxx ]]; then
   printf 'Start with:\n'
   printf '  systemctl --user enable --now %s %s\n' "$publisher_unit_name" "$producer_unit_name"

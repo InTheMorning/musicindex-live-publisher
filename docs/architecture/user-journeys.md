@@ -28,8 +28,8 @@ All runbooks are in `docs/runbooks/`.
 | 1 | Builds and installs the Arch package with `makepkg -Csi` in `packaging/arch`. | The terminal shows `MusicIndex live publisher was installed.` | The Arch runbook gives the recovery for each known build fault. |
 | 2 | Reboots, then runs `cat /proc/asound/cards`. | Card 31 has the ID `V4V`. | `setup-mixxx-musicindex` stops and says that the card exists only after a reboot. |
 | 3 | In Mixxx, selects the mapping MusicIndex V4V Connector on `VirMIDI 31-0`, and sets Track duplicate distance to `0`. | No sign at this step. The sign comes at step 5. | The producer uses the history-only mode. |
-| 4 | Runs `setup-mixxx-musicindex`. | It shows `Live item provisioned.`, the event ID and two `Started:` lines. | When the configuration names an event that is not a placeholder, the script stops and changes nothing. It offers `--force`. |
-| 5 | Reads the logs of the two units with `journalctl --user`. | The publisher shows `configured publish target`. The producer shows `connector mode`. | The producer shows `history-only mode` and a cause, but no next step. |
+| 4 | Runs `setup-mixxx-musicindex`. | It shows `Live item provisioned.`, the event ID, two `Started:` lines and the producer mode. | When the configuration names an event that is not a placeholder, the script stops and changes nothing. It offers `--force`. |
+| 5 | Reads the logs of the two units with `journalctl --user`. | The publisher shows `configured publish target`. The producer shows `connector mode`. | The producer shows `history-only mode` with the cause, the payment result and the next step. |
 | 6 | Plays a V4V track, then reads the drop file and `/remoteValue` of the relay. | The drop file has the two GUIDs and routes. The publisher shows `published live value payload`. | Without the two GUIDs, the publisher sends the dead block. A tag read fault gives a warning with the path and the cause. |
 | 7 | Opens a podcast app and boosts (deploy runbook §Check In A Podcast App). | The boost receipt has the destination of the relay value. | The runbook says to record the step and send no more boosts. |
 
@@ -63,7 +63,7 @@ dead block.
 | 6 | Pastes the slot text, sets `INSTANCE`, saves, and restarts broadcasting. | `written` in `state.json` increases. `hls_id3_dump.py` shows `musicindex.hls/2` frames. The audio plays. | A parse fault can stop Liquidsoap and the station. An `INSTANCE` that is not changed stops each state write, with no message. |
 | 7 | Makes the account `musicindex` with linger, and installs the binaries and the units. | `systemctl --user is-system-running` gives `running` or `degraded`. | The runbook gives the recovery for `Failed to connect to bus`. |
 | 8 | Copies the token, then runs `target add` and adds `display_dir`. | `target default written`. `config show --json` shows the target and no token. | A missing token file stops the check of the target. |
-| 9 | Makes the state folder, then starts the publisher unit and the producer unit. | The producer waits for a change of `written`. | A missing or stale state removes the drop file. Most causes show no message. |
+| 9 | Makes the state folder, then starts the publisher unit and the producer unit. | The producer waits for a change of `written`. | A missing or stale state removes the drop file. The producer log gives the cause in one line. |
 | 10 | Reads the drop file, the relay snapshot and the logs. | A song has the two GUIDs and routes. A jingle gets the dead block. | The app check and the boost check need a person. |
 
 ## J4. Live DJ Takeover
@@ -127,7 +127,9 @@ the correction is.
 4. **The history-only mode changes the stop behavior (J2 step 4).** The
    message gives the reason but not the result: a stopped deck stays payable
    until its time limit. Proposal: say the payment result and the recovery in
-   the message.
+   the message. Corrected on 2026-11-29: the warning has the fields `result`
+   and `next_step`. The configuration runbook, §Producer Mode In The Log,
+   lists them.
 5. **Mixxx payment faults are silent at the default settings (J1 step 6,
    J5).** The tag read fault and the route lookup fault show only with
    `--verbose`, and the unit does not give `--verbose`. Corrected on
@@ -156,9 +158,14 @@ the correction is.
     Revoked Token.
 11. **"Started" does not prove that the producer runs (J1 step 4).** The
     script examines only the publisher. Proposal: examine the producer and
-    its mode.
+    its mode. Corrected on 2026-11-29: the script stops when the producer
+    unit failed. It shows the producer mode, or it says that the producer
+    waits for Mixxx. Tests in `tests/setup_helper.rs` examine it.
 12. **The missing station output has many causes with no message (J3 step
     9).** Proposal: one log line for each change of the state, with its cause.
+    Corrected on 2026-11-29: `liquidsoap-now-playing` writes one line at each
+    change of the state condition. The station runbook, §Examine The Result,
+    lists the lines.
 13. **The configuration runbook names the old unit.** It gives
     `journalctl --user -u mixxx-now-playing`. The unit is
     `mixxx-now-playing@<instance>.service`. Corrected on 2026-11-29.

@@ -496,7 +496,12 @@ impl Coordinator {
                 actions.push(Action::RemoveFile);
             }
             Mode::HistoryOnly(reason) if self.mode != KnownMode::HistoryOnly => {
-                tracing::warn!(reason = ?reason, "history-only mode");
+                tracing::warn!(
+                    reason = ?reason,
+                    result = HistoryOnlyReason::RESULT,
+                    next_step = reason.next_step(),
+                    "history-only mode"
+                );
                 self.mode = KnownMode::HistoryOnly;
                 // No write here. The expiry of the row applies from the time
                 // of the row, in `apply_expiry`. Only a linked row keeps a

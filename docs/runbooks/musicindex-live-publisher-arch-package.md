@@ -96,6 +96,18 @@ The helper writes no unit file. The publisher uses a fixed dead block for idle o
 setup-mixxx-musicindex
 ```
 
+After the start, the helper examines the producer. It shows one of these lines:
+
+- `Producer mode: connector`: the producer gets the deck state from Mixxx.
+- `Producer mode: history-only, reason REASON`: the producer uses the expiry
+  of ADR 0029. A warning tells that a stopped deck stays payable until the
+  expiry. By default, the expiry is the track duration, at most 600 s, plus
+  5 s. The log line of the producer gives the next step.
+- `Producer: waits for Mixxx.`: Mixxx does not run. Start Mixxx, then read
+  the producer log with the command that the helper shows.
+
+If the producer unit failed, the helper shows its status and stops.
+
 The helper stops when the config names a real event ID. It then sends no
 relay request and changes no file. Only `--force` replaces that config. See
 [Upgrade](#upgrade).

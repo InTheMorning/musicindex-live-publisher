@@ -55,6 +55,11 @@ To use an event that already exists, add `--event-id` and `--token-file`. To
 move units of the earlier helper to the templates, run
 `setup-mixxx-musicindex --migrate-units`.
 
+After the start, the helper shows the producer mode, or it says that the
+producer waits for Mixxx. The Arch runbook,
+[`musicindex-live-publisher-arch-package.md`](musicindex-live-publisher-arch-package.md),
+lists the lines.
+
 ## Build
 
 ```bash

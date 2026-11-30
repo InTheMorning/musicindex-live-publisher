@@ -829,6 +829,11 @@ The producer writes these lines at the default log level `info`:
   - `NoHeartbeat`: no heartbeat arrived in the last 3 seconds.
   - `UnknownVersion`: the heartbeat gives a protocol version that the
     producer does not know.
+
+  The `result` field tells that a stopped deck stays payable until the
+  expiry. By default, the expiry is the track duration, at most 600 s, plus
+  5 s. The `next_step` field gives the step that gets the
+  connector mode back.
 - `cannot read the tags of the track file`, at level `WARN`: the producer
   cannot read the file of the history row. The `path` and `error` fields give
   the file and the cause. The track is not payable and has no picture. A

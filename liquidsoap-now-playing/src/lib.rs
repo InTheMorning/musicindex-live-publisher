@@ -31,6 +31,33 @@ const MAX_SONG_LINE_CHARS: usize = 1_024;
 /// result "no routes".
 pub type SongRoutes = HashMap<(String, String), Vec<PaymentRoute>>;
 
+/// The condition of the station state at the last poll. It tells why the
+/// producer writes or removes the drop file. The producer writes one log line
+/// at each change of the condition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StateCondition {
+    /// The state is fresh and no live DJ holds the station. The producer
+    /// writes the drop file.
+    Writing,
+    /// The producer cannot read the state file. Liquidsoap did not write it,
+    /// or the slot text writes a different path.
+    Missing,
+    /// The state file is not valid JSON of a known form. A drop file stays
+    /// while the last change of `written` is in the freshness limit.
+    Invalid {
+        /// The producer keeps the drop file of the last valid state.
+        drop_file_kept: bool,
+    },
+    /// The state file has a format that this producer does not know.
+    UnknownFormat(String),
+    /// `written` did not change after the start of the producer.
+    WaitingForFirstChange,
+    /// `written` did not change in the freshness limit.
+    Stale,
+    /// The state has `live = true`. A live DJ holds the station (ADR 0023).
+    Live,
+}
+
 /// Tracks state freshness, lock ownership, and the output file.
 #[derive(Debug)]
 pub struct Producer {
@@ -42,7 +69,7 @@ pub struct Producer {
     lock: Option<ProducerLock>,
     last_written: Option<f64>,
     written_changed_at: Option<Instant>,
-    unknown_format: Option<String>,
+    condition: Option<StateCondition>,
     bad_routes_seq: Option<i64>,
     bad_chapters_seq: Option<i64>,
     lookups: RouteLookups,
@@ -89,7 +116,7 @@ impl Producer {
             lock: None,
             last_written: None,
             written_changed_at: None,
-            unknown_format: None,
+            condition: None,
             bad_routes_seq: None,
             bad_chapters_seq: None,
             lookups: RouteLookups::new(None),
@@ -129,25 +156,28 @@ impl Producer {
     pub fn poll(&mut self, now: Instant) -> Result<()> {
         let bytes = match fs::read(&self.state_path) {
             Ok(bytes) => bytes,
-            Err(_) => return self.clear(),
+            Err(error) => {
+                self.set_condition(StateCondition::Missing, Some(&error));
+                return self.clear();
+            }
         };
         // ADR 0041 §The State File Contract: a state file that stays bad stops the heartbeat, so the
         // freshness rule removes the drop file after the limit.
         let header: state::StateHeader = match serde_json::from_slice(&bytes) {
             Ok(header) => header,
-            Err(_) => return self.keep_while_fresh(now),
+            Err(error) => {
+                return self.invalid(now, &error);
+            }
         };
         if header.format != state::STATE_FORMAT && header.format != state::STATE_FORMAT_2 {
-            if self.unknown_format.as_deref() != Some(&header.format) {
-                tracing::error!(format = %header.format, path = %self.state_path.display(), "unknown Liquidsoap state format");
-                self.unknown_format = Some(header.format);
-            }
+            self.set_condition(StateCondition::UnknownFormat(header.format), None);
             return self.clear();
         }
-        self.unknown_format = None;
         let parsed: StateFile = match serde_json::from_slice(&bytes) {
             Ok(state) => state,
-            Err(_) => return self.keep_while_fresh(now),
+            Err(error) => {
+                return self.invalid(now, &error);
+            }
         };
         // At start, the state is not fresh until `written` changes one time
         // (ADR 0041 §The State File Contract). A change of `written` is the heartbeat of Liquidsoap.
@@ -159,9 +189,20 @@ impl Producer {
             }
             Some(_) => {}
         }
-        if !self.is_fresh(now) || parsed.live {
+        if !self.is_fresh(now) {
+            let condition = if self.written_changed_at.is_none() {
+                StateCondition::WaitingForFirstChange
+            } else {
+                StateCondition::Stale
+            };
+            self.set_condition(condition, None);
             return self.clear();
         }
+        if parsed.live {
+            self.set_condition(StateCondition::Live, None);
+            return self.clear();
+        }
+        self.set_condition(StateCondition::Writing, None);
         self.ensure_lock()?;
         let chapters = if parsed.format == state::STATE_FORMAT_2 {
             chapters::parse_chapters(&parsed, &mut self.bad_chapters_seq)
@@ -347,6 +388,64 @@ impl Producer {
         }
     }
 
+    /// Gives the condition of the station state at the last poll, or `None`
+    /// before the first poll.
+    pub fn condition(&self) -> Option<&StateCondition> {
+        self.condition.as_ref()
+    }
+
+    /// Records the condition of this poll. At a change, it writes one log
+    /// line with the cause.
+    fn set_condition(&mut self, condition: StateCondition, error: Option<&dyn std::error::Error>) {
+        if self.condition.as_ref() == Some(&condition) {
+            return;
+        }
+        let path = self.state_path.display();
+        let error = error.map(ToString::to_string).unwrap_or_default();
+        match &condition {
+            StateCondition::Writing => {
+                tracing::info!(path = %path, "station state is fresh; writing the drop file");
+            }
+            StateCondition::Missing => tracing::warn!(
+                path = %path,
+                %error,
+                "cannot read the station state file; no drop file. Make sure that the slot text writes this path"
+            ),
+            StateCondition::Invalid {
+                drop_file_kept: true,
+            } => tracing::warn!(
+                path = %path,
+                %error,
+                "the station state file is not valid; the drop file stays until the freshness limit"
+            ),
+            StateCondition::Invalid {
+                drop_file_kept: false,
+            } => tracing::warn!(
+                path = %path,
+                %error,
+                "the station state file is not valid; no drop file"
+            ),
+            StateCondition::UnknownFormat(format) => tracing::error!(
+                path = %path,
+                format = %format,
+                "unknown Liquidsoap state format; no drop file"
+            ),
+            StateCondition::WaitingForFirstChange => tracing::info!(
+                path = %path,
+                "waiting for the first change of written in the station state; no drop file"
+            ),
+            StateCondition::Stale => tracing::warn!(
+                path = %path,
+                limit_secs = FRESHNESS.as_secs(),
+                "written in the station state did not change in the freshness limit; no drop file"
+            ),
+            StateCondition::Live => {
+                tracing::info!(path = %path, "a live DJ holds the station; no drop file");
+            }
+        }
+        self.condition = Some(condition);
+    }
+
     fn is_fresh(&self, now: Instant) -> bool {
         self.written_changed_at
             .is_some_and(|changed| now.saturating_duration_since(changed) < FRESHNESS)
@@ -354,12 +453,23 @@ impl Producer {
 
     /// Keeps the drop file of a state that the producer cannot parse while
     /// the last heartbeat is fresh, and removes it after that.
-    fn keep_while_fresh(&mut self, now: Instant) -> Result<()> {
-        if self.is_fresh(now) {
-            Ok(())
-        } else {
-            self.clear()
-        }
+    fn invalid(&mut self, now: Instant, error: &dyn std::error::Error) -> Result<()> {
+        let drop_file_kept = self.is_fresh(now) && self.condition_keeps_drop_file();
+        self.set_condition(StateCondition::Invalid { drop_file_kept }, Some(error));
+        if drop_file_kept { Ok(()) } else { self.clear() }
+    }
+
+    /// Tells if the drop file of the last poll exists.
+    fn condition_keeps_drop_file(&self) -> bool {
+        matches!(
+            self.condition,
+            Some(
+                StateCondition::Writing
+                    | StateCondition::Invalid {
+                        drop_file_kept: true
+                    }
+            )
+        )
     }
 
     /// Removes the drop file and releases the producer lock.
@@ -652,6 +762,58 @@ mod tests {
     }
 
     #[test]
+    fn each_cause_of_no_drop_file_has_its_own_condition() -> Result<()> {
+        // Journey friction point 12: the producer tells why it writes no
+        // drop file.
+        let temp = TempDir::new()?;
+        let state_path = temp.path().join("state.json");
+        let mut producer = Producer::new(&state_path, settings(&temp.path().join("drop")));
+        let now = Instant::now();
+        assert_eq!(producer.condition(), None);
+        producer.poll(now)?;
+        assert_eq!(producer.condition(), Some(&StateCondition::Missing));
+
+        fs::write(&state_path, state(0.0, false, ""))?;
+        producer.poll(now + Duration::from_millis(100))?;
+        assert_eq!(
+            producer.condition(),
+            Some(&StateCondition::WaitingForFirstChange)
+        );
+
+        fs::write(&state_path, state(1.0, false, ""))?;
+        producer.poll(now + Duration::from_millis(200))?;
+        assert_eq!(producer.condition(), Some(&StateCondition::Writing));
+
+        fs::write(&state_path, state(2.0, true, ""))?;
+        producer.poll(now + Duration::from_millis(300))?;
+        assert_eq!(producer.condition(), Some(&StateCondition::Live));
+
+        producer.poll(now + Duration::from_secs(6))?;
+        assert_eq!(producer.condition(), Some(&StateCondition::Stale));
+
+        fs::write(&state_path, b"{")?;
+        producer.poll(now + Duration::from_secs(7))?;
+        assert_eq!(
+            producer.condition(),
+            Some(&StateCondition::Invalid {
+                drop_file_kept: false
+            })
+        );
+
+        fs::write(
+            &state_path,
+            state(3.0, false, "").replace(state::STATE_FORMAT, "other/9"),
+        )?;
+        producer.poll(now + Duration::from_secs(8))?;
+        assert_eq!(
+            producer.condition(),
+            Some(&StateCondition::UnknownFormat("other/9".to_owned()))
+        );
+        assert!(!producer.drop_path.exists());
+        Ok(())
+    }
+
+    #[test]
     fn a_state_that_stays_bad_clears_after_the_freshness_limit() -> Result<()> {
         // ADR 0041 §What The Producer Writes: a file that stays bad stops the
         // heartbeat, and the row "not fresh" then applies.
@@ -670,8 +832,21 @@ mod tests {
             fs::write(&state_path, bad)?;
             producer.poll(now + Duration::from_secs(3))?;
             assert!(producer.drop_path.exists(), "fresh: {bad:?}");
+            assert_eq!(
+                producer.condition(),
+                Some(&StateCondition::Invalid {
+                    drop_file_kept: true
+                })
+            );
             producer.poll(now + Duration::from_secs(6))?;
             assert!(!producer.drop_path.exists(), "stale: {bad:?}");
+            // The removal at the freshness limit is a change of the condition.
+            assert_eq!(
+                producer.condition(),
+                Some(&StateCondition::Invalid {
+                    drop_file_kept: false
+                })
+            );
             assert!(producer.lock.is_none());
         }
         Ok(())
