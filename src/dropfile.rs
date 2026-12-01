@@ -73,7 +73,12 @@ pub fn parse(bytes: &[u8]) -> Result<Option<DropFile>> {
     }
 
     if schema != SCHEMA_VERSION {
-        tracing::warn!(schema, "ignoring unknown now-playing drop-file schema");
+        // The watcher replaces the block of this path with the dead block
+        // (ADR 0029 §Publisher Behavior), so the text does not say "ignoring".
+        tracing::warn!(
+            schema,
+            "unknown now-playing drop-file schema; the publisher does not use this file"
+        );
         return Ok(None);
     }
 
