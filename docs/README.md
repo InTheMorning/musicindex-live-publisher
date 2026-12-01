@@ -414,7 +414,12 @@ Packets for the song file time. ADR 0008 §The Song File For `butt` governs them
 Packets for the watch events. ADR 0029 §Publisher Behavior governs them.
 
 - [001 — The watcher reads each change of a drop file](tasks/watch-events-task-001-each-change-counts.md)
-  — Proposed - 2026-11-29
+  — Implemented - 2026-11-29
+
+Packets for the slot text check. ADR 0041 §The State File Contract governs them.
+
+- [001 — A script checks `INSTANCE` and the state folder of the slot text](tasks/slot-check-task-001-instance-and-state-folder.md)
+  — Proposed - 2026-12-01
 
 Packets for the publish order. ADR 0034 and ADR 0011 govern them.
 
