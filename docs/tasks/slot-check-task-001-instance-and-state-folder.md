@@ -1,10 +1,14 @@
 # Slot Check Task 001: A Script Checks `INSTANCE` And The State Folder Of The Slot Text
 
-Status: Proposed - 2026-12-01.
+Status: Implemented - 2026-12-01.
 
 Operator choice, 2026-12-01: make the check script of journey item 8 (`docs/architecture/user-journeys.md`). It is a
 tool for the operator, and it changes no contract, so it has no ADR. ADR 0041 §The State File Contract owns the slot
 text and the folder of `state.json`.
+
+Open operator choice, 2026-12-01: the Debian package installs the script as
+`/usr/bin/musicindex-check-slot-text`, and the station bundle holds `check-slot-text.sh`. The main agent selected
+the name. It follows `setup-mixxx-musicindex`.
 
 ## Goal
 

@@ -149,6 +149,7 @@ That box is the Pre-Broadcast slot. It comes before `ffmpeg.encode.audio`.
 Do not use the box after `azuracast.apply_crossfade`. That box is before the live DJ input, so DJ audio does not go through it.
 
 Put the reference slot text in the Pre-Broadcast slot. Replace `INSTANCE` on the line with `musicindex_dir`.
+Before you save the slot text, follow [Check A New Slot Text Before The Restart](liquidsoap-now-playing-azuracast.md#check-a-new-slot-text-before-the-restart).
 
 The reference slot text is `liquidsoap/musicindex-state.liq` in the repository `musicindex-live-publisher` (commit `6c1e14a`). Publisher ADR 0041 §The State File Contract owns it.
 The Debian package installs it as `/usr/share/doc/musicindex-live-publisher/liquidsoap/musicindex-state.liq`.

@@ -419,7 +419,7 @@ Packets for the watch events. ADR 0029 §Publisher Behavior governs them.
 Packets for the slot text check. ADR 0041 §The State File Contract governs them.
 
 - [001 — A script checks `INSTANCE` and the state folder of the slot text](tasks/slot-check-task-001-instance-and-state-folder.md)
-  — Proposed - 2026-12-01
+  — Implemented - 2026-12-01
 
 Packets for the publish order. ADR 0034 and ADR 0011 govern them.
 

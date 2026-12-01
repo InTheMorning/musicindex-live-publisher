@@ -156,18 +156,8 @@ the correction is.
    producer, examine the relay, then stop the publisher.
 8. **A fault in the slot text can stop the station (J3 step 6).** The box has
    no name, and an `INSTANCE` that is not changed fails with no message.
-   Proposal: a check of the text before the restart.
-   Open on 2026-11-29: the operator did not make a selection. The
-   recommendation is a script, like `scripts/check-slot-boundaries.sh`, that
-   runs in the station container. It refuses the placeholder `INSTANCE` and
-   makes sure that the state folder is present.
-
-   Result of 2026-11-29 (station log step 67): AzuraCast runs
-   `liquidsoap --check` on the full configuration at each save. A parse
-   error or a type error gives an error with the Liquidsoap output. But the
-   incorrect text stays saved, and the next restart uses it. `--check` does
-   not catch `INSTANCE` or a missing state folder. Thus the script does not
-   parse the text.
+   Corrected on 2026-12-01: `scripts/check-slot-text.sh` checks the instance
+   name and the state folder before the operator saves the slot text.
 9. **No runbook gives the app check and the boost check (J1 step 7, J3 step
    10).** Corrected on 2026-11-29: the deploy runbook §Check In A Podcast
    App compares the boost receipt with the relay value.
