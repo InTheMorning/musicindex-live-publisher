@@ -121,6 +121,12 @@ The slot text makes the two metadata changes of §One Time For Each Song from th
 
 - It inserts the metadata after its own `on_track` and `on_metadata` handlers. The handlers thus do not see the two
   changes, and `seq` does not change.
+- Revised: 2026-12-01. The slot text reads the picture in its writer thread, a maximum of approximately 1 second after
+  the start of the song. The first change thus comes when the picture is available, not at the segment frame of the
+  start. The frame goes into the first segment after that change. Each segment before it has no `APIC`.
+- Each change also holds the current segment frame of ADR 0038. A new segment frame before the second change removes
+  the picture, and the second change does not occur.
+- The slot text adds `apic` to `settings.encoder.metadata.export`, so an old list of a different slot cannot remove it.
 - The picture is the picture of the file. A chapter of an episode file does not get a new picture in the stream,
   because the chapter image is a URL (ADR 0041 §The Artwork Of A Segment).
 - A jingle gets no frame, because it keeps the metadata of the last song.

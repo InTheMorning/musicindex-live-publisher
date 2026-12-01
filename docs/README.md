@@ -428,6 +428,11 @@ Packets for the publish order. ADR 0034 and ADR 0011 govern them.
 - [002 — A dropped track payload gives the dead block](tasks/publish-order-task-002-dropped-track-gives-the-dead-block.md)
   — Implemented - 2026-11-28
 
+Packets for the HLS picture. ADR 0047 governs them.
+
+- [001 — The station slot text puts the picture in the HLS stream](tasks/hls-picture-task-001-station-slot-text.md)
+  — Proposed - 2026-12-01
+
 ## Reviews
 
 - [Rust now-playing review checklist](reviews/rust-now-playing-review-checklist.md)
