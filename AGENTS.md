@@ -187,8 +187,9 @@ packet.
   jingle, with no page reload (station log step 46).
   A publish retry reads the queue of the second send check before the
   channel, and only the play of the newest send gets a second send (publish
-  order task 001). The test station has the publisher of `147db9e`, with
-  publish order tasks 001 and 002 (station log step 66). Relay ADR 0011 keeps each
+  order task 001). The test station has the publisher and the producer of
+  `f655797`, with publish order tasks 001 and 002 (station log steps 68 and
+  69). Relay ADR 0011 keeps each
   image that a pending listener update names, and the relay runs it. Item 2 of
   its §Before Acceptance is partly done: v4vmusic.com and Podcast Guru show the
   image, and a boost pays the song. The check for no new track is open.
@@ -233,7 +234,7 @@ packet.
   gave a frame with no state (station log step 63). The slot text function
   passes the 28 shared cases in the station container
   (`scripts/check-slot-boundaries.sh`). Segment rule task 001 implements the
-  producer part. The test station has `d231cbd` (station log step 64). The
+  producer part. Station log step 64 installed it. The
   Rainbrook join check during an overlap passes (station log step 65).
 - ADR 0042 has the status `Accepted`. An episode state sends its
   publication day in the display state. Relay ADR 0013 gives the name and the
@@ -255,8 +256,7 @@ packet.
 - ADR 0044 has the status `Accepted`. The funding of a segment uses the
   order of its routes: the route service answer first, then the file `WPAY`,
   then `null`. The Mixxx producer also writes `funding`. Display keys
-  tasks 003 and 004 implement it. The test station has `e8c9502`, and a song
-  sends the funding link of the index (station log step 62). The Mixxx host
+  tasks 003 and 004 implement it. On the test station a song sends the funding link of the index (station log step 62). The Mixxx host
   is not deployed. The Rainbrook checks are open.
 - Relay commit `1dec0b3` accepts `pubDate` and `funding` (relay ADR 0013).
   The publisher sends the two keys only after
