@@ -1,6 +1,9 @@
 # ADR 0036: The HLS Stream Carries The Picture One Time For Each Song
 
-- Status: Accepted on 2026-11-26 by the operator.
+> Archived: superseded by [ADR 0047](../../adr/0047-the-hls-picture-comes-from-the-encoder-host.md) on 2026-12-01. ADR 0047 restates each live rule of this record. It removes §The VPS Stack and Open Question 2.
+> Read this record for research only.
+
+- Status: Superseded by ADR 0047 on 2026-12-01. Accepted on 2026-11-26 by the operator.
 - Date: 2026-11-25
 - Bar: crosses repositories. The rule changes the slot text of this repository and `radio.liq` of
   `musicindex-stream-test`. An agent can also make the opposite choice by mistake, because ADR 0009 forbids image data

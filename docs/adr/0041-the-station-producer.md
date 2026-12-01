@@ -9,7 +9,8 @@
 - Supersedes: ADR 0035 (`docs/archive/adr/0035-the-station-producer.md`). This record restates each live rule of
   ADR 0035 and of its three changes. It adds no rule and removes no rule.
 - Supersedes: ADR 0040 (`docs/archive/adr/0040-a-chapter-song-has-the-episode-title-as-its-album.md`).
-- Uses: ADR 0036 §The Station and ADR 0038 §The Slot Text Writes The Frames for the HLS frames of the slot text,
+- Revised: 2026-12-01. ADR 0047 supersedes ADR 0036, so the HLS picture references name ADR 0047. No rule changes.
+- Uses: ADR 0047 §The Station and ADR 0038 §The Slot Text Writes The Frames for the HLS frames of the slot text,
   without a change. Those two records own the HLS rules, and they stay current.
 - Uses: ADR 0039 for `song_line` and `play_id` in `display.json` and for the pairing, without a change.
 - Uses: ADR 0008 (the display path), ADR 0010 (`line` and `podcastName` come from the drop file `album`), ADR 0011
@@ -469,7 +470,7 @@ The slot text selects the picture and writes the bytes. It does not change, redu
 - A jingle gets no new picture. It keeps the `picture` of the last track. A track mark with no metadata also keeps it.
 - An empty `filename`, a file of a different format, a file with no picture, or a read failure gives an empty
   `picture`. A read failure writes a log line at level 2.
-- The slot text also gives the picture to the HLS output, one time for each song. ADR 0036 §The Station owns that
+- The slot text also gives the picture to the HLS output, one time for each song. ADR 0047 §The Station owns that
   rule.
 - The slot text also writes a segment frame `musicindex.hls/2` at the start of each track and at each chapter
   boundary. ADR 0038 §The Slot Text Writes The Frames owns that rule.

@@ -185,8 +185,8 @@ of these commands, so keep the command-line interface stable.
 - ADR 0009 (Accepted): this repository owns the song line that `butt` sends.
 - ADR 0015 (Accepted): HitIt starts a talk break or a live set through
   `segment` commands. It needs a HitIt ADR first.
-- ADR 0036 (Accepted): the HLS stream carries the picture one time for each
-  song.
+- ADR 0047 (Accepted): the HLS stream carries the picture one time for each
+  song, only when the picture and the HLS encoder are on one host.
 
 ## References
 

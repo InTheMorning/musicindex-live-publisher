@@ -107,11 +107,6 @@ gives the state of each other area.
   — Accepted. When the drop file has no image URL, the payload `image` is the
   display URL or the relay URL of the picture of the same play. Relay
   ADR 0011 keeps the image. It changes ADR 0010
-- [ADR 0036: The HLS stream carries the picture one time for each song](adr/0036-the-hls-stream-carries-the-picture-one-time-for-each-song.md)
-  — Accepted. An `APIC` frame goes into the first segment of each song, on
-  the station and on the VPS stack. It needs a change of the Liquidsoap cover
-  keys. It changes ADR 0009 and ADR 0035. ADR 0041 restates its change to
-  ADR 0035
 - [ADR 0037: The listener delay comes from the Icecast burst](adr/0037-the-listener-delay-comes-from-the-icecast-burst.md)
   — Accepted. A target can give `icecast_burst_bytes` and
   `stream_bitrate_kbps`. The publisher sends that delay, rounded down, as
@@ -149,6 +144,11 @@ gives the state of each other area.
   — Implemented. The Mixxx producer adds U+2060 to the song line of one play
   and not to the next, so each play gives a boundary in the ICY and HLS streams.
   The Mixxx path gets no tagger. It changes ADR 0009
+- [ADR 0047: The HLS picture comes from the encoder host](adr/0047-the-hls-picture-comes-from-the-encoder-host.md)
+  — Accepted. An `APIC` frame goes into the first segment of each song, only
+  when the picture and the HLS encoder are on one host. Today that is the
+  station slot text. The first test is on the test station. It supersedes
+  ADR 0036 and changes ADR 0009
 
 ## Plans
 
@@ -482,6 +482,8 @@ Superseded decisions and their packets. Read them for research only.
   — Superseded by ADR 0033 on 2026-11-25
 - [ADR 0035: The station producer](archive/adr/0035-the-station-producer.md)
   — Superseded by ADR 0041 on 2026-11-26
+- [ADR 0036: The HLS stream carries the picture one time for each song](archive/adr/0036-the-hls-stream-carries-the-picture-one-time-for-each-song.md)
+  — Superseded by ADR 0047 on 2026-12-01
 - [ADR 0040: A chapter song has the episode title as its album](archive/adr/0040-a-chapter-song-has-the-episode-title-as-its-album.md)
   — Superseded by ADR 0041 on 2026-11-26
 - [HLS track metadata plan](archive/plans/hls-track-metadata.md)
