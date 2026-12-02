@@ -207,13 +207,14 @@ packet.
   The station checks of the display state need a person and are open.
   `station-import` uses musicindex-lib `cd21d45`, so each chapter entry of an
   imported episode has the `image_url` of its song (musicindex ADR 0099).
-- ADR 0047 has the status `Accepted`, and no implementation exists. It
-  supersedes ADR 0036. The HLS stream carries the picture one time for each
-  song, only when the picture and the HLS encoder are on one host. Today only
-  the station slot text writes the frame. The Mixxx HLS stream has no picture.
-  Liquidsoap removes cover keys from the HLS metadata by default, so the slot
-  text must change `settings.encoder.metadata.cover`. The first test is on the
-  test station (§Before Acceptance item 1).
+- ADR 0047 has the status `Accepted`. It supersedes ADR 0036. The HLS stream
+  carries the picture one time for each song, only when the picture and the
+  HLS encoder are on one host. Today only the station slot text writes the
+  frame. The Mixxx HLS stream has no picture. HLS picture task 001 implements
+  it, and the test station has it (station log step 72). One segment of each
+  song has one `APIC` frame with the picture of the file. Open: the ffprobe
+  read, the bitrate, a jingle, and the checks in AVPlayer and in a podcast app
+  with a person.
 - ADR 0037 has the status `Accepted`. A target can give `icecast_burst_bytes`
   and `stream_bitrate_kbps` in place of `stream_delay_secs`. The publisher
   calculates the delay, rounds it down, and sends it as `Listener-Delay-Secs`.
