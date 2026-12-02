@@ -1,6 +1,6 @@
 # HLS Picture Task 001: The Station Slot Text Puts The Picture In The HLS Stream
 
-Status: Proposed - 2026-12-01.
+Status: Implemented - 2026-12-01. The station test is station log step 72.
 
 ADR 0047 governs this task (§The Picture Frame, §One Time For Each Song, §The Liquidsoap Settings and §The Station).
 ADR 0038 and ADR 0045 govern the segment frame, and ADR 0041 governs the picture file and `state.json`.

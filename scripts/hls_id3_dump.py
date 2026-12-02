@@ -17,12 +17,16 @@ Use --expect-priv OWNER=KEY=VALUE to make the script exit with status 1
 when no tag holds a PRIV frame with that owner, a JSON object payload, and
 that string value at that key of the object.
 
+For an APIC frame, the script prints the encoding, the MIME type, the picture type,
+the size and the SHA-256 of the image (publisher ADR 0047).
+
 The script uses only the Python standard library.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import urllib.request
@@ -218,6 +222,16 @@ def parse_id3(tag: bytes) -> dict:
                 frame["value"] = payload.hex()
             else:
                 frame["value"] = payload.decode("utf-8", "replace")
+        elif fid == "APIC" and fsize >= 1:
+            # ADR 0047 §The Picture Frame: encoding, MIME type, picture type, description, image bytes.
+            frame["encoding"] = data[0]
+            mime, _, rest = data[1:].partition(b"\x00")
+            frame["mime"] = mime.decode("latin-1")
+            frame["picture_type"] = rest[0] if rest else None
+            desc, image = split_text(data[0], rest[1:])
+            frame["description"] = decode_text(data[0], desc)
+            frame["image_bytes"] = len(image)
+            frame["image_sha256"] = hashlib.sha256(image).hexdigest()
         elif fid.startswith("T") and fsize >= 1:
             frame["encoding"] = data[0]
             frame["value"] = decode_text(data[0], data[1:]).rstrip("\x00")
