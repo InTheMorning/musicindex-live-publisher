@@ -212,7 +212,6 @@ packet.
   413 KB stopped its player (station log step 74). The apps get the picture
   from the relay (ADR 0034). The test station has the slot text of ADR 0048,
   and Podcast Guru continues to play at a song change (station log step 74).
-  Open: the operator puts the MP3 enclosure back in the test feed.
 - ADR 0037 has the status `Accepted`. A target can give `icecast_burst_bytes`
   and `stream_bitrate_kbps` in place of `stream_delay_secs`. The publisher
   calculates the delay, rounds it down, and sends it as `Listener-Delay-Secs`.
