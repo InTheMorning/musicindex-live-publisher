@@ -212,9 +212,10 @@ packet.
   HLS encoder are on one host. Today only the station slot text writes the
   frame. The Mixxx HLS stream has no picture. HLS picture task 001 implements
   it, and the test station has it (station log step 72). One segment of each
-  song has one `APIC` frame with the picture of the file. Open: the ffprobe
-  read, the bitrate, a jingle, and the checks in AVPlayer and in a podcast app
-  with a person.
+  song has one `APIC` frame with the picture of the file. A picture of more
+  than 512 KiB gets no frame, and the MP3 mount gets no picture data (station
+  log step 73). Open: a jingle after a song with a picture, and the checks in
+  AVPlayer and in a podcast app with a person.
 - ADR 0037 has the status `Accepted`. A target can give `icecast_burst_bytes`
   and `stream_bitrate_kbps` in place of `stream_delay_secs`. The publisher
   calculates the delay, rounds it down, and sends it as `Listener-Delay-Secs`.
