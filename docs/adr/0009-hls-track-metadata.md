@@ -3,9 +3,8 @@
 Status: Accepted on 2026-11-26 by the operator.
 Date: 2026-10-05
 
-- Changed by: ADR 0047, accepted 2026-12-01. It supersedes ADR 0036, accepted 2026-11-26. An `APIC` frame with the
-  picture of the song can go into the first HLS segment of each song. The picture and the HLS encoder must be on one
-  host.
+- Changed by: ADR 0048, accepted 2026-12-02. It supersedes ADR 0047 and ADR 0036. The invariant "No image data goes
+  into an ID3 frame" applies again to each HLS frame.
 - Changed by: ADR 0038, accepted 2026-11-26. The station slot text writes the frame `musicindex.hls/2` in place of
   `musicindex.hls/1`.
 - Changed by: ADR 0046, accepted 2026-11-29. The Mixxx producer adds a play marker to the song line, and the Mixxx

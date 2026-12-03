@@ -1,6 +1,9 @@
 # ADR 0047: The HLS Picture Comes From The Encoder Host
 
-- Status: Accepted on 2026-12-01 by the operator.
+> Archived: superseded by [ADR 0048](../../adr/0048-the-hls-stream-carries-no-picture.md) on 2026-12-02. The HLS stream carries no picture. ADR 0048 restates each live rule of this record.
+> Read this record for research only.
+
+- Status: Superseded by ADR 0048 on 2026-12-02. Accepted on 2026-12-01 by the operator.
 - Date: 2026-12-01
 - Bar: crosses repositories, and an agent can make the opposite choice by mistake. ADR 0036 gave the picture to the
   Mixxx VPS stack of `musicindex-stream-test`, and ADR 0009 forbids image data in an ID3 frame.

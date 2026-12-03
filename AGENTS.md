@@ -207,15 +207,12 @@ packet.
   The station checks of the display state need a person and are open.
   `station-import` uses musicindex-lib `cd21d45`, so each chapter entry of an
   imported episode has the `image_url` of its song (musicindex ADR 0099).
-- ADR 0047 has the status `Accepted`. It supersedes ADR 0036. The HLS stream
-  carries the picture one time for each song, only when the picture and the
-  HLS encoder are on one host. Today only the station slot text writes the
-  frame. The Mixxx HLS stream has no picture. HLS picture task 001 implements
-  it, and the test station has it (station log step 72). One segment of each
-  song has one `APIC` frame with the picture of the file. A picture of more
-  than 512 KiB gets no frame, and the MP3 mount gets no picture data (station
-  log step 73). Open: a jingle after a song with a picture, and the checks in
-  AVPlayer and in a podcast app with a person.
+- ADR 0048 has the status `Accepted`. It supersedes ADR 0047. No HLS segment
+  carries a picture frame. Podcast Guru ignored the frame, and a frame of
+  413 KB stopped its player (station log step 74). The apps get the picture
+  from the relay (ADR 0034). The test station has the slot text of ADR 0048,
+  and Podcast Guru continues to play at a song change (station log step 74).
+  Open: the operator puts the MP3 enclosure back in the test feed.
 - ADR 0037 has the status `Accepted`. A target can give `icecast_burst_bytes`
   and `stream_bitrate_kbps` in place of `stream_delay_secs`. The publisher
   calculates the delay, rounds it down, and sends it as `Listener-Delay-Secs`.

@@ -104,7 +104,7 @@ stream.
 - The Mixxx path has no tagger and no `musicindex.hls/1` frame. The ICY title in `TIT2`, the display state of the
   relay and the Rainbrook text rule give the position of each play.
 - No new repository is made for a tagger.
-- The picture of a Mixxx song in the HLS stream has no source (ADR 0047 §One Host). Rainbrook gets the picture
+- The HLS stream of a Mixxx song has no picture (ADR 0048 §No Picture Frame). Rainbrook gets the picture
   from the display state of the relay.
 
 ### What Stays
@@ -229,7 +229,7 @@ These changes go in the commit that accepts this record:
 ## References
 
 - `docs/adr/0009-hls-track-metadata.md`
-- `docs/adr/0047-the-hls-picture-comes-from-the-encoder-host.md`
+- `docs/adr/0048-the-hls-stream-carries-no-picture.md`
 - `docs/adr/0038-the-hls-stream-marks-each-segment.md`
 - `docs/adr/0039-the-display-state-pairs-with-its-value-block.md`
 - `mixxx-now-playing/src/render.rs` `render_now_playing_line`

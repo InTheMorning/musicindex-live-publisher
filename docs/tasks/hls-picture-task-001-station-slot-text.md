@@ -1,8 +1,9 @@
 # HLS Picture Task 001: The Station Slot Text Puts The Picture In The HLS Stream
 
-Status: Implemented - 2026-12-01. The station test is station log step 72.
+Status: Superseded by ADR 0048 on 2026-12-02. Implemented on 2026-12-01 (station log step 72). The code is removed from
+the slot text (station log step 74).
 
-ADR 0047 governs this task (§The Picture Frame, §One Time For Each Song, §The Liquidsoap Settings and §The Station).
+ADR 0047 (archived) governed this task (§The Picture Frame, §One Time For Each Song, §The Liquidsoap Settings and §The Station).
 ADR 0038 and ADR 0045 govern the segment frame, and ADR 0041 governs the picture file and `state.json`.
 
 ## Goal
@@ -66,7 +67,7 @@ HLS stream of each song. A second metadata change, a minimum of 1 second of stre
 ## Files To Inspect
 
 - `liquidsoap/musicindex-state.liq`
-- `docs/adr/0047-the-hls-picture-comes-from-the-encoder-host.md`
+- `docs/archive/adr/0047-the-hls-picture-comes-from-the-encoder-host.md`
 - `docs/adr/0038-the-hls-stream-marks-each-segment.md` §The Segment Frame
 
 ## Files Likely To Change

@@ -1,16 +1,13 @@
-# MusicIndex producer support: the reference slot text of publisher ADR 0041 §The State File Contract and ADR 0047 §The Station.
+# MusicIndex producer support: the reference slot text of publisher ADR 0041 §The State File Contract.
 # It writes state.json in the format musicindex-liquidsoap-state/2 (ADR 0041 §The State File Contract).
 # liquidsoap-now-playing reads that file. A new required field needs a new format version. An optional field does not (ADR 0041 §The State File Contract).
 # It also writes the picture file of ADR 0041 §The Slot Text Writes The Picture File into the same folder. The producer reads it.
 # Put this text in the AzuraCast Pre-Broadcast slot, after azuracast.handle_jingle_mode.
 # Replace INSTANCE on the musicindex_dir line with the instance name of ADR 0041 §The Template Unit.
-settings.request.metadata_decoders.recode.exclude := list.append(settings.request.metadata_decoders.recode.exclude(), ["podcast value routes", "podcast chapters", "apic"])
-
-# ADR 0047 §The Liquidsoap Settings: the HLS output keeps the APIC key. The other cover keys stay.
-settings.encoder.metadata.cover := list.filter(fun (k) -> k != "apic", settings.encoder.metadata.cover())
+settings.request.metadata_decoders.recode.exclude := list.append(settings.request.metadata_decoders.recode.exclude(), ["podcast value routes", "podcast chapters"])
 
 # The MusicIndex frame of publisher ADR 0038 in the HLS timed ID3.
-settings.encoder.metadata.export := list.append(settings.encoder.metadata.export(), ["txxx", "apic"])
+settings.encoder.metadata.export := list.append(settings.encoder.metadata.export(), ["txxx"])
 
 # The state file for the producer. One writer only: file.write uses one temporary name.
 musicindex_dir = "/var/azuracast/musicindex/INSTANCE"
@@ -55,12 +52,8 @@ source.methods(radio).on_metadata(synchronous=true, musicindex_on_metadata)
 # file, else the first picture, and writes the bytes with no change. The
 # producer reads the picture file. It never reads the media file.
 musicindex_picture_max = 67108864
-# ADR 0047 §The Picture Frame limits the HLS picture value.
-musicindex_apic_max = 524288
 # The seq of the last picture read, and the name of its picture file.
 musicindex_picture = ref((-1, ""))
-# ADR 0047 §The Picture Frame keeps the selected picture bytes for the stream thread.
-musicindex_apic = ref((-1, ""))
 # The picture files to remove after the next write of state.json.
 musicindex_picture_old = ref([])
 
@@ -139,7 +132,7 @@ end
 # picture file, or "" when the track has no picture.
 def musicindex_write_picture(seq, fname) =
   if fname == "" then
-    ("", "")
+    ""
   else
     pictures = musicindex_pictures(fname)
     # The front cover has the picture type 3.
@@ -153,31 +146,12 @@ def musicindex_write_picture(seq, fname) =
       else
         ""
       end
-    if data == "" then
-      ("", "")
+    if data == "" or string.bytes.length(data) > musicindex_picture_max then
+      ""
     else
-      # ADR 0047 §The Picture Frame: only JPEG and PNG, a maximum of musicindex_apic_max bytes.
-      # The value is the MIME type, NUL, the picture type 3, an empty description and NUL, then the bytes.
-      len = string.bytes.length(data)
-      def head(n) =
-        if len >= n then string.sub(encoding="ascii", data, start=0, length=n) else "" end
-      end
-      mime =
-        if head(3) == "\xFF\xD8\xFF" then
-          "image/jpeg"
-        elsif head(8) == "\x89PNG\r\n\x1A\n" then
-          "image/png"
-        else
-          ""
-        end
-      apic = if mime != "" and len <= musicindex_apic_max then "#{mime}\000\003\000#{data}" else "" end
-      name = if len > musicindex_picture_max then "" else "picture-#{seq}" end
-      if name == "" then
-        ("", apic)
-      else
-        file.write(atomic=true, temp_dir=musicindex_dir, data=data, "#{musicindex_dir}/#{name}")
-        (name, apic)
-      end
+      name = "picture-#{seq}"
+      file.write(atomic=true, temp_dir=musicindex_dir, data=data, "#{musicindex_dir}/#{name}")
+      name
     end
   end
 end
@@ -188,15 +162,14 @@ end
 def musicindex_update_picture(seq, m, jingle) =
   let (picture_seq, picture_name) = musicindex_picture()
   if not jingle and list.length(m) > 0 and seq != picture_seq then
-    let (name, apic) =
+    name =
       try
         musicindex_write_picture(seq, m["filename"])
       catch err do
         log(level=2, label="musicindex", "The read of the picture failed: #{err}")
-        ("", "")
+        ""
       end
     musicindex_picture := (seq, name)
-    musicindex_apic := (seq, apic)
     if picture_name != "" and picture_name != name then
       musicindex_picture_old := list.append(musicindex_picture_old(), [picture_name])
     end
@@ -261,11 +234,6 @@ thread.run(every=1., musicindex_write)
 musicindex_inner = radio
 radio = insert_metadata(radio)
 musicindex_frame = ref((-1, [], false))
-# ADR 0047 §One Time For Each Song: the list of the last segment frame insert, the seq of the
-# last picture insert, and the seq and the position of the pending removal of the picture.
-musicindex_last_metadata = ref([])
-musicindex_apic_done = ref(-1)
-musicindex_apic_clear = ref((-1, 0.))
 
 # BEGIN musicindex_boundaries
 # The segment starts of ADR 0045 §The Segment Rule. The producer uses the same rule, and the cases in
@@ -304,13 +272,6 @@ end
 # Write the frame at each segment start of ADR 0045 §The Slot Text (ADR 0038 §The Segment Frame).
 def musicindex_on_frame() =
   let (seq, started, m, _, jingle) = musicindex_state()
-  frame_elapsed = source.methods(musicindex_inner).elapsed()
-  let (apic_seq, apic) = musicindex_apic()
-  # True when the picture of this seq is available and not sent (ADR 0047 §The Station).
-  def apic_ready() =
-    apic_seq == seq and apic != "" and musicindex_apic_done() != seq
-  end
-  inserted = ref(false)
   let (frame_seq, _, _) = musicindex_frame()
   if seq != frame_seq and list.length(m) > 0 then
     let (chapters, bounds) = musicindex_boundaries(m["podcast chapters"])
@@ -318,7 +279,7 @@ def musicindex_on_frame() =
   end
   let (frame_seq, left, chapters) = musicindex_frame()
   if frame_seq == seq and list.length(left) > 0 then
-    pos = int_of_float((frame_elapsed + float_of_string(default=0., m["liq_cue_in"])) * 1000.)
+    pos = int_of_float((source.methods(musicindex_inner).elapsed() + float_of_string(default=0., m["liq_cue_in"])) * 1000.)
     passed = list.filter(fun (b) -> b <= pos, left)
     if list.length(passed) > 0 then
       musicindex_frame := (seq, list.filter(fun (b) -> b > pos, left), chapters)
@@ -330,33 +291,7 @@ def musicindex_on_frame() =
       play_id = if jingle then null else id end
       frame = json.stringify(compact=true, {schema = "musicindex.hls/2", playId = play_id})
       keep = list.filter(fun (kv) -> snd(kv) != "", [("title", m["title"]), ("artist", m["artist"]), ("album", m["album"]), ("song", m["song"])])
-      frame_metadata = list.append(keep, [("TXXX", "musicindex\000#{frame}")])
-      musicindex_last_metadata := frame_metadata
-      inserted := true
-      if apic_ready() then
-        radio.insert_metadata(new_track=false, list.append(frame_metadata, [("APIC", apic)]))
-        musicindex_apic_done := seq
-        musicindex_apic_clear := (seq, frame_elapsed + 1.)
-      else
-        # A new segment frame has no APIC, so no removal is pending.
-        radio.insert_metadata(new_track=false, frame_metadata)
-        musicindex_apic_clear := (-1, 0.)
-      end
-    end
-  end
-  # ADR 0047 §One Time For Each Song: the picture comes after the segment frame of the start when the
-  # writer thread reads it later. A minimum of 1 second after it, the same list with no APIC removes it.
-  # Each call inserts one time only.
-  let (frame_seq, _, _) = musicindex_frame()
-  let (clear_seq, clear_at) = musicindex_apic_clear()
-  if not inserted() then
-    if frame_seq == seq and apic_ready() and list.length(musicindex_last_metadata()) > 0 then
-      radio.insert_metadata(new_track=false, list.append(musicindex_last_metadata(), [("APIC", apic)]))
-      musicindex_apic_done := seq
-      musicindex_apic_clear := (seq, frame_elapsed + 1.)
-    elsif clear_seq == seq and frame_elapsed >= clear_at then
-      radio.insert_metadata(new_track=false, musicindex_last_metadata())
-      musicindex_apic_clear := (-1, 0.)
+      radio.insert_metadata(new_track=false, list.append(keep, [("TXXX", "musicindex\000#{frame}")]))
     end
   end
 end
