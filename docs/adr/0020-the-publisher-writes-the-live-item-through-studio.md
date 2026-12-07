@@ -1,0 +1,168 @@
+# ADR 0020: The Publisher Writes The Live Item Through Studio
+
+- Status: Proposed
+- Date: 2026-12-07
+- Owner: operator
+- Source: packet a of `docs/tasks/studio-client-task-001-studio-client.md`. The operator told the orchestrator on
+  2026-12-07 to start this record, with the two live values of Studio ADR 0323.
+- Uses: Studio ADR 0110 (the interface between Studio and an app), Studio ADR 0323 (two live values), relay ADR 0015
+  (the `musicindex` endpoint), publisher ADR 0016 (instances and events), publisher ADR 0017 (the state folder).
+- Bar: crosses repositories (the publisher, Studio, HitIt and the relay). It adds a build dependency on Studio. Without
+  this record, an agent can end the show of the feed at each restart of the service.
+
+## Context
+
+Facts on 2026-12-07:
+
+- The publisher has no Studio client. It sends the payloads, the display states and the keepalive to the relay
+  (`src/relay.rs`). Studio is the only writer of the feed. A granted write goes through the Studio API.
+- musicindex-studio `fb510ee` has the crate `studio-app-client` (`crates/app-client`, license AGPL-3.0, the same as
+  this repository). It does the pairing, the signed requests and the grant vault key. Its `Client` has `whoami`,
+  `shows`, `set_status`, `set_live_value`, `remove_live_value` and `remove_live_value_of`. `Show` has `grant_id`,
+  `item_guid`, `status` and `live_values`. The crate uses blocking `ureq`.
+- The newest Studio tag, `v0.1.0-rc.9`, does not hold Studio task 311 (`3e9f090`). Task 311 adds
+  `remove_live_value_of` and `Show::live_values`.
+- Studio ADR 0323: a live item has a `socket.io` value and a `musicindex` value. Studio writes `socket.io` first in
+  the feed, whatever the sequence of the requests. `PUT /app/v1/shows/{grant_id}/live-value` sets only the value of
+  the protocol in its body. `DELETE` on the same route with a `protocol` removes only that value.
+- Studio ADR 0110 item 26: the origin of each live value `uri` is the live value origin that the app gave at the
+  pairing. Studio refuses a value on a different origin with `LiveValueInvalid`.
+- Relay ADR 0015 (accepted in relay `2d7ba19`) R-MI-1: the `musicindex` address is
+  `https://api.musicindex.org/v1/liveitems/{event_id}`, with no query and no trailing slash. The relay create and
+  reserve responses give `live_item_url="/v1/liveitems/{event_id}"`.
+- The Socket.IO address of the relay is `/event?event_id={event_id}` (`socket_io_url` in the relay response).
+- Publisher ADR 0016: one instance for each show, and one instance for each event. HitIt starts and stops the
+  services. The publisher keeps the token file of each target in `~/.config/musicindex-live-publisher/<instance>/`.
+- AGENTS.md §Neighbors forbids a build dependency on HitIt and on the relay. It does not name Studio.
+- HitIt task `adr-0059-task-020-studio-connection.md` waits for packets a to c of the Studio client task. HitIt ADR
+  0096 renamed v4vmm to HitIt. The task packet uses the name v4vmm.
+
+## Decision
+
+Each item has the recommendation of the main session. The operator decides each item.
+
+### 1. The Dependency
+
+The publisher depends on `studio-app-client` through a Git tag of the Studio repository. The tag must hold Studio
+task 311 (`3e9f090`) or a subsequent commit. No such tag exists on 2026-12-07, so the Studio session makes one. AGENTS.md
+§Neighbors names this dependency.
+
+### 2. The Key
+
+The publisher uses `FileSigner` of the crate. Each instance has its own key in
+`~/.config/musicindex-live-publisher/<instance>/studio/studio.key`, with mode 0600, in a folder with mode 0700. This is
+the same rule as the token files (AGENTS.md §5). Each instance pairs one time.
+
+### 3. The Configuration
+
+The configuration of the instance gets a table `[studio]` with the key `origin`, the Studio origin that the pairing
+saves. Each target that writes a feed gets the key `studio_live_item_guid`. A target with no
+`studio_live_item_guid` writes no feed. `config show` prints the Studio origin and the short key, never the content
+of the key file.
+
+### 4. The Pairing Command
+
+`musicindex-live-publisher studio connect --instance NAME` reads the pairing text from the clipboard by default.
+With `--prompt` it reads a prompt with no echo. It refuses a pairing text in an argument or in an environment
+variable. `--json` prints one result object for HitIt.
+
+The live value origin is the origin of the relay `endpoint`
+of the instance. The command refuses an instance with a target on a different relay origin. Studio fixes one
+origin for each pairing. On `CodeUsed` the command tells the user that a different app possibly used the pairing
+text. The user must then remove that app in Studio.
+
+### 5. The Show Of A Grant
+
+`musicindex-live-publisher target studio --target NAME --live-item-guid GUID` sets `studio_live_item_guid` of a
+target. HitIt runs it when it attaches an event. The publisher acts only on the grant with that value in `Show::item_guid`. At startup and at `target studio`, the publisher refuses a `studio_live_item_guid` of a different instance.
+It uses the check of ADR 0016 §One Instance For Each Event.
+
+### 6. The Time Of Each Write
+
+When the service starts with a target that has a grant:
+
+1. It sets the `socket.io` value with `uri = {relay origin}/event?event_id={event_id}`.
+2. It sets the `musicindex` value with `uri = {relay origin}/v1/liveitems/{event_id}`.
+3. It sets the status `live`.
+
+The publisher makes the two addresses from the origin of the relay `endpoint` and the `event_id` of the target. The
+event ID is percent-encoded in the path and in the query. The values come before the status, so an app never sees
+a live item with no live value.
+
+At the end of the event, HitIt runs `musicindex-live-publisher studio end --target NAME`. That command:
+
+1. sets the status `ended`.
+2. removes the `socket.io` value with `remove_live_value_of`.
+3. removes the `musicindex` value with `remove_live_value_of`.
+
+The command removes only the two values of the publisher. A value with a different protocol stays. A stop of the
+service does not end the show, because systemd and the package update also stop the service during a show.
+
+### 7. A Refused Write
+
+The publisher sends a write again after `Network` and `TooManyAttempts`, with backoff, for a maximum of 10 minutes.
+It stops the writes of that show immediately after `NotGranted`, `VaultLocked`, `LiveValueInvalid`, `ClockWrong`,
+`KeyRequired` and `SignatureInvalid`. A Studio failure never stops, changes or delays a relay payload, a display
+state or the dead block. The Studio work runs on its own thread, because the crate is blocking.
+
+### 8. The Status File
+
+The publisher writes `<state_dir>/studio.json` at each change of the Studio state, with a temporary file and a rename
+(AGENTS.md §6). It holds the state of each target, the last error code, the time and the clock warning. It holds no
+key, no pairing text, no signed event and no grant vault key. A configuration with a `[studio]` table and no state
+folder stops at startup with an error that names `--state-dir`.
+
+### 9. Studio Does Not Answer
+
+At the start or the end of a show, the relay payloads continue. The publisher sends the write again as item 7 gives.
+The status file shows the failure, and HitIt shows it to the operator.
+
+### 10. A Restart
+
+At each start, and at each `target studio`, the publisher reads `GET /app/v1/shows` again and finds the grant of
+item 5. It then does the writes of item 6 again. Each write sets a value, so a second write changes nothing in the
+feed.
+
+## Consequences
+
+- The publisher gets a build dependency on the Studio repository and on `ureq`.
+- The operator pairs each instance one time. The operator approves each show in Studio for that instance.
+- HitIt must run `studio end` at the end of an event. If HitIt does not run it, the feed stays live with its two
+  values until the operator ends the show in Studio.
+- A Podcasting 2.0 app reads the `socket.io` value, because Studio writes it first (Studio ADR 0323 item 2).
+
+## Open Points
+
+- The error that Studio gives when the feed has a draft with changes is not examined. Item 7 treats an unknown error
+  as a stop.
+- The HitIt change of HitIt ADR 0059 (task 020) owns the controls for `studio connect`, `target studio` and
+  `studio end`, and the display of the status file.
+
+## Alternatives
+
+- One key for each user account, shared by the instances. Not recommended: each instance can have a different relay
+  origin, and Studio fixes one origin for each pairing. A shared key also lets a bad instance write the show of a
+  different instance.
+- End the show when the service stops. Not recommended: a restart or a package update during a show then ends the
+  show in the feed.
+- Read the `musicindex` address from `live_item_url` of the relay response. Not recommended: a target that exists
+  before relay ADR 0015 has no saved response. The fixed address of relay ADR 0015 R-MI-1 is the same.
+- Remove each value with one `DELETE` and no protocol. Not recommended: that also removes a value that the user
+  added in Studio.
+- The publisher writes the feed itself. Refused by Studio ADR 0110: Studio is the only writer of the feed.
+
+## Verification
+
+Mechanical, in packets b and c of the task:
+
+- A config test: the `[studio]` table loads, and `config show` prints the short key and no key content.
+- A test with a stub Studio: the start of a target with a grant sends the two values and then `live`, with the two
+  address forms of item 6.
+- A test with a stub Studio: `studio end` sends `ended`, then removes `socket.io` and `musicindex` by protocol.
+- A test: `NotGranted` stops the Studio writes, and the relay payloads continue with no delay.
+- A test: `Network` retries with backoff and stops after 10 minutes.
+- A test: the status file holds the state and the last error code, and no secret.
+- A test: a slow stub Studio does not delay a payload.
+
+Human: the operator pairs an instance with a Studio in operation, approves a show and runs it. The feed must go live
+with the two values, and then end.

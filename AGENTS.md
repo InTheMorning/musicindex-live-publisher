@@ -155,8 +155,9 @@ Each check needs a person or a device.
   HitIt ADR first.
 - A track identity source that is earlier than the Mixxx history row needs a
   new ADR before work starts.
-- Studio client task 001 waits for Studio task 073. Its packet a writes
-  ADR 0020 first. Studio ADR 0110 owns the interface.
+- Studio client task 001: ADR 0020 is Proposed and waits for the operator
+  decision. No code starts before ADR 0020 is Accepted. Studio ADR 0110 owns
+  the interface, and Studio ADR 0323 owns the two live values.
 
 ## Build / Lint / Test Commands
 

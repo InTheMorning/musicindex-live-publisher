@@ -1,6 +1,6 @@
 # Studio Client Task 001: Start And End A Show Through Studio
 
-Status: Not started - 2026-11-01. It waits for Studio task 073, which makes the crate `studio-app-client`. Packet a writes ADR 0020 first. Do not write code before ADR 0020 is `Accepted`.
+Status: Packet a in progress - 2026-12-07. Studio task 073 made the crate `studio-app-client`. ADR 0020 is `Proposed` and waits for the operator decision. Do not write code before ADR 0020 is `Accepted`. Studio ADR 0323 adds a second live value: ADR 0020 item 6 gives the two values.
 
 Each criterion states if it is mechanical or visual.
 
