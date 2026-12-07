@@ -155,11 +155,11 @@ Each check needs a person or a device.
   HitIt ADR first.
 - A track identity source that is earlier than the Mixxx history row needs a
   new ADR before work starts.
-- Studio client task 001, packets c and d (ADR 0020). Packet b gives the
-  pairing (`studio connect`), `target studio` and the Studio part of
-  `config show`. The service does no Studio write yet. Packet c is
-  `docs/tasks/studio-client-task-003-live-item-writes.md`. Studio ADR 0110
-  owns the interface, and Studio ADR 0323 owns the two live values.
+- Studio client task 001, packet d (ADR 0020): the README section and the
+  Studio part of the configuration runbook. The code has `studio connect`,
+  `target studio`, `studio end`, the start writes of the service and
+  `<state_dir>/studio.json`. Studio ADR 0110 owns the interface, and Studio
+  ADR 0323 owns the two live values.
 
 ## Build / Lint / Test Commands
 

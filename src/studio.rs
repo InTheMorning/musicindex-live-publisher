@@ -117,3 +117,384 @@ fn safe_error(error: Error) -> anyhow::Error {
         _ => error.into(),
     }
 }
+
+/// The retry times for Studio requests (ADR 0020 item 7).
+#[derive(Debug, Clone, Copy)]
+pub struct RetryPolicy {
+    /// The interval after the first network error.
+    pub initial_backoff: std::time::Duration,
+    /// The maximum network retry interval.
+    pub max_backoff: std::time::Duration,
+    /// The maximum time for a network error sequence.
+    pub failure_limit: std::time::Duration,
+    /// The interval after a draft refusal.
+    pub draft_wait: std::time::Duration,
+    /// The interval when Studio has no grant.
+    pub grant_wait: std::time::Duration,
+}
+
+impl Default for RetryPolicy {
+    fn default() -> Self {
+        use std::time::Duration;
+        Self {
+            initial_backoff: Duration::from_secs(1),
+            max_backoff: Duration::from_secs(60),
+            failure_limit: Duration::from_secs(600),
+            draft_wait: Duration::from_secs(30),
+            grant_wait: Duration::from_secs(60),
+        }
+    }
+}
+
+/// Makes the Socket.IO and MusicIndex addresses for one relay event.
+///
+/// # Errors
+///
+/// Returns an error when the endpoint has no HTTP origin.
+pub fn live_value_uris(endpoint: &str, event_id: &str) -> Result<(String, String)> {
+    let endpoint = reqwest::Url::parse(endpoint).context("parse relay endpoint")?;
+    anyhow::ensure!(
+        matches!(endpoint.scheme(), "http" | "https"),
+        "relay endpoint has no HTTP origin"
+    );
+    let origin = endpoint.origin().ascii_serialization();
+    let mut socket = reqwest::Url::parse(&format!("{origin}/event"))?;
+    socket.query_pairs_mut().append_pair("event_id", event_id);
+    let mut musicindex = reqwest::Url::parse(&format!("{origin}/v1/liveitems/"))?;
+    musicindex
+        .path_segments_mut()
+        .map_err(|_| anyhow!("relay endpoint has no HTTP origin"))?
+        .pop_if_empty()
+        .push(event_id);
+    Ok((socket.into(), musicindex.into()))
+}
+
+#[derive(serde::Deserialize, Serialize)]
+struct StudioState {
+    version: u32,
+    clock_warning_secs: Option<i64>,
+    targets: std::collections::BTreeMap<String, TargetState>,
+}
+
+impl Default for StudioState {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            clock_warning_secs: None,
+            targets: Default::default(),
+        }
+    }
+}
+
+#[derive(serde::Deserialize, Serialize)]
+struct TargetState {
+    item_guid: String,
+    state: String,
+    code: Option<String>,
+    message: Option<String>,
+    updated_at: String,
+}
+
+struct StatusFile<'a> {
+    dir: &'a Path,
+    name: &'a str,
+    guid: &'a str,
+    ending: bool,
+}
+
+impl StatusFile<'_> {
+    fn locked<T>(&self, action: impl FnOnce(&mut StudioState) -> Result<T>) -> Result<T> {
+        std::fs::create_dir_all(self.dir).context("create Studio state folder")?;
+        let lock = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.dir.join("studio.json.lock"))
+            .context("open Studio state lock")?;
+        lock.lock().context("lock Studio state file")?;
+        let path = self.dir.join("studio.json");
+        let mut state = match std::fs::read(&path) {
+            Ok(bytes) => {
+                serde_json::from_slice::<StudioState>(&bytes).context("read Studio state")?
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => StudioState::default(),
+            Err(error) => return Err(error).context("read Studio state"),
+        };
+        anyhow::ensure!(state.version == 1, "unknown Studio state version");
+        let before = serde_json::to_string_pretty(&state)?;
+        let result = action(&mut state)?;
+        let after = serde_json::to_string_pretty(&state)?;
+        if before != after {
+            crate::config::write_config_text_atomic(&path, &after)?;
+        }
+        Ok(result)
+    }
+
+    fn cancelled_in(&self, state: &StudioState) -> bool {
+        !self.ending
+            && state.targets.get(self.name).is_some_and(|record| {
+                record.item_guid == self.guid && matches!(record.state.as_str(), "ending" | "ended")
+            })
+    }
+
+    fn cancelled(&self) -> Result<bool> {
+        self.locked(|state| Ok(self.cancelled_in(state)))
+    }
+
+    fn set(&self, value: &str, code: Option<&str>, message: Option<&str>) -> Result<()> {
+        self.locked(|state| {
+            if self.cancelled_in(state) {
+                return Ok(());
+            }
+            let changed = state.targets.get(self.name).is_none_or(|old| {
+                old.item_guid != self.guid
+                    || old.state != value
+                    || old.code.as_deref() != code
+                    || old.message.as_deref() != message
+            });
+            if changed {
+                state.targets.insert(self.name.to_owned(), TargetState {
+                    item_guid: self.guid.to_owned(), state: value.to_owned(),
+                    code: code.map(str::to_owned), message: message.map(str::to_owned),
+                    updated_at: crate::showlog::format_observed_at(std::time::SystemTime::now()),
+                });
+                tracing::info!(
+                    target = self.name,
+                    state = value,
+                    code,
+                    "Studio state changed"
+                );
+            }
+            Ok(())
+        })
+    }
+
+    fn wait(&self, duration: std::time::Duration) -> Result<bool> {
+        let deadline = std::time::Instant::now() + duration;
+        loop {
+            if self.cancelled()? {
+                return Ok(false);
+            }
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            if remaining.is_zero() {
+                return Ok(true);
+            }
+            std::thread::sleep(remaining.min(std::time::Duration::from_secs(1)));
+        }
+    }
+}
+
+fn is_draft_refusal(error: &Error) -> bool {
+    matches!(error, Error::Other { status: 409, code } if code == "draft_open")
+}
+
+fn write_error_code(error: &Error) -> &str {
+    match error {
+        Error::NotGranted => "not_granted",
+        Error::VaultLocked => "vault_locked",
+        Error::LiveValueInvalid => "live_value_invalid",
+        Error::Other { code, .. } => code,
+        _ => error_code(&anyhow::Error::new(error.clone())),
+    }
+}
+
+// The start and end operations use this retry loop. A retry repeats only the unsuccessful step.
+fn request<T>(
+    status: &StatusFile<'_>,
+    policy: RetryPolicy,
+    mut action: impl FnMut() -> std::result::Result<T, Error>,
+) -> Result<Option<T>> {
+    let mut first_failure = None;
+    let mut delay = policy.initial_backoff;
+    loop {
+        if status.cancelled()? {
+            return Ok(None);
+        }
+        match action() {
+            Ok(value) => return Ok(Some(value)),
+            Err(error) => {
+                let code = write_error_code(&error);
+                let wait = if is_draft_refusal(&error) {
+                    status.set(
+                        "waiting",
+                        Some("draft_open"),
+                        Some("Write or discard the draft of this feed in Studio"),
+                    )?;
+                    // A draft wait has no network error time limit.
+                    first_failure = None;
+                    delay = policy.initial_backoff;
+                    policy.draft_wait
+                } else if matches!(error, Error::Network(_) | Error::TooManyAttempts) {
+                    let first = first_failure.get_or_insert_with(std::time::Instant::now);
+                    let remaining = policy.failure_limit.saturating_sub(first.elapsed());
+                    if remaining.is_zero() {
+                        status.set("failed", Some(code), Some(&error.to_string()))?;
+                        return Err(error.into());
+                    }
+                    let wait = delay.min(remaining);
+                    delay = delay.saturating_mul(2).min(policy.max_backoff);
+                    wait
+                } else {
+                    status.set("stopped", Some(code), Some(&error.to_string()))?;
+                    return Err(error.into());
+                };
+                if !status.wait(wait)? {
+                    return Ok(None);
+                }
+                if first_failure.is_some_and(|first| first.elapsed() >= policy.failure_limit) {
+                    status.set("failed", Some(code), Some(&error.to_string()))?;
+                    return Err(error.into());
+                }
+            }
+        }
+    }
+}
+
+/// Runs the Studio writes for one target without relay work.
+///
+/// With `ending`, this function ends the show. With `ending` false, it starts the show.
+///
+/// # Errors
+///
+/// Returns an error when the configuration, state file, or Studio request cannot be used.
+pub fn run_target(
+    config_path: &Path,
+    state_dir: &Path,
+    name: &str,
+    policy: RetryPolicy,
+    ending: bool,
+) -> Result<()> {
+    run_target_with_endpoint(config_path, state_dir, name, policy, ending, None)
+}
+
+fn run_target_with_endpoint(
+    config_path: &Path,
+    state_dir: &Path,
+    name: &str,
+    policy: RetryPolicy,
+    ending: bool,
+    endpoint: Option<&str>,
+) -> Result<()> {
+    let config = show_config_from_str(
+        &std::fs::read_to_string(config_path).context("read Studio configuration")?,
+    )?;
+    let target = config
+        .targets
+        .iter()
+        .find(|target| target.name == name)
+        .ok_or_else(|| anyhow!("Studio target does not exist"))?;
+    let guid = target
+        .studio_live_item_guid
+        .as_deref()
+        .ok_or_else(|| anyhow!("Studio target has no live item GUID"))?;
+    let status = StatusFile {
+        dir: state_dir,
+        name,
+        guid,
+        ending,
+    };
+    if status.cancelled()? {
+        return Ok(());
+    }
+    status.set(if ending { "ending" } else { "starting" }, None, None)?;
+    let Some(studio) = config.studio.filter(|_| key_path(config_path).is_file()) else {
+        status.set("not_paired", None, None)?;
+        anyhow::ensure!(!ending, "Studio is not paired");
+        return Ok(());
+    };
+    let setup = || {
+        Client::connect(
+            &studio.origin,
+            FileSigner::load_or_create(key_path(config_path))?,
+        )
+    };
+    let Some(client) = request(&status, policy, setup)? else {
+        return Ok(());
+    };
+    let warning_dir = state_dir.to_owned();
+    let warning_name = name.to_owned();
+    let warning_guid = guid.to_owned();
+    let client = client.with_clock_warning(move |seconds| {
+        let status = StatusFile {
+            dir: &warning_dir,
+            name: &warning_name,
+            guid: &warning_guid,
+            ending,
+        };
+        if let Err(error) = status.locked(|state| {
+            state.clock_warning_secs = Some(seconds);
+            Ok(())
+        }) {
+            tracing::warn!(%error, "Cannot save the Studio clock warning");
+        }
+        tracing::warn!(seconds, "Correct the computer clock to match Studio");
+    });
+    let grant = loop {
+        let Some(shows) = request(&status, policy, || client.shows())? else {
+            return Ok(());
+        };
+        if let Some(show) = shows.iter().find(|show| show.item_guid == guid) {
+            break show.grant_id;
+        }
+        status.set("no_grant", ending.then_some("no_grant"), None)?;
+        anyhow::ensure!(!ending, "Studio has no grant for this live item");
+        if !status.wait(policy.grant_wait)? {
+            return Ok(());
+        }
+    };
+    let (socket, musicindex) =
+        live_value_uris(endpoint.unwrap_or(&config.endpoint), &target.event_id)?;
+    for step in 0..3 {
+        let result = request(&status, policy, || {
+            if ending {
+                match step {
+                    0 => client.set_status(grant, studio_app_client::ShowStatus::Ended),
+                    1 => client.remove_live_value_of(grant, "socket.io"),
+                    _ => client.remove_live_value_of(grant, "musicindex"),
+                }
+            } else {
+                match step {
+                    0 => client.set_live_value(grant, &socket, "socket.io"),
+                    1 => client.set_live_value(grant, &musicindex, "musicindex"),
+                    _ => client.set_status(grant, studio_app_client::ShowStatus::Live),
+                }
+            }
+        })?;
+        if result.is_none() {
+            return Ok(());
+        }
+    }
+    status.set(if ending { "ended" } else { "live" }, None, None)
+}
+
+/// Starts one Studio worker thread for each configured target.
+///
+/// The service does not join these threads during shutdown.
+pub fn start(config_path: &Path, state_dir: &Path, config: &crate::config::PublisherConfig) {
+    for target in &config.targets {
+        if target.studio_live_item_guid.is_none() {
+            continue;
+        }
+        let config_path = config_path.to_owned();
+        let state_dir = state_dir.to_owned();
+        let name = target.name.clone();
+        let endpoint = config.endpoint.clone();
+        let result = std::thread::Builder::new()
+            .name("studio-writes".to_owned())
+            .spawn(move || {
+                if let Err(error) = run_target_with_endpoint(
+                    &config_path,
+                    &state_dir,
+                    &name,
+                    RetryPolicy::default(),
+                    false,
+                    Some(&endpoint),
+                ) {
+                    tracing::warn!(target = name, %error, "Studio writes stopped");
+                }
+            });
+        if let Err(error) = result {
+            tracing::warn!(%error, "Cannot start the Studio worker");
+        }
+    }
+}

@@ -29,9 +29,19 @@ fn main() -> Result<()> {
     let args: Vec<OsString> = std::env::args_os().collect();
     let studio_json =
         args.get(1).is_some_and(|arg| arg == "studio") && args.iter().any(|arg| arg == "--json");
+    let studio_end = studio_json && args.get(2).is_some_and(|arg| arg == "end");
     let cli = match Cli::parse(args) {
         Ok(cli) => cli,
-        Err(error) => return handle_command_error(error, studio_json, studio_json),
+        Err(error) => {
+            if studio_end {
+                println!(
+                    "{}",
+                    serde_json::json!({"ok": false, "state": "stopped", "code": "studio_end_failed", "error": error.to_string()})
+                );
+                std::process::exit(1);
+            }
+            return handle_command_error(error, studio_json, studio_json);
+        }
     };
     init_tracing(cli.verbose)?;
     let json_errors = cli.command.wants_json_errors();
@@ -54,6 +64,7 @@ fn run_cli(cli: Cli) -> Result<()> {
         Command::Target(command) => return run_target_command(command),
         Command::Config(command) => return run_config_command(command),
         Command::Studio(command) => return run_studio_command(command),
+        Command::StudioEnd(command) => return run_studio_end(command),
         Command::Version => {
             // musicindex ADR 0083 R-VERSION-2.
             println!("{}", musicindex_build_info::build_info!().version_line());
@@ -73,6 +84,10 @@ fn run_cli(cli: Cli) -> Result<()> {
             endpoint: cli.endpoint,
         },
     )?;
+    anyhow::ensure!(
+        config.studio.is_none() || cli.state_dir.is_some(),
+        "Studio requires --state-dir"
+    );
     // One instance for each event (ADR 0016). This runs before the config is
     // logged, before the relay publisher starts, and before the drop
     // directory is watched.
@@ -122,6 +137,11 @@ fn run_cli(cli: Cli) -> Result<()> {
             show_log.clone(),
         )?)
     };
+    if !cli.dry_run
+        && let Some(state_dir) = cli.state_dir.as_deref()
+    {
+        musicindex_live_publisher::studio::start(&config_path, state_dir, &config);
+    }
     let targets = config
         .targets
         .iter()
@@ -483,6 +503,7 @@ enum Command {
     Target(TargetCommand),
     Config(ConfigCommand),
     Studio(StudioConnectCommand),
+    StudioEnd(StudioEndCommand),
     Version,
 }
 
@@ -491,6 +512,7 @@ impl Command {
         match self {
             Self::Provision { json, .. } => *json,
             Self::Studio(command) => command.json,
+            Self::StudioEnd(command) => command.json,
             Self::Target(TargetCommand::List(command)) => command.json,
             Self::Config(ConfigCommand::Show(command)) => command.json,
             Self::Run | Self::Target(_) | Self::Version => false,
@@ -550,9 +572,74 @@ struct TargetStudioCommand {
     guid: Option<String>,
 }
 
+#[derive(Debug)]
+struct StudioEndCommand {
+    config: PathBuf,
+    state_dir: PathBuf,
+    target: String,
+    json: bool,
+}
+
+fn run_studio_end(command: StudioEndCommand) -> Result<()> {
+    let result = musicindex_live_publisher::studio::run_target(
+        &command.config,
+        &command.state_dir,
+        &command.target,
+        musicindex_live_publisher::studio::RetryPolicy::default(),
+        true,
+    );
+    if command.json {
+        let record = std::fs::read(command.state_dir.join("studio.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .and_then(|state| state["targets"][&command.target].as_object().cloned());
+        let state = record
+            .as_ref()
+            .and_then(|r| r.get("state"))
+            .cloned()
+            .unwrap_or(serde_json::json!("stopped"));
+        let output = match &result {
+            Ok(()) => serde_json::json!({"ok": true, "state": state}),
+            Err(error) => serde_json::json!({"ok": false, "state": state,
+                "code": record.as_ref().and_then(|r| r.get("code")).filter(|v| !v.is_null()).cloned().unwrap_or(serde_json::json!("studio_end_failed")),
+                "error": error.to_string()}),
+        };
+        println!("{output}");
+        if result.is_err() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    result
+}
+
+fn parse_studio_end(mut args: impl Iterator<Item = OsString>) -> Result<Command> {
+    let mut config = None;
+    let mut state_dir = None;
+    let mut target = None;
+    let mut json = false;
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--config") => config = Some(next_path(&mut args, "--config")?),
+            Some("--state-dir") => state_dir = Some(next_path(&mut args, "--state-dir")?),
+            Some("--target") => target = Some(next_string(&mut args, "--target")?),
+            Some("--json") => json = true,
+            _ => return Err(anyhow!("studio end received an unknown argument")),
+        }
+    }
+    Ok(Command::StudioEnd(StudioEndCommand {
+        config: config.ok_or_else(|| anyhow!("studio end requires --config"))?,
+        state_dir: state_dir.ok_or_else(|| anyhow!("studio end requires --state-dir"))?,
+        target: target.ok_or_else(|| anyhow!("studio end requires --target"))?,
+        json,
+    }))
+}
+
 fn parse_studio(mut args: impl Iterator<Item = OsString>) -> Result<Command> {
-    if args.next().as_deref() != Some(OsStr::new("connect")) {
-        return Err(anyhow!("studio requires the connect subcommand"));
+    match args.next().as_deref() {
+        Some(value) if value == OsStr::new("end") => return parse_studio_end(args),
+        Some(value) if value == OsStr::new("connect") => {}
+        _ => return Err(anyhow!("studio requires the connect or end subcommand")),
     }
     let mut command = StudioConnectCommand {
         config: PathBuf::from(DEFAULT_CONFIG_PATH),
