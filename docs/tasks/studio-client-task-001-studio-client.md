@@ -1,6 +1,6 @@
 # Studio Client Task 001: Start And End A Show Through Studio
 
-Status: Packet a in progress - 2026-12-07. Studio task 073 made the crate `studio-app-client`. ADR 0020 is `Proposed` and waits for the operator decision. Do not write code before ADR 0020 is `Accepted`. Studio ADR 0323 adds a second live value: ADR 0020 item 6 gives the two values.
+Status: Packet a done - 2026-12-07. ADR 0020 is `Accepted`. Packets b to d wait for a Studio Git tag that holds Studio task 311 (`3e9f090`). ADR 0020 owns each decision of packet a. Where this packet and ADR 0020 differ, ADR 0020 applies: item 2 (the key path), item 4 (`--instance`), item 5 (`target studio`) and item 6 (two live values, and `studio end`).
 
 Each criterion states if it is mechanical or visual.
 

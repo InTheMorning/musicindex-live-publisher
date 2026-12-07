@@ -1,8 +1,10 @@
 # ADR 0020: The Publisher Writes The Live Item Through Studio
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-07
 - Owner: operator
+- Accepted: 2026-12-07 by the operator. The operator accepted the recommendation of each item, and selected
+  "HitIt runs studio end" for item 6.
 - Source: packet a of `docs/tasks/studio-client-task-001-studio-client.md`. The operator told the orchestrator on
   2026-12-07 to start this record, with the two live values of Studio ADR 0323.
 - Uses: Studio ADR 0110 (the interface between Studio and an app), Studio ADR 0323 (two live values), relay ADR 0015
@@ -39,7 +41,7 @@ Facts on 2026-12-07:
 
 ## Decision
 
-Each item has the recommendation of the main session. The operator decides each item.
+Each item is the recommendation of the main session. The operator accepted each item on 2026-12-07.
 
 ### 1. The Dependency
 

@@ -79,9 +79,9 @@ gives the state of each other area.
   — Accepted. cargo-deb makes the `.deb`. The Docker image holds the
   publisher only. A tag `v*` starts `.github/workflows/release.yml`
 - [ADR 0020: The publisher writes the live item through Studio](adr/0020-the-publisher-writes-the-live-item-through-studio.md)
-  — Proposed. The Studio client of the publisher: the key, the pairing, the
+  — Accepted. The Studio client of the publisher: the key, the pairing, the
   grant of a target, the two live values of Studio ADR 0323 and the status
-  file. It waits for the operator decision on its 10 items
+  file. HitIt runs `studio end` at the end of an event
 - [ADR 0021: A template unit for the Mixxx producer](adr/0021-mixxx-producer-template-unit.md)
   — Accepted. `mixxx-now-playing@<instance>.service` reads its instance
   configuration. A kernel lock lets one Mixxx producer run at a time. The
@@ -189,8 +189,8 @@ Each packet below has an open item. Its status line gives the item.
 - [Station import task 001 — The binary `station-import`](tasks/station-import-task-001-station-import-binary.md)
 - [Station import task 002 — The output format `mp3`](tasks/station-import-task-002-mp3-output.md)
 - [Studio client task 001 — Start and end a show through Studio](tasks/studio-client-task-001-studio-client.md)
-  — packet a in progress. ADR 0020 is Proposed. Studio ADR 0110 owns the
-  interface
+  — packet a done (ADR 0020 Accepted). Packets b to d wait for a Studio tag
+  with Studio task 311. Studio ADR 0110 owns the interface
 
 ## Reviews
 
