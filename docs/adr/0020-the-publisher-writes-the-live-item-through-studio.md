@@ -119,12 +119,13 @@ start and to the writes of `studio end`:
 - The service sends the start writes again until they succeed, until `studio end` runs for the target, or until the
   service stops.
 - `studio end` sends the end writes again until they succeed, or until the command gets a stop signal.
-- During the wait, the status file holds the code `draft_open` for the target. HitIt then shows "Save or discard
-  the draft of this feed in Studio".
+- During the wait, the status file holds the code `draft_open` for the target. HitIt then shows "Write or discard
+  the draft of this feed in Studio". Studio saves each edit of a draft automatically, and a saved draft with
+  changes also stops a granted write. Only a write or a discard of the draft ends the refusal.
 
 `studio-app-client` at `fb510ee` gives this answer as `Error::Other` with the status 409 and the code `draft_open`.
-When Studio pushes a named error for it, the pin of item 1 moves to that commit, and the publisher uses the named
-error.
+musicindex-studio `b3e0ab2` adds `Error::DraftWithChanges` for it (Studio ADR 0110 item 28). After the operator
+pushes that commit, the pin of item 1 moves to it, and the publisher uses the named error.
 
 ### 8. The Status File
 
