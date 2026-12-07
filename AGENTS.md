@@ -127,6 +127,8 @@ Each check needs a person or a device.
   commit `da54cb7`). The build is not on the phone. The check with a library
   song is open.
 - `station-import --format mp3`: the station check.
+- ADR 0020: pair with a real Studio, approve a show, see it live with the
+  two live values, and end it with `studio end`.
 
 ### Open Points
 
@@ -148,6 +150,8 @@ Each check needs a person or a device.
   ADR 0008 refuses it, and the relay accepts only JPEG and PNG.
 - The export of an episode from the show log is a HitIt decision. No HitIt
   ADR exists for it.
+- ADR 0020 Open Points: `stream_not_live` is a wait of 30 s with no time
+  limit. The operator did not confirm this.
 
 ### Not Started
 
@@ -155,11 +159,6 @@ Each check needs a person or a device.
   HitIt ADR first.
 - A track identity source that is earlier than the Mixxx history row needs a
   new ADR before work starts.
-- Studio client task 001, packet d (ADR 0020): the README section and the
-  Studio part of the configuration runbook. The code has `studio connect`,
-  `target studio`, `studio end`, the start writes of the service and
-  `<state_dir>/studio.json`. Studio ADR 0110 owns the interface, and Studio
-  ADR 0323 owns the two live values.
 
 ## Build / Lint / Test Commands
 

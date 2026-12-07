@@ -14,6 +14,11 @@
 - Revised: 2026-12-07, packet b. The CLI has no `--instance` option, so each command takes `--config PATH`, and
   the key is in the folder of the config file (items 2, 4, 5 and 6). One `endpoint` for each configuration
   replaces the relay origin check of item 4.
+- Revised: 2026-12-07, packet d, defect corrections from the Studio code at `b3e0ab2` (main session). Studio ends
+  the grant at `ended` (`crates/core/src/pipeline.rs`, `write_granted` step 6), so item 6 removes the two values
+  before `ended`. Studio permits only `pending` to `live` and `live` to `ended` (`crates/core/src/live.rs`,
+  `set_status`), so item 10 sends no second `live`. The service reads the configuration only at its start, so
+  item 10 names a restart after `target studio`.
 - Source: packet a of `docs/tasks/studio-client-task-001-studio-client.md`. The operator told the orchestrator on
   2026-12-07 to start this record, with the two live values of Studio ADR 0323.
 - Uses: Studio ADR 0110 (the interface between Studio and an app), Studio ADR 0323 (two live values), relay ADR 0015
@@ -106,10 +111,12 @@ a live item with no live value.
 At the end of the event, HitIt runs
 `musicindex-live-publisher studio end --config PATH --state-dir PATH --target NAME`. That command:
 
-1. sets the status `ended`.
-2. removes the `socket.io` value with `remove_live_value_of`.
-3. removes the `musicindex` value with `remove_live_value_of`.
+1. removes the `socket.io` value with `remove_live_value_of`.
+2. removes the `musicindex` value with `remove_live_value_of`.
+3. sets the status `ended`.
 
+Studio ends the grant at `ended`, and then refuses each granted write with `grant_ended`. Thus `ended` is the last
+write. When the status file holds `ended` for the target and its `guid`, `studio end` sends nothing and succeeds.
 The command removes only the two values of the publisher. A value with a different protocol stays. A stop of the
 service does not end the show, because systemd and the package update also stop the service during a show.
 
@@ -148,9 +155,14 @@ The status file shows the failure, and HitIt shows it to the operator.
 
 ### 10. A Restart
 
-At each start, and at each `target studio`, the publisher reads `GET /app/v1/shows` again and finds the grant of
-item 5. It then does the writes of item 6 again. Each write sets a value, so a second write changes nothing in the
-feed.
+At each start, the publisher reads `GET /app/v1/shows` again and finds the grant of item 5. It then does the
+writes of item 6 again. Each value write sets a value, so a second write changes nothing in the feed. Studio
+refuses `live` for a show that is live already, so the publisher sends `live` only when `Show::status` is not
+`live`. The service reads the configuration only at its start, so HitIt restarts the service after
+`target studio`.
+
+After `studio end`, a start with the same `guid` sends no write. A new `guid` from `target studio` starts the
+writes again.
 
 ## Consequences
 
@@ -162,6 +174,10 @@ feed.
 
 ## Open Points
 
+- The operator did not decide the answer 409 `stream_not_live`. Studio gives it to `live` when the stream of the
+  show is not live. The publisher treats it as the draft wait of item 7: a write again every 30 s, with no time
+  limit, the code `stream_not_live` and the text "Start the stream of this show". This is the recommendation of the
+  main session, because HitIt can start the service before the stream.
 - The HitIt change of HitIt ADR 0059 (task 020) owns the controls for `studio connect`, `target studio` and
   `studio end`, and the display of the status file.
 

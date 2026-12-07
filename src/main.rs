@@ -32,16 +32,17 @@ fn main() -> Result<()> {
     let studio_end = studio_json && args.get(2).is_some_and(|arg| arg == "end");
     let cli = match Cli::parse(args) {
         Ok(cli) => cli,
-        Err(error) => {
+        Err(error) if studio_json => {
+            // An argument error of a Studio command has the code `usage`.
+            let mut output =
+                serde_json::json!({"ok": false, "code": "usage", "error": error.to_string()});
             if studio_end {
-                println!(
-                    "{}",
-                    serde_json::json!({"ok": false, "state": "stopped", "code": "studio_end_failed", "error": error.to_string()})
-                );
-                std::process::exit(1);
+                output["state"] = serde_json::json!(null);
             }
-            return handle_command_error(error, studio_json, studio_json);
+            println!("{output}");
+            std::process::exit(1);
         }
+        Err(error) => return handle_command_error(error, false, false),
     };
     init_tracing(cli.verbose)?;
     let json_errors = cli.command.wants_json_errors();
@@ -597,12 +598,24 @@ fn run_studio_end(command: StudioEndCommand) -> Result<()> {
             .as_ref()
             .and_then(|r| r.get("state"))
             .cloned()
-            .unwrap_or(serde_json::json!("stopped"));
+            .unwrap_or(serde_json::Value::Null);
         let output = match &result {
             Ok(()) => serde_json::json!({"ok": true, "state": state}),
-            Err(error) => serde_json::json!({"ok": false, "state": state,
-                "code": record.as_ref().and_then(|r| r.get("code")).filter(|v| !v.is_null()).cloned().unwrap_or(serde_json::json!("studio_end_failed")),
-                "error": error.to_string()}),
+            Err(error) => {
+                let code = error
+                    .downcast_ref::<musicindex_live_publisher::studio::CodedError>()
+                    .map(|coded| serde_json::json!(coded.code))
+                    .or_else(|| {
+                        record
+                            .as_ref()
+                            .and_then(|r| r.get("code"))
+                            .filter(|v| !v.is_null())
+                            .cloned()
+                    })
+                    .unwrap_or(serde_json::json!("studio_end_failed"));
+                serde_json::json!({"ok": false, "state": state, "code": code,
+                    "error": error.to_string()})
+            }
         };
         println!("{output}");
         if result.is_err() {

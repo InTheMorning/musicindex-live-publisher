@@ -89,8 +89,43 @@ pub fn pair(config_path: &Path, text: &str) -> Result<Connection> {
     })
 }
 
+/// An error of a Studio command with a fixed code for the JSON output.
+#[derive(Debug)]
+pub struct CodedError {
+    /// The fixed code, for example `not_paired`.
+    pub code: &'static str,
+    message: String,
+}
+
+impl CodedError {
+    fn error(code: &'static str, message: &str) -> anyhow::Error {
+        anyhow::Error::new(Self {
+            code,
+            message: message.to_owned(),
+        })
+    }
+}
+
+impl std::fmt::Display for CodedError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for CodedError {}
+
 /// Returns a stable code for a Studio command error
 pub fn error_code(error: &anyhow::Error) -> &'static str {
+    if let Some(coded) = error.downcast_ref::<CodedError>() {
+        return coded.code;
+    }
+    if let Some(input) = error.downcast_ref::<studio_app_client::input::InputError>() {
+        return match input {
+            studio_app_client::input::InputError::Clipboard => "clipboard_unavailable",
+            studio_app_client::input::InputError::NoTerminal => "no_terminal",
+            _ => "input_failed",
+        };
+    }
     match error.downcast_ref::<Error>() {
         Some(Error::CodeUsed) => "app_code_used",
         Some(Error::CodeInvalid) => "app_code_invalid",
@@ -237,6 +272,15 @@ impl StatusFile<'_> {
             })
     }
 
+    fn ended(&self) -> Result<bool> {
+        self.locked(|state| {
+            Ok(state
+                .targets
+                .get(self.name)
+                .is_some_and(|record| record.item_guid == self.guid && record.state == "ended"))
+        })
+    }
+
     fn cancelled(&self) -> Result<bool> {
         self.locked(|state| Ok(self.cancelled_in(state)))
     }
@@ -284,8 +328,20 @@ impl StatusFile<'_> {
     }
 }
 
-fn is_draft_refusal(error: &Error) -> bool {
-    matches!(error, Error::DraftWithChanges)
+/// The text of the status file for the draft wait (ADR 0020 item 7).
+pub const DRAFT_MESSAGE: &str = "Write or discard the draft of this feed in Studio";
+/// The text of the status file for the stream wait (ADR 0020 Open Points).
+pub const STREAM_MESSAGE: &str = "Start the stream of this show";
+
+/// The code and the text of a refusal that is a wait with no time limit.
+fn wait_refusal(error: &Error) -> Option<(&'static str, &'static str)> {
+    match error {
+        Error::DraftWithChanges => Some(("draft_open", DRAFT_MESSAGE)),
+        Error::Other { status: 409, code } if code == "stream_not_live" => {
+            Some(("stream_not_live", STREAM_MESSAGE))
+        }
+        _ => None,
+    }
 }
 
 fn write_error_code(error: &Error) -> &str {
@@ -314,13 +370,9 @@ fn request<T>(
             Ok(value) => return Ok(Some(value)),
             Err(error) => {
                 let code = write_error_code(&error);
-                let wait = if is_draft_refusal(&error) {
-                    status.set(
-                        "waiting",
-                        Some("draft_open"),
-                        Some("Write or discard the draft of this feed in Studio"),
-                    )?;
-                    // A draft wait has no network error time limit.
+                let wait = if let Some((wait_code, message)) = wait_refusal(&error) {
+                    status.set("waiting", Some(wait_code), Some(message))?;
+                    // A draft or stream wait has no network error time limit.
                     first_failure = None;
                     delay = policy.initial_backoff;
                     policy.draft_wait
@@ -382,24 +434,33 @@ fn run_target_with_endpoint(
         .targets
         .iter()
         .find(|target| target.name == name)
-        .ok_or_else(|| anyhow!("Studio target does not exist"))?;
-    let guid = target
-        .studio_live_item_guid
-        .as_deref()
-        .ok_or_else(|| anyhow!("Studio target has no live item GUID"))?;
+        .ok_or_else(|| CodedError::error("target_not_found", "Studio target does not exist"))?;
+    let guid = target.studio_live_item_guid.as_deref().ok_or_else(|| {
+        CodedError::error(
+            "no_live_item_guid",
+            "Studio target has no live item GUID. Run target studio first",
+        )
+    })?;
     let status = StatusFile {
         dir: state_dir,
         name,
         guid,
         ending,
     };
-    if status.cancelled()? {
+    if status.cancelled()? || (ending && status.ended()?) {
+        // Studio ends the grant at `ended`, so a second end has nothing to
+        // write (Studio core `write_granted` step 6).
         return Ok(());
     }
     status.set(if ending { "ending" } else { "starting" }, None, None)?;
     let Some(studio) = config.studio.filter(|_| key_path(config_path).is_file()) else {
         status.set("not_paired", None, None)?;
-        anyhow::ensure!(!ending, "Studio is not paired");
+        if ending {
+            return Err(CodedError::error(
+                "not_paired",
+                "Studio is not paired. Run studio connect first",
+            ));
+        }
         return Ok(());
     };
     let setup = || {
@@ -434,23 +495,38 @@ fn run_target_with_endpoint(
             return Ok(());
         };
         if let Some(show) = shows.iter().find(|show| show.item_guid == guid) {
-            break show.grant_id;
+            break (show.grant_id, show.status.clone());
         }
         status.set("no_grant", ending.then_some("no_grant"), None)?;
-        anyhow::ensure!(!ending, "Studio has no grant for this live item");
+        if ending {
+            return Err(CodedError::error(
+                "no_grant",
+                "Studio has no open grant for this live item",
+            ));
+        }
         if !status.wait(policy.grant_wait)? {
             return Ok(());
         }
     };
     let (socket, musicindex) =
         live_value_uris(endpoint.unwrap_or(&config.endpoint), &target.event_id)?;
-    for step in 0..3 {
+    let (grant, show_status) = grant;
+    // Studio permits only `pending` to `live` and `live` to `ended`. After a
+    // restart during a show, the show is live already (ADR 0020 item 10).
+    let steps = if !ending && show_status.as_deref() == Some("live") {
+        2
+    } else {
+        3
+    };
+    for step in 0..steps {
         let result = request(&status, policy, || {
             if ending {
+                // Studio ends the grant at `ended`. The values go first, and
+                // `ended` is the last write (ADR 0020 item 6).
                 match step {
-                    0 => client.set_status(grant, studio_app_client::ShowStatus::Ended),
-                    1 => client.remove_live_value_of(grant, "socket.io"),
-                    _ => client.remove_live_value_of(grant, "musicindex"),
+                    0 => client.remove_live_value_of(grant, "socket.io"),
+                    1 => client.remove_live_value_of(grant, "musicindex"),
+                    _ => client.set_status(grant, studio_app_client::ShowStatus::Ended),
                 }
             } else {
                 match step {

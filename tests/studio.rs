@@ -439,11 +439,13 @@ fn studio_start_writes_values_before_live_and_end_removes_each_protocol() -> Res
         .filter(|(req, _, _)| !req.starts_with("GET"))
         .collect();
     assert_eq!(writes.len(), 6);
-    assert_eq!(writes[3].1["status"], "ended");
-    for (index, protocol) in [(4, "socket.io"), (5, "musicindex")] {
+    // Studio ends the grant at `ended`, so the values go first.
+    for (index, protocol) in [(3, "socket.io"), (4, "musicindex")] {
         assert!(writes[index].0.starts_with("DELETE "));
         assert_eq!(writes[index].1["protocol"], protocol);
     }
+    assert!(writes[5].0.starts_with("POST /app/v1/shows/5/status "));
+    assert_eq!(writes[5].1["status"], "ended");
     Ok(())
 }
 
@@ -742,9 +744,134 @@ fn studio_end_argument_errors_include_json_state() -> Result<()> {
     assert!(!output.status.success());
     let body: Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(body["ok"], false);
-    assert_eq!(body["state"], "stopped");
-    assert!(body["code"].is_string());
+    assert_eq!(body["state"], Value::Null);
+    assert_eq!(body["code"], "usage");
     assert!(body["error"].is_string());
+    Ok(())
+}
+
+fn studio_end_json(path: &Path, dir: &Path) -> Result<(bool, Value)> {
+    let output = Command::new(env!("CARGO_BIN_EXE_musicindex-live-publisher"))
+        .args(["studio", "end", "--config"])
+        .arg(path)
+        .arg("--state-dir")
+        .arg(dir)
+        .args(["--target", "main", "--json"])
+        .output()?;
+    Ok((
+        output.status.success(),
+        serde_json::from_slice(&output.stdout)?,
+    ))
+}
+
+#[test]
+fn studio_start_does_not_send_live_again_for_a_live_show() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("config.toml");
+    let server = live_stub(&path, |req, _| {
+        if req.contains("/shows ") {
+            (200, json!([{"grant_id":5,"item_guid":"g","status":"live"}]))
+        } else if req.contains("/status ") {
+            (409, json!({"error":{"code":"bad_status"}}))
+        } else {
+            (200, json!({}))
+        }
+    })?;
+    live_config(&path, &server.origin, "https://relay.example")?;
+    run_target(&path, temp.path(), "main", fast_policy(), false)?;
+    assert_eq!(
+        status(temp.path(), &path)["targets"]["main"]["state"],
+        "live"
+    );
+    let requests = server.requests.lock().unwrap();
+    assert!(!requests.iter().any(|(req, _, _)| req.contains("/status ")));
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|(req, _, _)| req.starts_with("PUT "))
+            .count(),
+        2
+    );
+    Ok(())
+}
+
+#[test]
+fn studio_end_after_ended_sends_nothing_and_succeeds() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("config.toml");
+    let server = live_stub(&path, |req, _| {
+        (
+            200,
+            if req.contains("/shows ") {
+                shows()
+            } else {
+                json!({})
+            },
+        )
+    })?;
+    live_config(&path, &server.origin, "https://relay.example")?;
+    let (ok, body) = studio_end_json(&path, temp.path())?;
+    assert!(ok);
+    assert_eq!(body, json!({"ok":true,"state":"ended"}));
+    let count = server.requests.lock().unwrap().len();
+    let (ok, body) = studio_end_json(&path, temp.path())?;
+    assert!(ok);
+    assert_eq!(body, json!({"ok":true,"state":"ended"}));
+    assert_eq!(server.requests.lock().unwrap().len(), count);
+    Ok(())
+}
+
+#[test]
+fn studio_stream_not_live_is_a_wait_with_no_time_limit() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("config.toml");
+    let observed = temp.path().to_owned();
+    let mut refusals = 0;
+    let server = live_stub(&path, move |req, _| {
+        if req.contains("/shows ") {
+            return (200, shows());
+        }
+        if req.contains("/status ") && refusals < 3 {
+            refusals += 1;
+            if refusals == 3 {
+                let state: Value =
+                    serde_json::from_slice(&fs::read(observed.join("studio.json")).unwrap())
+                        .unwrap();
+                assert_eq!(state["targets"]["main"]["state"], "waiting");
+                assert_eq!(state["targets"]["main"]["code"], "stream_not_live");
+                assert_eq!(
+                    state["targets"]["main"]["message"],
+                    "Start the stream of this show"
+                );
+            }
+            return (409, json!({"error":{"code":"stream_not_live"}}));
+        }
+        (200, json!({}))
+    })?;
+    live_config(&path, &server.origin, "https://relay.example")?;
+    // Three waits of 35 ms pass the 45 ms limit of a network error.
+    run_target(&path, temp.path(), "main", fast_policy(), false)?;
+    assert_eq!(
+        status(temp.path(), &path)["targets"]["main"]["state"],
+        "live"
+    );
+    Ok(())
+}
+
+#[test]
+fn studio_end_gives_a_code_for_each_local_failure() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("config.toml");
+    live_config(&path, "http://127.0.0.1:9", "https://relay.example")?;
+    let (ok, body) = studio_end_json(&path, temp.path())?;
+    assert!(!ok);
+    assert_eq!(body["code"], "not_paired");
+    assert_eq!(body["state"], "not_paired");
+    let text = fs::read_to_string(&path)?.replace("studio_live_item_guid = 'g'\n", "");
+    fs::write(&path, text)?;
+    let (ok, body) = studio_end_json(&path, temp.path())?;
+    assert!(!ok);
+    assert_eq!(body["code"], "no_live_item_guid");
     Ok(())
 }
 
@@ -783,5 +910,34 @@ fn studio_dry_run_starts_no_worker() -> Result<()> {
     ready?;
     assert!(server.requests.lock().unwrap().is_empty());
     assert!(!temp.path().join("studio.json").exists());
+    Ok(())
+}
+
+#[test]
+fn studio_connect_gives_a_code_for_each_input_failure() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("config.toml");
+    config(&path)?;
+    for (flag, code) in [
+        (None, "clipboard_unavailable"),
+        (Some("--prompt"), "no_terminal"),
+    ] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_musicindex-live-publisher"));
+        command
+            .args(["studio", "connect", "--config"])
+            .arg(&path)
+            .arg("--json")
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .stdin(std::process::Stdio::null());
+        if let Some(flag) = flag {
+            command.arg(flag);
+        }
+        let output = command.output()?;
+        assert!(!output.status.success());
+        let body: Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(body["ok"], false);
+        assert_eq!(body["code"], code);
+    }
     Ok(())
 }

@@ -238,6 +238,38 @@ musicindex-live-publisher \
 See the deployment runbook for full install and verification steps:
 `docs/runbooks/musicindex-live-publisher-deploy.md`.
 
+## Studio
+
+The publisher can write the live item of a show through Studio
+([ADR 0020](docs/adr/0020-the-publisher-writes-the-live-item-through-studio.md)).
+Each instance pairs one time. Each target gets the `guid` of its live item:
+
+```bash
+musicindex-live-publisher studio connect \
+  --config ~/.config/musicindex-live-publisher/mixxx/config.toml
+musicindex-live-publisher target studio \
+  --config ~/.config/musicindex-live-publisher/mixxx/config.toml \
+  --target default --live-item-guid 'the guid of the live item in Studio'
+systemctl --user restart musicindex-live-publisher@mixxx.service
+```
+
+At its start, the service sets the two live values and the status `live`.
+After the show, stop the service and end the show:
+
+```bash
+systemctl --user stop musicindex-live-publisher@mixxx.service
+musicindex-live-publisher studio end \
+  --config ~/.config/musicindex-live-publisher/mixxx/config.toml \
+  --state-dir ~/.local/state/musicindex-live-publisher/mixxx \
+  --target default
+```
+
+The service writes the Studio state of each target to
+`~/.local/state/musicindex-live-publisher/<instance>/studio.json`. The
+section "Studio" of `docs/runbooks/musicindex-live-publisher-configuration.md`
+gives the JSON output, the exit status and the codes of each command, and
+the fields of the status file.
+
 ## Payload Shape
 
 The publisher sends a direct live value payload for each V4V track. This is
