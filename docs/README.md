@@ -186,7 +186,7 @@ Each packet below has an open item. Its status line gives the item.
 
 ## Reviews
 
-- [Now-playing / live publisher audit review](reviews/nowplaying-publisher-audit-review.md)
+  — the audit of 2026-09-04. The six findings are fixed. Some other items are open; §Status Of The Other Items gives each status
   — the audit of 2026-09-04. Findings 1 and 4 are open
 - [Display path review checklist](reviews/display-path-review-checklist.md)
 - [Live value reference shape review checklist](reviews/live-value-reference-shape-review-checklist.md) — open

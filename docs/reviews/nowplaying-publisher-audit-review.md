@@ -228,6 +228,36 @@ Low:
   republishes a backlog of stale now-playing payloads in order.
 - `watcher.rs:231 path_identity` is not canonicalized.
 
+## Status Of The Other Items
+
+Status on 2026-12-06 (commit `c8f2476`). An agent compared each item below
+with the code. The main session examined the items that have a mark.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Unit `User=` gap and unit hardening | Fixed | User units with `RuntimeDirectoryMode=0700` in `systemd/musicindex-live-publisher@.service` |
+| No scheme check on the publisher endpoint | Open (examined) | `src/relay.rs` `build_url` accepts `http://` |
+| One malformed route tag stops the producer | Open (examined) | `mixxx-now-playing/src/render.rs` gives the JSON error with `?` |
+| `SQLITE_BUSY` retry with no limit | Open (examined) | `mixxx-now-playing/src/history.rs` `poll` sleeps and tries again |
+| Route cache never expires | Open | `mixxx-now-playing/src/musicindex.rs`; the deploy runbook §Known Gaps also lists it |
+| Duplicate `event_id` across targets | Open (examined) | `src/config.rs` examines only duplicate target names |
+| `image` is always null | Fixed | `mixxx-now-playing/tests/render.rs` |
+| `frame_match_key` splits on the last colon | Obsolete | The tag code is now in the `musicindex-tags` crate of musicindex-lib |
+| Mixxx process match | Open | `mixxx_process_running` reads `/proc`, but it still matches each name that contains `mixxx` |
+| The start blanks the song file | Open | `mixxx-now-playing/src/main.rs` writes an empty string at the start |
+| `write_token_file` mode window | Fixed | `src/relay.rs` `write_token_file` uses `create_new` with mode 0600 |
+| Retry backlog in FIFO sequence | Not known | `src/relay.rs` retry loop; the agent did not find the full behavior |
+| `path_identity` is not canonical | Open | `src/watcher.rs` `path_identity` |
+| SQLite field order not documented | Fixed | `mixxx-now-playing/src/history.rs` documents the drop order |
+| Cross-crate dev-dependency | Open, accepted in the audit | `mixxx-now-playing/Cargo.toml` |
+| Route lookup sequence | Open, accepted in the audit | `mixxx-now-playing/src/musicindex.rs` |
+| Missing test: hostile temporary path | Fixed | `now-playing-drop/src/sink.rs` `atomic_write_does_not_follow_old_temporary_symlink` |
+| Missing test: two tracks at one path | Fixed | `tests/watcher.rs` `watcher_next_track_at_same_path_gets_a_new_block_guid` |
+| Missing test: NULL or dangling location | Fixed | `mixxx-now-playing/tests/history.rs` |
+| Missing test: fatal publish signal | Fixed | `tests/relay.rs` `relay_worker_stops_after_fatal_so_the_process_cannot_publish_silently` |
+| Missing test: malformed route frame | Open | No test in `mixxx-now-playing/tests/render.rs` |
+| Missing test: `systemd-analyze verify` | Open | `.github/workflows/ci.yml` does not run it |
+
 ## Architectural Drift
 
 Minor and mostly defensible.
