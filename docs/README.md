@@ -173,8 +173,6 @@ gives the state of each other area.
 
 Each packet below has an open item. Its status line gives the item.
 
-- [Audit fix task 001 — Safe atomic write in the producer sink](tasks/audit-fix-task-001-sink-atomic-write.md)
-  — not started
 - [Display path task 004 — The publisher display path](tasks/display-path-task-004-publisher.md)
 - [Liquidsoap task 003 — The publisher restores its block over a foreign dead block](tasks/liquidsoap-task-003-takeover-read-back.md)
 - [Producer template task 002 — The template unit and the packages](tasks/producer-template-task-002-template-unit-and-packaging.md)
@@ -343,6 +341,7 @@ Finished plans, reviews and task packets. Read them for history only.
 - [Live publisher task 004 — Configuration, targets, and token loading](archive/tasks/musicindex-live-publisher-task-004-config-and-targets.md)
 - [Live publisher task 005 — Relay client and publish loop](archive/tasks/musicindex-live-publisher-task-005-relay-client.md)
 - [Live publisher task 006 — Systemd deployment and producer alignment](archive/tasks/musicindex-live-publisher-task-006-deploy-and-alignment.md)
+- [Audit fix task 001 — Safe atomic write in the producer sink](archive/tasks/audit-fix-task-001-sink-atomic-write.md)
 - [Audit fix task 002 — Fresh `blockGuid` per track](archive/tasks/audit-fix-task-002-block-guid-per-track.md)
 - [Audit fix task 003 — History query must not skip tracks without locations](archive/tasks/audit-fix-task-003-history-left-join.md)
 - [Audit fix task 004 — Trust checks for the drop folder](archive/tasks/audit-fix-task-004-drop-dir-trust.md)

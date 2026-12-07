@@ -440,7 +440,7 @@ only after the relay shows the dead block.
 ## Known Gaps
 
 Tracked in the [audit review](../reviews/nowplaying-publisher-audit-review.md).
-Fixes 002, 003, 004 and 005 are applied. Open at deployment time:
+Fixes 001 to 005 are applied. Open at deployment time:
 
 - Value routes fetched from the MusicIndex API are cached for the life of the
   process; restart the publisher to pick up changed splits.

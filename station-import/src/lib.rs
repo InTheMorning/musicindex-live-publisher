@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
@@ -926,15 +927,88 @@ fn finish_file(path: &Path) -> Result<(String, u64)> {
 
 fn write_manifest(folder: &Path, manifest: &Manifest) -> Result<()> {
     let bytes = serde_json::to_vec_pretty(manifest)?;
-    let temp = folder.join(".manifest.json.tmp");
-    fs::write(&temp, bytes).context("write temporary manifest")?;
-    fs::rename(temp, folder.join("manifest.json")).context("replace manifest")?;
+    let path = folder.join("manifest.json");
+    let mut temporary = tempfile::Builder::new()
+        .prefix(".manifest.json.")
+        .suffix(".tmp")
+        .tempfile_in(folder)
+        .with_context(|| format!("create temporary manifest for {}", path.display()))?;
+    let temp_path = temporary.path().to_path_buf();
+    temporary
+        .write_all(&bytes)
+        .with_context(|| format!("write temporary manifest {}", temp_path.display()))?;
+    temporary
+        .persist(&path)
+        .map_err(|error| error.error)
+        .with_context(|| format!("replace manifest {}", path.display()))?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::display_artist;
+    use super::*;
+
+    fn empty_manifest() -> Manifest {
+        Manifest {
+            format: "station-import-manifest/1",
+            dry_run: false,
+            items: Vec::new(),
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn manifest_write_does_not_follow_old_temporary_symlink() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let victim = temp.path().join("victim.txt");
+        fs::write(&victim, "original")?;
+        let old_temp = temp.path().join(".manifest.json.tmp");
+        std::os::unix::fs::symlink(&victim, &old_temp)?;
+        let manifest = empty_manifest();
+
+        write_manifest(temp.path(), &manifest)?;
+
+        assert_eq!(fs::read(&victim)?, b"original");
+        assert_eq!(
+            fs::read(temp.path().join("manifest.json"))?,
+            serde_json::to_vec_pretty(&manifest)?
+        );
+        assert!(old_temp.is_symlink());
+        Ok(())
+    }
+
+    #[test]
+    fn manifest_write_success_leaves_no_temporary_file() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("manifest.json");
+        fs::write(&path, "old content")?;
+        let manifest = empty_manifest();
+
+        write_manifest(temp.path(), &manifest)?;
+
+        assert_eq!(fs::read(&path)?, serde_json::to_vec_pretty(&manifest)?);
+        let entries = fs::read_dir(temp.path())?.collect::<std::io::Result<Vec<_>>>()?;
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path(), path);
+        Ok(())
+    }
+
+    #[test]
+    fn manifest_write_failed_persist_leaves_no_temporary_file() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("manifest.json");
+        fs::create_dir(&path)?;
+        fs::write(path.join("keep"), "original")?;
+
+        let error = write_manifest(temp.path(), &empty_manifest()).unwrap_err();
+
+        assert!(error.to_string().contains("replace manifest"));
+        assert_eq!(fs::read(path.join("keep"))?, b"original");
+        let entries = fs::read_dir(temp.path())?.collect::<std::io::Result<Vec<_>>>()?;
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path(), path);
+        Ok(())
+    }
 
     #[test]
     fn display_artist_is_the_item_author_first() {

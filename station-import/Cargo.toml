@@ -17,6 +17,7 @@ musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+tempfile = "3"
 
 [dev-dependencies]
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }

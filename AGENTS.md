@@ -128,17 +128,6 @@ Each check needs a person or a device.
   song is open.
 - `station-import --format mp3`: the station check.
 
-### Open Defects
-
-`docs/reviews/nowplaying-publisher-audit-review.md` gives one finding that
-is open. The audit says that the user-scope default drop folder reduces
-finding 1.
-
-- Finding 1: the producer sink writes a temporary file with a name that an
-  attacker can predict (`now-playing-drop/src/sink.rs`, `write_atomic_inner`).
-  `fs::write` follows a symbolic link at that path. Audit fix task 001 is
-  not started.
-
 ### Open Points
 
 - The HitIt request of the reserved event safety plan is open. Until HitIt

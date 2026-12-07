@@ -53,7 +53,7 @@ icecast title and the live value block disagree on air. It is appended in
 discovery order rather than risk order; by risk it belongs with 2 and 5, because
 it moves money to the wrong destination.
 
-### 1. Symlink attack on the output sink — arbitrary file overwrite — OPEN
+### 1. Symlink attack on the output sink — arbitrary file overwrite — FIXED
 
 `mixxx-now-playing/src/sink.rs:55` builds a predictable temp path
 (`.<basename>.<pid>.tmp`) and `sink.rs:56` writes it with `fs::write`, which
@@ -65,7 +65,7 @@ any file writable by your user, with content the attacker chooses. Reproduced:
 the victim file ended up containing `attacker-controlled`. The `/tmp` sticky bit
 does not help — the damage is done by the write, before the rename.
 
-Fix packet: [audit-fix-task-001](../tasks/audit-fix-task-001-sink-atomic-write.md).
+Fix packet: [audit-fix-task-001](../archive/tasks/audit-fix-task-001-sink-atomic-write.md).
 
 ### 2. `blockGuid` is reused for every track — FIXED
 

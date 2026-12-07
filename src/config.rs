@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fmt;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::{env, fs};
@@ -1219,47 +1220,29 @@ fn write_config_text_atomic(path: &Path, text: &str) -> Result<()> {
     let file_name = path
         .file_name()
         .ok_or_else(|| anyhow!("config path {} has no file name", path.display()))?;
-    let temp_name = format!(
-        ".{}.tmp-{}",
-        file_name.to_string_lossy(),
-        std::process::id()
-    );
-    let temp_path = parent.join(temp_name);
-    write_private_file(&temp_path, text)
+    // ADR 0021 §The Setup Helper: the config file has mode 0600. The rename
+    // gives the config file the mode of the temporary file, and `tempfile`
+    // makes it with mode 0600 on Unix.
+    let mut temporary = tempfile::Builder::new()
+        .prefix(&format!(".{}.", file_name.to_string_lossy()))
+        .suffix(".tmp")
+        .tempfile_in(parent)
+        .with_context(|| format!("create temporary config file for {}", path.display()))?;
+    let temp_path = temporary.path().to_path_buf();
+    temporary
+        .write_all(text.as_bytes())
         .with_context(|| format!("write temporary config file {}", temp_path.display()))?;
-    fs::rename(&temp_path, path).with_context(|| {
-        format!(
-            "rename temporary config file {} to {}",
-            temp_path.display(),
-            path.display()
-        )
-    })
-}
-
-/// Writes `text` to `path` with mode 0600.
-///
-/// ADR 0021 §The Setup Helper: the config file has mode 0600. The rename in
-/// `write_config_text_atomic` gives the config file the mode of the temporary
-/// file, so the temporary file must have mode 0600. `set_permissions` also
-/// corrects a temporary file that a stopped run left with a different mode.
-#[cfg(unix)]
-fn write_private_file(path: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    file.set_permissions(fs::Permissions::from_mode(0o600))?;
-    file.write_all(text.as_bytes())
-}
-
-#[cfg(not(unix))]
-fn write_private_file(path: &Path, text: &str) -> std::io::Result<()> {
-    fs::write(path, text)
+    temporary
+        .persist(path)
+        .map_err(|error| error.error)
+        .with_context(|| {
+            format!(
+                "rename temporary config file {} to {}",
+                temp_path.display(),
+                path.display()
+            )
+        })?;
+    Ok(())
 }
 
 fn toml_string(value: &str) -> String {
@@ -1360,6 +1343,62 @@ fn warn_if_token_file_permissive(_path: &Path) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn config_write_keeps_mode_0600_and_ignores_old_temporary_symlink() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("config.toml");
+        fs::write(&path, "old content")?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644))?;
+        let victim = temp.path().join("victim.txt");
+        fs::write(&victim, "original")?;
+        let old_temp = temp
+            .path()
+            .join(format!(".config.toml.tmp-{}", std::process::id()));
+        std::os::unix::fs::symlink(&victim, &old_temp)?;
+
+        write_config_text_atomic(&path, "new content")?;
+
+        assert_eq!(fs::read(&victim)?, b"original");
+        assert_eq!(fs::read(&path)?, b"new content");
+        assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o777, 0o600);
+        assert!(old_temp.is_symlink());
+        Ok(())
+    }
+
+    #[test]
+    fn config_write_success_leaves_no_temporary_file() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("config.toml");
+
+        write_config_text_atomic(&path, "new content")?;
+
+        assert_eq!(fs::read(&path)?, b"new content");
+        let entries = fs::read_dir(temp.path())?.collect::<std::io::Result<Vec<_>>>()?;
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path(), path);
+        Ok(())
+    }
+
+    #[test]
+    fn config_write_failed_persist_leaves_no_temporary_file() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("config.toml");
+        fs::create_dir(&path)?;
+        fs::write(path.join("keep"), "original")?;
+
+        let error = write_config_text_atomic(&path, "new content").unwrap_err();
+
+        assert!(error.to_string().contains("rename temporary config file"));
+        assert_eq!(fs::read(path.join("keep"))?, b"original");
+        let entries = fs::read_dir(temp.path())?.collect::<std::io::Result<Vec<_>>>()?;
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path(), path);
+        Ok(())
+    }
 
     #[test]
     fn credential_token_path_expands_from_credentials_directory() -> Result<()> {

@@ -1,6 +1,5 @@
 use std::fs;
-use std::fs::File;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -96,11 +95,19 @@ fn write_atomic_inner(
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| anyhow!("output path has no UTF-8 file name: {}", path.display()))?;
-    let temp_path = parent.join(format!(".{name}.{}.tmp", std::process::id()));
-    fs::write(&temp_path, bytes)
+    let mut temporary = tempfile::Builder::new()
+        .prefix(&format!(".{name}."))
+        .suffix(".tmp")
+        .tempfile_in(parent)
+        .with_context(|| format!("create temporary output for {}", path.display()))?;
+    let temp_path = temporary.path().to_path_buf();
+    temporary
+        .write_all(bytes)
         .with_context(|| format!("write temporary output {}", temp_path.display()))?;
     let written_second = if let Some(last_second) = last_whole_second {
-        let modified = fs::metadata(&temp_path)
+        let modified = temporary
+            .as_file()
+            .metadata()
             .with_context(|| format!("read temporary output time {}", temp_path.display()))?
             .modified()
             .with_context(|| format!("read temporary output time {}", temp_path.display()))?;
@@ -111,8 +118,8 @@ fn write_atomic_inner(
         let second = match *last_second {
             Some(previous) if clock_second <= previous => {
                 let next = previous + 1;
-                File::open(&temp_path)
-                    .with_context(|| format!("open temporary output {}", temp_path.display()))?
+                temporary
+                    .as_file()
                     .set_modified(UNIX_EPOCH + Duration::from_secs(next))
                     .with_context(|| {
                         format!("set temporary output time {}", temp_path.display())
@@ -125,16 +132,16 @@ fn write_atomic_inner(
     } else {
         None
     };
-    if let Err(error) = fs::rename(&temp_path, path) {
-        let _ = fs::remove_file(&temp_path);
-        return Err(error).with_context(|| {
+    temporary
+        .persist(path)
+        .map_err(|error| error.error)
+        .with_context(|| {
             format!(
                 "rename temporary output {} to {}",
                 temp_path.display(),
                 path.display()
             )
-        });
-    }
+        })?;
     Ok(written_second)
 }
 
@@ -181,6 +188,58 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_does_not_follow_old_temporary_symlink() -> Result<()> {
+        let temp = TempDir::new()?;
+        let path = temp.path().join("metadata.txt");
+        let victim = temp.path().join("victim.txt");
+        fs::write(&victim, "original")?;
+        let old_temp = temp
+            .path()
+            .join(format!(".metadata.txt.{}.tmp", std::process::id()));
+        std::os::unix::fs::symlink(&victim, &old_temp)?;
+
+        write_atomic(&path, b"new content")?;
+
+        assert_eq!(fs::read(&victim)?, b"original");
+        assert_eq!(fs::read(&path)?, b"new content");
+        assert!(old_temp.is_symlink());
+        Ok(())
+    }
+
+    #[test]
+    fn atomic_write_success_leaves_no_temporary_file() -> Result<()> {
+        let temp = TempDir::new()?;
+        let path = temp.path().join("metadata.txt");
+        fs::write(&path, "old content")?;
+
+        write_atomic(&path, b"new content")?;
+
+        assert_eq!(fs::read(&path)?, b"new content");
+        let entries = fs::read_dir(temp.path())?.collect::<std::io::Result<Vec<_>>>()?;
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path(), path);
+        Ok(())
+    }
+
+    #[test]
+    fn atomic_write_failed_persist_leaves_no_temporary_file() -> Result<()> {
+        let temp = TempDir::new()?;
+        let path = temp.path().join("metadata.txt");
+        fs::create_dir(&path)?;
+        fs::write(path.join("keep"), "original")?;
+
+        let error = write_atomic(&path, b"new content").unwrap_err();
+
+        assert!(error.to_string().contains("rename temporary output"));
+        assert_eq!(fs::read(path.join("keep"))?, b"original");
+        let entries = fs::read_dir(temp.path())?.collect::<std::io::Result<Vec<_>>>()?;
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path(), path);
+        Ok(())
+    }
 
     #[test]
     fn sink_writes_removes_and_ignores_redundant_content() -> Result<()> {
