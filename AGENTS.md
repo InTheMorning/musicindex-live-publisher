@@ -130,16 +130,14 @@ Each check needs a person or a device.
 
 ### Open Defects
 
-`docs/reviews/nowplaying-publisher-audit-review.md` gives two findings that
-are open. The audit says that the user-scope default drop folder makes
-finding 4 unreachable and reduces finding 1.
+`docs/reviews/nowplaying-publisher-audit-review.md` gives one finding that
+is open. The audit says that the user-scope default drop folder reduces
+finding 1.
 
 - Finding 1: the producer sink writes a temporary file with a name that an
   attacker can predict (`now-playing-drop/src/sink.rs`, `write_atomic_inner`).
   `fs::write` follows a symbolic link at that path. Audit fix task 001 is
   not started.
-- Finding 4: the publisher does not examine the owner or the mode of the
-  drop folder and its files. Audit fix task 004 is not started.
 
 ### Open Points
 

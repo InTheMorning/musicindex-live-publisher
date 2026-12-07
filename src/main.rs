@@ -116,7 +116,7 @@ fn run_cli(cli: Cli) -> Result<()> {
         .collect();
     let mut processor = DropWatcher::new_targets(targets);
 
-    wait_for_watch_dir(&config.watch_dir)?;
+    processor.set_expected_owner(wait_for_watch_dir(&config.watch_dir)?);
     let producer_state = probe_producer(&config.watch_dir)?;
     tracing::info!(producer = %producer_state, "probed producer lock at startup");
     // The startup probe result is the first `Producer` command every worker
@@ -927,11 +927,30 @@ fn render_config_show_text(config: &RedactedPublisherConfig) -> String {
     output
 }
 
-fn wait_for_watch_dir(watch_dir: &Path) -> Result<()> {
+fn wait_for_watch_dir(watch_dir: &Path) -> Result<Option<u32>> {
     let mut logged = false;
     loop {
         match watch_dir.try_exists() {
-            Ok(true) if watch_dir.is_dir() => return Ok(()),
+            Ok(true) if watch_dir.is_dir() => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+
+                    let metadata = std::fs::metadata(watch_dir).with_context(|| {
+                        format!("inspect watch directory {}", watch_dir.display())
+                    })?;
+                    let mode = metadata.mode() & 0o7777;
+                    if mode & 0o022 != 0 {
+                        return Err(anyhow!(
+                            "watch directory {} is writable by group or other users (mode {mode:04o}). Set it to 0700",
+                            watch_dir.display()
+                        ));
+                    }
+                    return Ok(Some(metadata.uid()));
+                }
+                #[cfg(not(unix))]
+                return Ok(None);
+            }
             Ok(true) => {
                 return Err(anyhow!(
                     "watch path is not a directory: {}",
@@ -1390,6 +1409,38 @@ fn toml_string(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn wait_for_watch_dir_rejects_group_or_other_writable_modes() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::TempDir::new()?;
+        for mode in [0o770, 0o707] {
+            std::fs::set_permissions(temp.path(), std::fs::Permissions::from_mode(mode))?;
+            let error = wait_for_watch_dir(temp.path()).expect_err("writable directory must fail");
+            let message = error.to_string();
+            assert!(message.contains(&format!("{mode:04o}")));
+            assert!(message.contains(&temp.path().display().to_string()));
+            assert!(message.contains("Set it to 0700"));
+        }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn wait_for_watch_dir_returns_owner_for_private_directory() -> Result<()> {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let temp = tempfile::TempDir::new()?;
+        std::fs::set_permissions(temp.path(), std::fs::Permissions::from_mode(0o700))?;
+
+        assert_eq!(
+            wait_for_watch_dir(temp.path())?,
+            Some(std::fs::metadata(temp.path())?.uid())
+        );
+        Ok(())
+    }
 
     fn payload_for(event_guid: &str, block_guid: &str) -> LiveValuePayload {
         musicindex_live_publisher::dead_payload(

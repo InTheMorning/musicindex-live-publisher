@@ -175,8 +175,6 @@ Each packet below has an open item. Its status line gives the item.
 
 - [Audit fix task 001 — Safe atomic write in the producer sink](tasks/audit-fix-task-001-sink-atomic-write.md)
   — not started
-- [Audit fix task 004 — Drop directory trust checks](tasks/audit-fix-task-004-drop-dir-trust.md)
-  — not started
 - [Display path task 004 — The publisher display path](tasks/display-path-task-004-publisher.md)
 - [Liquidsoap task 003 — The publisher restores its block over a foreign dead block](tasks/liquidsoap-task-003-takeover-read-back.md)
 - [Producer template task 002 — The template unit and the packages](tasks/producer-template-task-002-template-unit-and-packaging.md)
@@ -347,6 +345,7 @@ Finished plans, reviews and task packets. Read them for history only.
 - [Live publisher task 006 — Systemd deployment and producer alignment](archive/tasks/musicindex-live-publisher-task-006-deploy-and-alignment.md)
 - [Audit fix task 002 — Fresh `blockGuid` per track](archive/tasks/audit-fix-task-002-block-guid-per-track.md)
 - [Audit fix task 003 — History query must not skip tracks without locations](archive/tasks/audit-fix-task-003-history-left-join.md)
+- [Audit fix task 004 — Trust checks for the drop folder](archive/tasks/audit-fix-task-004-drop-dir-trust.md)
 - [Audit fix task 005 — A fatal publish failure must not fail silently](archive/tasks/audit-fix-task-005-fatal-publish-exit.md)
 - [Audit fix task 006 — Compensate for stream latency before publishing](archive/tasks/audit-fix-task-006-stream-delay-compensation.md)
 - [Display task 009 — One display writer in `now-playing-drop`](archive/tasks/display-task-009-shared-display-writer.md)

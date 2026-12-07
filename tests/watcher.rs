@@ -131,6 +131,86 @@ fn watcher_two_dead_blocks_have_different_block_guids() -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn watcher_wrong_owner_replacement_publishes_target_dead_block() -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+
+    let temp = TempDir::new()?;
+    let path = temp.path().join("nowplaying.json");
+    let mut watch_target = target();
+    watch_target.dead_block.title = "Station break".to_owned();
+    watch_target.dead_block.image = Some("https://example.com/station.png".to_owned());
+    let mut watcher = DropWatcher::new(watch_target.clone());
+    write(&path, dropfile("First Track"))?;
+    let owner = fs::metadata(&path)?.uid();
+    watcher.set_expected_owner(Some(owner));
+    let track = one_payload(watcher.process_event(upsert(&path))?)?;
+    assert_eq!(track["title"], "Alice - First Track");
+
+    watcher.set_expected_owner(Some(owner + 1));
+    write(&path, dropfile("Replacement Track"))?;
+    let dead = one_payload(watcher.process_event(upsert(&path))?)?;
+
+    assert_eq!(dead["eventGuid"], watch_target.event_guid);
+    assert_eq!(dead["title"], watch_target.dead_block.title);
+    assert_eq!(dead["image"], "https://example.com/station.png");
+    assert_eq!(
+        dead["value"]["destinations"][0]["address"],
+        "no-v4v-track@example.invalid"
+    );
+    assert_eq!(dead["value"]["destinations"][0]["split"], "100");
+    assert!(dead.get("feedGuid").is_none());
+    assert!(dead.get("itemGuid").is_none());
+    assert_ne!(dead["blockGuid"], track["blockGuid"]);
+
+    watcher.set_expected_owner(Some(owner));
+    let restored = one_payload(watcher.process_event(upsert(&path))?)?;
+    assert_eq!(restored["title"], "Alice - Replacement Track");
+    assert_ne!(restored["blockGuid"], track["blockGuid"]);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn watcher_expected_owner_publishes_track_at_startup_and_on_event() -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+
+    let temp = TempDir::new()?;
+    let path = temp.path().join("nowplaying.json");
+    write(&path, dropfile("First Track"))?;
+    let mut watcher = DropWatcher::new(target());
+    watcher.set_expected_owner(Some(fs::metadata(&path)?.uid()));
+
+    let startup = one_payload(watcher.startup_payloads(temp.path(), ProducerState::Running)?)?;
+    assert_eq!(startup["title"], "Alice - First Track");
+    write(&path, dropfile("Edited Track"))?;
+    let updated = one_payload(watcher.process_event(upsert(&path))?)?;
+    assert_eq!(updated["title"], "Alice - Edited Track");
+    assert_eq!(updated["value"]["destinations"][0]["address"], "03alice");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn watcher_wrong_owner_at_startup_publishes_dead_block() -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+
+    let temp = TempDir::new()?;
+    let path = temp.path().join("nowplaying.json");
+    write(&path, dropfile("Untrusted Track"))?;
+    let mut watcher = DropWatcher::new(target());
+    watcher.set_expected_owner(Some(fs::metadata(&path)?.uid() + 1));
+
+    let startup = one_payload(watcher.startup_payloads(temp.path(), ProducerState::Running)?)?;
+    assert_eq!(startup["title"], "No V4V track playing");
+    assert_eq!(
+        startup["value"]["destinations"][0]["address"],
+        "no-v4v-track@example.invalid"
+    );
+    Ok(())
+}
+
 #[test]
 fn watcher_empty_value_routes_publishes_dead_block() -> Result<()> {
     let temp = TempDir::new()?;

@@ -96,14 +96,14 @@ indefinitely.
 
 Fix packet: [audit-fix-task-003](../archive/tasks/audit-fix-task-003-history-left-join.md).
 
-### 4. The drop directory is trusted implicitly — OPEN
+### 4. The drop directory is trusted implicitly — FIXED
 
 `src/watcher.rs:126-159` reads any non-hidden `*.json`
 in `watch_dir` and turns its `value_routes` straight into payment destinations.
 Nothing checks the directory's ownership or mode. Combined with the `/tmp`
 default from finding 1, a local user can redirect boosts to their own node.
 
-Fix packet: [audit-fix-task-004](../tasks/audit-fix-task-004-drop-dir-trust.md).
+Fix packet: [audit-fix-task-004](../archive/tasks/audit-fix-task-004-drop-dir-trust.md).
 
 ### 5. A fatal publish failure disables the target silently and permanently — FIXED
 

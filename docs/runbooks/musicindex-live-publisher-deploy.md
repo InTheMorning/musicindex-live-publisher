@@ -409,6 +409,11 @@ only after the relay shows the dead block.
 
 ## Failure Modes
 
+- **Watch directory is writable by group or other users** — the publisher refuses to start on Unix.
+  The error gives the path and the mode in octal. Set the directory mode to `0700`.
+- **Drop file owner is incorrect** — the publisher checks each drop file against the directory owner recorded at startup.
+  The warning gives the path, the owner UID and the expected UID. Operate the producer as the directory owner.
+  A rejected replacement gives the dead block for the target of the last accepted file at that path.
 - **`token_file "%d/<name>" requires CREDENTIALS_DIRECTORY`** — started outside
   a systemd unit that provides credentials. Use `~/.../tokens/<target>.token` or
   an absolute `token_file` for foreground runs.
@@ -435,9 +440,7 @@ only after the relay shows the dead block.
 ## Known Gaps
 
 Tracked in the [audit review](../reviews/nowplaying-publisher-audit-review.md).
-Fixes 002, 003, and 005 are applied. Still open at deployment time:
+Fixes 002, 003, 004 and 005 are applied. Open at deployment time:
 
-- **Fix 004** — the publisher does not verify drop-directory ownership. The
-  `0700` runtime directory in these units makes that unreachable in practice.
 - Value routes fetched from the MusicIndex API are cached for the life of the
   process; restart the publisher to pick up changed splits.

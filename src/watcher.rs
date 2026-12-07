@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -40,6 +41,7 @@ pub struct DropEvent {
 /// Stateful drop-event processor.
 #[derive(Debug)]
 pub struct DropWatcher {
+    expected_owner: Option<u32>,
     targets: HashMap<String, WatchTarget>,
     path_targets: HashMap<PathBuf, String>,
     blocks: HashMap<PathBuf, BlockIdentity>,
@@ -87,6 +89,7 @@ impl DropWatcher {
     /// Creates a drop-event processor for configured targets.
     pub fn new_targets(targets: Vec<WatchTarget>) -> Self {
         Self {
+            expected_owner: None,
             targets: targets
                 .into_iter()
                 .map(|target| (target.name.clone(), target))
@@ -94,6 +97,12 @@ impl DropWatcher {
             path_targets: HashMap::new(),
             blocks: HashMap::new(),
         }
+    }
+
+    /// Sets the required drop file owner UID on Unix. `None` disables the check.
+    /// Other platforms do not check the owner.
+    pub fn set_expected_owner(&mut self, expected_owner: Option<u32>) {
+        self.expected_owner = expected_owner;
     }
 
     /// Computes the startup payload for each configured target (ADR 0029).
@@ -206,7 +215,29 @@ impl DropWatcher {
     }
 
     fn payload_for_upsert(&mut self, path: &Path) -> Result<Option<LiveValuePayload>> {
-        let bytes = fs::read(path).with_context(|| format!("read drop file {}", path.display()))?;
+        let mut file =
+            fs::File::open(path).with_context(|| format!("open drop file {}", path.display()))?;
+        #[cfg(unix)]
+        if let Some(expected_owner) = self.expected_owner {
+            use std::os::unix::fs::MetadataExt;
+
+            let owner = file
+                .metadata()
+                .with_context(|| format!("inspect drop file {}", path.display()))?
+                .uid();
+            if owner != expected_owner {
+                tracing::warn!(
+                    path = %path.display(),
+                    owner_uid = owner,
+                    expected_uid = expected_owner,
+                    "drop file owner does not match. Publishing the dead block"
+                );
+                return Ok(self.dead_for_path(path, SystemTime::now()));
+            }
+        }
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)
+            .with_context(|| format!("read drop file {}", path.display()))?;
         // The read time of the drop file (ADR 0017 §The Time Source): taken
         // right after the read, not after the payload is built or
         // published.
