@@ -47,6 +47,157 @@ See `docs/architecture/broadcast-chain-boundaries.md` for each boundary, and
 
 HitIt sends no payloads. This service is the only sender.
 
+## How One Play Reaches A Listener
+
+These diagrams show the present model. The ADRs named in each diagram own
+the rules. The diagrams make no rule.
+
+### The Components
+
+A producer writes two files for each play. The publisher sends the value and
+the display state to the relay as separate requests. The relay keeps them in
+two stores and gives them to listeners on separate routes.
+
+```mermaid
+flowchart LR
+  subgraph Sources["Audio sources"]
+    LS["Liquidsoap slot text<br/>(AzuraCast station)"]
+    MX["Mixxx and butt"]
+  end
+  subgraph Producers
+    LNP["liquidsoap-now-playing"]
+    MNP["mixxx-now-playing"]
+  end
+  RS["Route service<br/>api.musicindex.org"]
+  PUB["musicindex-live-publisher"]
+  subgraph Relay["musicindex-live-relay"]
+    VS["Value store"]
+    DS["Display store"]
+    IS["Image store"]
+  end
+  AUDIO["Audio stream<br/>MP3 with ICY title<br/>HLS with ID3 frames"]
+  PA["Podcasting 2.0 apps<br/>such as v4vmusic.com"]
+  RB["Rainbrook iOS"]
+
+  LS -- "state.json" --> LNP
+  MX -- "history database" --> MNP
+  LNP -- "routes lookup" --> RS
+  MNP -- "routes lookup" --> RS
+  LNP -- "drop file and display.json" --> PUB
+  MNP -- "drop file and display.json" --> PUB
+  PUB -- "PUT /artwork" --> IS
+  PUB -- "POST /display" --> DS
+  PUB -- "POST /metadata and /keepalive" --> VS
+  LS --> AUDIO
+  MX --> AUDIO
+  VS -- "Socket.IO remoteValue<br/>listener timeline" --> PA
+  VS -- "SSE /events and GET /metadata<br/>instant timeline" --> RB
+  DS -- "SSE /display/events and GET /display<br/>instant timeline" --> RB
+  IS -- "GET /artwork" --> RB
+  AUDIO --> PA
+  AUDIO --> RB
+```
+
+- The drop file is `musicindex.nowplaying/3` and gives the value (ADR 0010).
+  `display.json` is `musicindex.display/3` and gives the display state
+  (ADR 0013, ADR 0039).
+- The listener timeline is late by the delay that the publisher sends in
+  `Listener-Delay-Secs` (ADR 0011, relay ADR 0004). The display routes are
+  always instant.
+- The station slot text writes a `musicindex.hls/2` frame with the `playId` of
+  each segment into the HLS stream (ADR 0038, ADR 0045).
+
+### The Requests For One Play
+
+This sequence is for a target with `display_dir` and a drop file with no image
+URL. A listener app can get the display state two times and the payload two
+times for one play.
+
+```mermaid
+sequenceDiagram
+  participant P as Producer
+  participant W as Publisher
+  participant R as Relay
+  participant L as Listener app
+
+  P->>W: drop file (play_id A, routes)
+  P->>W: display.json (play_id A, picture)
+  Note over W: The payload waits at most 2 s<br/>for the display state (ADR 0034)
+  W->>R: PUT /artwork/{sha256}
+  W->>R: POST /display (no value)
+  R-->>L: display state, no value
+  W->>R: POST /metadata (blockGuid B, image is the relay copy)
+  R-->>L: payload (SSE at once, Socket.IO after the delay)
+  W->>R: POST /display (value: eventGuid, blockGuid B)
+  R-->>L: display state with value
+  opt The picture came after the 2 s wait
+    W->>R: POST /metadata again, same blockGuid, with image
+    R-->>L: payload again
+  end
+  opt The routes lookup answers late (ADR 0041)
+    P->>W: drop file again (play_id A, new routes)
+    W->>R: POST /metadata (new routes)
+    R-->>L: payload again
+  end
+  loop While the play stays the newest
+    W->>R: POST /keepalive (ADR 0029)
+  end
+```
+
+- When the drop file has an image URL, the payload does not wait. The display
+  state and the payload then go out in any sequence. The display state goes
+  out a second time only when it went first.
+- A change from the dead block to a track block gets a new `blockGuid`. A
+  route change of the same track keeps the `blockGuid` (`src/watcher.rs`).
+
+### The Value Block Of Each Producer State
+
+The publisher sends a track block only when the play is payable. Each other
+state gives the dead block. The dead block has one destination that a payment
+cannot reach (ADR 0029, ADR 0033).
+
+```mermaid
+flowchart TD
+  D{"Drop file of the target"}
+  D -- "absent: producer stop,<br/>live state, stale state" --> DEAD["Dead block<br/>one unreachable destination"]
+  D -- "unusable file" --> DEAD
+  D -- "jingle: empty routes" --> DEAD
+  D -- "routes without a feed GUID<br/>and a track GUID" --> DEAD
+  D -- "routes, feed GUID and track GUID" --> TRACK["Track block<br/>the routes of the song"]
+  DEAD --> K["Keepalive while the producer<br/>holds the lock"]
+  TRACK --> K
+```
+
+- At a jingle, the station producer keeps the previous song in `display.json`
+  with `play_id` `null`. Thus the display state has no `value` during the
+  jingle (ADR 0039, ADR 0041).
+- A live DJ can take over the event of a station (ADR 0023).
+
+### How A Listener App Joins The Two Parts
+
+The relay does not join the display state and the payload. Each app does it.
+This diagram shows Rainbrook iOS on HLS. Rainbrook ADR 0030 and ADR 0036 own
+these rules.
+
+```mermaid
+flowchart TD
+  DE["Display state from<br/>SSE /display/events"] --> HOLD["Hold the state<br/>by playId"]
+  FR["HLS frame musicindex.hls/2<br/>with a playId"] --> REL{"A held state with<br/>the same playId?"}
+  HOLD --> REL
+  REL -- "yes" --> SHOW["Show the track"]
+  REL -- "no, or playId null" --> ICY["ICY title rule<br/>Rainbrook ADR 0011"]
+  ICY --> SHOW
+  VE["Payloads from SSE /events"] --> BP["BoostPairing<br/>keeps 8 payloads"]
+  SHOW --> M{"Track has value.blockGuid?"}
+  BP --> M
+  M -- "yes, payload found" --> BOOST["Boost pays that block"]
+  M -- "no" --> TEXT["Match by song line or title"]
+  TEXT --> BOOST
+```
+
+- A Podcasting 2.0 app reads only Socket.IO `remoteValue`. It gets the value
+  after the listener delay and joins nothing.
+
 ## Configuration
 
 Default config path:
