@@ -1,6 +1,6 @@
 # MusicIndex Live Publisher Plan
 
-Status: Proposed
+Status: Implemented. Later ADRs changed the fallback, the timing and the token rules. The status was corrected on 2026-12-06.
 Date: 2026-09-03
 
 ## Goal

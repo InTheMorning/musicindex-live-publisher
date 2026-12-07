@@ -1,6 +1,6 @@
 # The Album In The Display State: Phase Plan
 
-Status: Ready 2026-10-06. This plan does not make rules. ADR 0013 owns them.
+Status: Implemented. The app check is open. ADR 0013 owns the rules. The status was corrected on 2026-12-06.
 
 ## Goal
 

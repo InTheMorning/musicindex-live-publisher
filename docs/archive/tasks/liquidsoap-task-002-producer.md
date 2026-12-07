@@ -1,6 +1,6 @@
 # Liquidsoap Task 002: The Producer `liquidsoap-now-playing`
 
-Status: Ready - 2026-11-21. It starts after task 001.
+Status: Implemented - 2026-11-21 (commit `e809d75`). The status was corrected on 2026-12-06.
 
 Every criterion is mechanical.
 

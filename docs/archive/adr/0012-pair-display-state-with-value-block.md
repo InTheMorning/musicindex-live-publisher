@@ -154,5 +154,5 @@ Negative and risks:
 - `docs/adr/0008-display-path.md`
 - `docs/adr/0009-hls-track-metadata.md`
 - `docs/adr/0010-live-value-payload-reference-shape.md`
-- `docs/tasks/audit-fix-task-002-block-guid-per-track.md`
+- `docs/archive/tasks/audit-fix-task-002-block-guid-per-track.md`
 - `musicindex-live-relay`: `docs/adr/0005-display-song-line-and-value.md`

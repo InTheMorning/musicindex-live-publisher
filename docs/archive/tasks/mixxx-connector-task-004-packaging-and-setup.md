@@ -16,7 +16,7 @@ runbook tells the operator how to set up the card and the Mixxx controller.
 
 - `docs/adr/0006-mixxx-midi-connector.md` (§Card Setup, §Operator Rules and
   §Changes At Acceptance)
-- `docs/plans/mixxx-midi-connector.md` (§Risk Areas, the unit sandbox)
+- `docs/archive/plans/mixxx-midi-connector.md` (§Risk Areas, the unit sandbox)
 - `packaging/arch/PKGBUILD`
 - `packaging/arch/musicindex-live-publisher.install`
 - `systemd/mixxx-now-playing.service`
@@ -143,7 +143,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0006-mixxx-midi-connector.md
-- docs/plans/mixxx-midi-connector.md
+- docs/archive/plans/mixxx-midi-connector.md
 - docs/archive/tasks/mixxx-connector-task-004-packaging-and-setup.md
 - packaging/arch/PKGBUILD
 - packaging/arch/musicindex-live-publisher.install

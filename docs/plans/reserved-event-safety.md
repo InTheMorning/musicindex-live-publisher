@@ -1,5 +1,7 @@
 # Reserved Event Safety Plan
 
+Status: Implemented. The HitIt request is open, so the interim rules for the operator apply. The status was added on 2026-12-06.
+
 Date: 2026-10-04. This plan states no rule. It registers four packets and
 names the owner of each rule.
 

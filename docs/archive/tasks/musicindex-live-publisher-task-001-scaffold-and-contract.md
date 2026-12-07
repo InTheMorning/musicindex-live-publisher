@@ -1,5 +1,7 @@
 # Task 001 — Crate scaffold, drop-file contract, and ADR
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `src/`.
+
 Part of [MusicIndex live publisher plan](../plans/musicindex-live-publisher-plan.md), Phase 1.
 
 ## Goal
@@ -9,7 +11,7 @@ contract, and implement parsing for it. No transform, no watching, no network.
 
 ## Files To Inspect
 
-- `docs/plans/musicindex-live-publisher-plan.md` — Input: the drop-file contract
+- `docs/archive/plans/musicindex-live-publisher-plan.md` — Input: the drop-file contract
 - `~/build/v4vmm/src/api.rs:238` — `PaymentRoute`, whose field names the contract reuses
 - `~/build/musicindex-live-relay/README.md` — relay API, for context on what this feeds
 

@@ -1,5 +1,7 @@
 # Task 006 — MusicIndex value-route resolution
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `mixxx-now-playing/`.
+
 Part of [Rust now-playing utility plan](../plans/rust-now-playing-utility-plan.md), Phase 3.
 
 ## Goal
@@ -9,7 +11,7 @@ embedded ID3 frame when lookup fails. Record which source won.
 
 ## Files To Inspect
 
-- `docs/plans/rust-now-playing-utility-plan.md` — Value-route resolution
+- `docs/archive/plans/rust-now-playing-utility-plan.md` — Value-route resolution
 - `~/build/v4vmm/src/api.rs:533` — `fetch_value_routes()`, the lookup order to mirror
 - `~/build/v4vmm/src/api.rs:238` — `PaymentRoute` shape
 - `~/build/v4vmm/src/api.rs:7` — `DEFAULT_BASE_URL`

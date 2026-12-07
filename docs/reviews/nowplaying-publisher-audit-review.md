@@ -10,9 +10,9 @@ musicindex-live-publisher"), working tree clean.
 Two crates, both fully implemented against their task packets:
 
 - `mixxx-now-playing/` — producer. Plan:
-  [rust-now-playing-utility-plan](../plans/rust-now-playing-utility-plan.md).
+  [rust-now-playing-utility-plan](../archive/plans/rust-now-playing-utility-plan.md).
 - `musicindex-live-publisher/` — consumer and relay client. Plan:
-  [musicindex-live-publisher-plan](../plans/musicindex-live-publisher-plan.md).
+  [musicindex-live-publisher-plan](../archive/plans/musicindex-live-publisher-plan.md).
 
 Also reviewed: `systemd/musicindex-live-publisher.service`,
 [the deployment runbook](../runbooks/musicindex-live-publisher-deploy.md), and
@@ -81,7 +81,7 @@ track2 title=Track Two block=09049e19-45bf-4806-9a3a-b065e0b64eee
 
 Block identity is what listening apps use to attribute a boost to a segment.
 
-Fix packet: [audit-fix-task-002](../tasks/audit-fix-task-002-block-guid-per-track.md).
+Fix packet: [audit-fix-task-002](../archive/tasks/audit-fix-task-002-block-guid-per-track.md).
 
 ### 3. Wrong song displayed when `library.location` is NULL or dangling — FIXED
 
@@ -94,7 +94,7 @@ Reproduced against a synthetic Mixxx 2.5.6 database: bash reports
 `TestArtist - Good Song`. On a live stream that is a stale track name displayed
 indefinitely.
 
-Fix packet: [audit-fix-task-003](../tasks/audit-fix-task-003-history-left-join.md).
+Fix packet: [audit-fix-task-003](../archive/tasks/audit-fix-task-003-history-left-join.md).
 
 ### 4. The drop directory is trusted implicitly — OPEN
 
@@ -119,7 +119,7 @@ the mandatory fallback exists to prevent**. The degraded mode is invisible and
 pays the wrong people, which is the same reasoning that made a missing fallback
 a startup error.
 
-Fix packet: [audit-fix-task-005](../tasks/audit-fix-task-005-fatal-publish-exit.md).
+Fix packet: [audit-fix-task-005](../archive/tasks/audit-fix-task-005-fatal-publish-exit.md).
 
 ### 6. Stream latency is never compensated, so every block flips early — OPEN
 
@@ -158,8 +158,8 @@ This is the same failure class as findings 2 and 5 — money reaching the wrong
 destination — and it survives both of their fixes.
 
 Origin: the plan
-([musicindex-live-publisher-plan:62](../plans/musicindex-live-publisher-plan.md))
-and [task 002](../tasks/musicindex-live-publisher-task-002-live-value-transform.md)
+([musicindex-live-publisher-plan:62](../archive/plans/musicindex-live-publisher-plan.md))
+and [task 002](../archive/tasks/musicindex-live-publisher-task-002-live-value-transform.md)
 both record "`startTime` is `0` for music blocks. No stream-elapsed clock is
 needed." That is true of the payload shape and was read as timing being out of
 scope entirely. Curiohoster does keep a broadcast clock: in example 3 of
@@ -167,7 +167,7 @@ scope entirely. Curiohoster does keep a broadcast clock: in example 3 of
 `broadcastTimestamp - eventTimestamp` is 1723.160 s against a `startTime` of
 1723.151 s.
 
-Fix packet: [audit-fix-task-006](../tasks/audit-fix-task-006-stream-delay-compensation.md).
+Fix packet: [audit-fix-task-006](../archive/tasks/audit-fix-task-006-stream-delay-compensation.md).
 
 ## Optional Improvements
 

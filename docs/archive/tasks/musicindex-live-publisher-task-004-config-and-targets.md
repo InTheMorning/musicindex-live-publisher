@@ -1,5 +1,7 @@
 # Task 004 — Configuration, targets, and token loading
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `src/`.
+
 Part of [MusicIndex live publisher plan](../plans/musicindex-live-publisher-plan.md), Phase 3.
 
 ## Goal
@@ -9,7 +11,7 @@ of publish targets with their event IDs, tokens, and fallback splits.
 
 ## Files To Inspect
 
-- `docs/plans/musicindex-live-publisher-plan.md` — Configuration
+- `docs/archive/plans/musicindex-live-publisher-plan.md` — Configuration
 - `~/build/musicindex-live-relay/README.md` — how the broadcaster token is issued and stored
 
 ## Files Likely To Change

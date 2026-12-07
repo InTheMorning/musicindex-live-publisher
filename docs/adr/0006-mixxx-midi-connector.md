@@ -23,7 +23,7 @@ the Mixxx library keeps the stream header duration of a new track, so a
 duration link fails for exactly the tracks whose header is wrong. The ADR was
 Proposed, so no accepted decision was reversed.
 
-- Revised: 2026-09-28, in `docs/plans/mixxx-midi-connector.md`.
+- Revised: 2026-09-28, in `docs/archive/plans/mixxx-midi-connector.md`.
 
 §Entering And
 Leaving The Connector Mode adds rules that this ADR did not state. They add to

@@ -1,7 +1,9 @@
 # Audit Fix 002 — Fresh `blockGuid` Per Track
 
+Status: Implemented. Commit `ea50623` also gives a new `blockGuid` at a change to or from the dead block. The status was added on 2026-12-06.
+
 Remediates finding 2 of the
-[audit review](../reviews/nowplaying-publisher-audit-review.md).
+[audit review](../../reviews/nowplaying-publisher-audit-review.md).
 
 ## Goal
 
@@ -27,7 +29,7 @@ track2 title=Track Two block=09049e19-45bf-4806-9a3a-b065e0b64eee
   transform so retries reuse block identity. That intent stays; only the
   watcher's caching key changes.
 - `tests/watcher.rs` — existing watcher coverage.
-- `docs/tasks/musicindex-live-publisher-task-003-watcher-and-clear.md` — the
+- `docs/archive/tasks/musicindex-live-publisher-task-003-watcher-and-clear.md` — the
   original clear semantics this must not regress.
 
 ## Files Likely To Change

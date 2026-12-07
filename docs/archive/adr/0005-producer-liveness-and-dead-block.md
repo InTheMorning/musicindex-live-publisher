@@ -10,7 +10,7 @@ Date: 2026-09-27
 - Changes: ADR 0004 items: `config show --json` loses `fallback_configured`.
 
 Implemented 2026-09-28: relay lease tasks 001 to 004 are merged. The review
-is `docs/reviews/relay-lease-review-checklist.md`.
+is `docs/archive/reviews/relay-lease-review-checklist.md`.
 
 - Changed by: ADR 0016, 2026-10-18.
 
@@ -229,7 +229,7 @@ is necessary. The evidence is in `docs/architecture/mixxx-interfaces.md`,
 
 These documents state the present rule. Each one changes in the same commit
 as the code that makes it wrong. The task packets in
-`docs/plans/relay-lease-keepalive.md` name the owner of each change:
+`docs/archive/plans/relay-lease-keepalive.md` name the owner of each change:
 
 - ADR 0002: record the producer lock and the provenance of `duration_secs`.
   Its invariant "Removing a file means stopped" changes to "Removing a file
@@ -298,7 +298,7 @@ Negative and risks:
 
 ## References
 
-- `docs/plans/relay-lease-keepalive.md`
+- `docs/archive/plans/relay-lease-keepalive.md`
 - `docs/adr/0001-rust-now-playing-lifecycle.md`
 - `docs/adr/0002-nowplaying-drop-file-contract.md`
 - `docs/adr/0004-publisher-control-cli.md`

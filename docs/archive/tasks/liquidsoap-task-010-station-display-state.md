@@ -1,7 +1,6 @@
 # Liquidsoap Task 010: The Station Producer Writes The Display State
 
-Status: Ready - 2026-11-22. ADR 0026 is accepted. Task 009 is complete: the display writer is in
-`now-playing-drop/src/display.rs`.
+Status: Implemented - 2026-11-22 (commit `425b1e9`). ADR 0041 owns the station checks. The status was corrected on 2026-12-06.
 
 All criteria are mechanical. No criterion is visual. The station checks of ADR 0026 §Verification are for a person
 and are not in this task.

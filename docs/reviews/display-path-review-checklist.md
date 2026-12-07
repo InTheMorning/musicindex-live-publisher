@@ -9,7 +9,7 @@ Reviewed work:
 
 - `docs/adr/0008-display-path.md`
 - `docs/plans/display-path.md`
-- `docs/tasks/display-path-task-001-song-file.md` to
+- `docs/archive/tasks/display-path-task-001-song-file.md` to
   `docs/tasks/display-path-task-004-publisher.md`
 - The implementation diff for each task
 

@@ -12,11 +12,11 @@ installed that package. Connector task 004 left two gates open. They move to
 this plan:
 
 - The `makepkg` build and the `bsdtar -tf` listing of the four new files.
-- Manual check 5 of `docs/plans/mixxx-midi-connector.md`: the installed
+- Manual check 5 of `docs/archive/plans/mixxx-midi-connector.md`: the installed
   producer unit opens the V4V raw MIDI device.
 
 Until this pass is complete, the operator runs the connector from a
-development setup. See `docs/plans/mixxx-midi-connector.md` §Development
+development setup. See `docs/archive/plans/mixxx-midi-connector.md` §Development
 Setup For The Manual Checks.
 
 ## Goal
@@ -136,7 +136,7 @@ Visual. A person checks these on a test computer:
 ## References
 
 - `docs/adr/0006-mixxx-midi-connector.md`
-- `docs/plans/mixxx-midi-connector.md`
+- `docs/archive/plans/mixxx-midi-connector.md`
 - `docs/archive/tasks/mixxx-connector-task-004-packaging-and-setup.md`
 - `docs/runbooks/musicindex-live-publisher-arch-package.md`
 - `docs/runbooks/musicindex-live-publisher-configuration.md` §MIDI Connector

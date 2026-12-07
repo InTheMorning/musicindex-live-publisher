@@ -1,6 +1,6 @@
 # Liquidsoap Task 001: The Crate `now-playing-drop`
 
-Status: Ready - 2026-11-21.
+Status: Implemented - 2026-11-21 (commit `1199a4c`). The status was corrected on 2026-12-06.
 
 Every criterion is mechanical.
 

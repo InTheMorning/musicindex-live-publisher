@@ -1,5 +1,7 @@
 # Task 003 — Drop directory watcher and clear semantics
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `src/`.
+
 Part of [MusicIndex live publisher plan](../plans/musicindex-live-publisher-plan.md), Phase 2.
 
 ## Goal
@@ -10,7 +12,7 @@ network — `--dry-run` prints what would be published.
 
 ## Files To Inspect
 
-- `docs/plans/musicindex-live-publisher-plan.md` — Input, Clearing
+- `docs/archive/plans/musicindex-live-publisher-plan.md` — Input, Clearing
 - Task 001's `parse`, task 002's transform and `fallback_payload`
 
 ## Files Likely To Change

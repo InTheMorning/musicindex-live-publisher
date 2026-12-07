@@ -1,5 +1,7 @@
 # Audit Fix 001 — Safe Atomic Write In The Producer Sink
 
+Status: Ready. Not started. Finding 1 of the audit review is open. The status was added on 2026-12-06.
+
 Remediates finding 1 of the
 [audit review](../reviews/nowplaying-publisher-audit-review.md).
 

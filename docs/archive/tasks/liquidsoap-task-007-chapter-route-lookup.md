@@ -1,6 +1,6 @@
 # Liquidsoap Task 007: The Chapter Route Lookup And One Route Client
 
-Status: Ready - 2026-11-22. ADR 0025 §The Chapter Route Lookup is accepted.
+Status: Implemented - 2026-11-22 (commit `56e908f`). The status was corrected on 2026-12-06.
 
 Every criterion is mechanical. No criterion is visual.
 

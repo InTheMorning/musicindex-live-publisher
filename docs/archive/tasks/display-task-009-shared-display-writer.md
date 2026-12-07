@@ -1,6 +1,6 @@
 # Display Task 009: One Display Writer In `now-playing-drop`
 
-Status: Ready - 2026-11-22. ADR 0026 §One Display Writer is accepted.
+Status: Implemented - 2026-11-22 (commit `cc8ea19`). The status was corrected on 2026-12-06.
 
 Criteria 1 to 4 are mechanical. Criterion 5 is a manual check in the last inspection of the diff. No criterion is
 visual.

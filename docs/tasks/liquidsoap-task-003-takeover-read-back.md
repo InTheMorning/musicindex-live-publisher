@@ -1,6 +1,6 @@
 # Liquidsoap Task 003: The Publisher Restores Its Block Over A Foreign Dead Block
 
-Status: Ready - 2026-11-21.
+Status: Implemented - 2026-11-21 (commit `1a3350d`). The check with a DJ publisher of ADR 0023 is open. The status was corrected on 2026-12-06.
 
 Every criterion is mechanical.
 

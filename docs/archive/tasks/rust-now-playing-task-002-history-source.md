@@ -1,5 +1,7 @@
 # Task 002 — Mixxx history source and test harness
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `mixxx-now-playing/`.
+
 Part of [Rust now-playing utility plan](../plans/rust-now-playing-utility-plan.md), Phase 1.
 
 ## Goal
@@ -10,7 +12,7 @@ later task depends on.
 
 ## Files To Inspect
 
-- `docs/plans/rust-now-playing-utility-plan.md` — Concern 1, Test Strategy
+- `docs/archive/plans/rust-now-playing-utility-plan.md` — Concern 1, Test Strategy
 - `scripts/mixxx-now-playing.sh` — the working query and its polling behaviour
 - Task 001 output: `mixxx-now-playing/src/config.rs`
 

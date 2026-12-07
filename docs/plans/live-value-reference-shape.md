@@ -1,7 +1,6 @@
 # The Live Value Payload Follows The Model Server: Phase Plan
 
-Status: Ready 2026-10-06. This plan does not make rules. ADR 0010 owns
-them. The operator accepted ADR 0010 on 2026-10-06.
+Status: Implemented. The app checks are open. ADR 0010 owns the rules. The status was corrected on 2026-12-06.
 
 ## Goal
 

@@ -141,7 +141,7 @@ Also:
 - `Cargo.lock` does not change.
 
 Visual. A person checks these with Mixxx and the development setup in
-`docs/plans/mixxx-midi-connector.md`. Copy the new mapping to
+`docs/archive/plans/mixxx-midi-connector.md`. Copy the new mapping to
 `~/.mixxx/controllers/` and restart Mixxx first:
 
 - With AutoDJ on and one track playing, `mixxx-now-playing command fade-now`

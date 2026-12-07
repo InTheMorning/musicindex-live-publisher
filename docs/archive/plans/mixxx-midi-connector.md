@@ -1,5 +1,7 @@
 # Mixxx MIDI Connector Phase Plan
 
+Status: Implemented. Check 5 moved to the packaging pass plan. The status was added on 2026-12-06.
+
 Date: 2026-09-28. This plan states no rule. ADR 0006 owns the rules here. ADR
 0005 owns the history-only mode.
 
@@ -190,7 +192,7 @@ card stays until the next reboot.
 - `docs/archive/tasks/mixxx-connector-task-004-packaging-and-setup.md`
 - `docs/archive/tasks/mixxx-connector-task-005-relink-after-outage.md`, added
   2026-09-29 with the ADR 0006 amendment for the relink
-- `docs/reviews/mixxx-connector-review-checklist.md`
+- `docs/archive/reviews/mixxx-connector-review-checklist.md`
 
 ## Later Decisions
 

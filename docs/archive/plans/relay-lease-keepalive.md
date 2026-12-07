@@ -1,5 +1,7 @@
 # Relay Lease Keepalive Phase Plan
 
+Status: Implemented. The review has no open item. The status was added on 2026-12-06.
+
 Date: 2026-09-27. This plan states no rule. ADR 0005 owns the rules here.
 `musicindex-live-relay` ADR 0002 owns the lease, the keepalive route and the
 wire fields.
@@ -126,7 +128,7 @@ migrates stored data, so no rollback needs a data step.
 - `docs/archive/tasks/relay-lease-task-002-dead-block.md`
 - `docs/archive/tasks/relay-lease-task-003-producer-liveness.md`
 - `docs/archive/tasks/relay-lease-task-004-keepalive.md`
-- `docs/reviews/relay-lease-review-checklist.md`
+- `docs/archive/reviews/relay-lease-review-checklist.md`
 
 ## Later Decisions
 

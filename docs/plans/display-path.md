@@ -95,8 +95,8 @@ except the song file rule of task 002.
 
 ## Tasks
 
-- `docs/tasks/display-path-task-001-song-file.md`
-- `docs/tasks/display-path-task-002-display-link.md`
-- `docs/tasks/display-path-task-003-producer-output.md`
+- `docs/archive/tasks/display-path-task-001-song-file.md`
+- `docs/archive/tasks/display-path-task-002-display-link.md`
+- `docs/archive/tasks/display-path-task-003-producer-output.md`
 - `docs/tasks/display-path-task-004-publisher.md`
 - `docs/reviews/display-path-review-checklist.md`

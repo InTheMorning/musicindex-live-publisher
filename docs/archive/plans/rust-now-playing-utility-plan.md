@@ -1,6 +1,6 @@
 # Rust Now-Playing Utility Plan
 
-Status: Proposed
+Status: Implemented. Later ADRs changed the liveness and the lookup rules. The status was corrected on 2026-12-06.
 Date: 2026-09-03
 
 ## Goal

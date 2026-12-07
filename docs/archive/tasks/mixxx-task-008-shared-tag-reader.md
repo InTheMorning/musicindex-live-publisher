@@ -1,6 +1,8 @@
 # Mixxx Task 008: The Shared Tag Reader With The Podcast Frames
 
-Status: Ready - 2026-11-22. Operator choice of 2026-11-22: `mixxx-now-playing` uses `musicindex-tags` at
+Status: Implemented - 2026-11-22 (commit `9ea741f`). The status was corrected on 2026-12-06.
+
+Operator choice of 2026-11-22: `mixxx-now-playing` uses `musicindex-tags` at
 musicindex-lib `3b7129a`.
 
 Every criterion is mechanical. No criterion is visual.

@@ -152,127 +152,46 @@ gives the state of each other area.
 
 - [Mixxx producer template unit](plans/mixxx-producer-template-unit.md) — the
   template producer unit, the Mixxx lock, and the setup helper of ADR 0021
-  — Implemented - 2026-11-21. The manual checks are open.
-- [Liquidsoap producer plan](plans/liquidsoap-producer.md) — Ready. Five
-  packets for ADR 0022, ADR 0023 and ADR 0024
-- [Rust now-playing utility plan](plans/rust-now-playing-utility-plan.md) — replace
-  `mixxx-now-playing.py` with a Rust binary that emits V4V track metadata only
-  while a V4V track is playing
-- [MusicIndex live publisher plan](plans/musicindex-live-publisher-plan.md) —
-  standalone systemd service that watches a drop directory for now-playing
-  metadata and publishes live value splits to a MusicIndex relay
-- [Relay lease keepalive phase plan](plans/relay-lease-keepalive.md) — the
-  producer lock, the dead block and the keepalive for ADR 0005, and the order
-  of work with `musicindex-live-relay` ADR 0002
-- [Mixxx MIDI connector phase plan](plans/mixxx-midi-connector.md) — the
-  mapping, the connector in the producer and the package setup for ADR 0006
+  — Implemented. The manual checks are open
+- [Liquidsoap producer plan](plans/liquidsoap-producer.md) — Implemented. The
+  check with a DJ publisher is open
 - [Display path phase plan](plans/display-path.md) — the song file, the
   display link, the producer display output and the publisher display path for
-  ADR 0008
+  ADR 0008. The review of task 004 and the visual check are open
 - [Packaging pass plan](plans/packaging-pass.md) — deferred. The intended
   package behavior, the open packaging gates and the open decisions
-- [Reserved event safety plan](plans/reserved-event-safety.md) — the four
-  packets that keep a reserved event and its token safe, and the interim rules
-  for the operator
+- [Reserved event safety plan](plans/reserved-event-safety.md) — Implemented.
+  The HitIt request is open, so the interim rules for the operator apply
 - [Live value reference shape plan](plans/live-value-reference-shape.md) —
-  Ready. Two packets for ADR 0010
-- [Display album plan](plans/display-album.md) — Ready. One packet for
-  ADR 0013, after relay ADR 0006
+  Implemented. The app checks of ADR 0010 are open
+- [Display album plan](plans/display-album.md) — Implemented. The app check
+  of ADR 0013 is open
 - [Relay applies the stream delay plan](plans/relay-applies-stream-delay.md)
-  — Ready. Two packets for ADR 0011, in one release, after relay ADR 0004
+  — Implemented. The two visual checks of ADR 0011 are open
 
 ## Tasks
 
-Implementation packets for the now-playing plan. Strictly sequential — each
-builds on the previous.
+Each packet below has an open item. Its status line gives the item.
 
-Phase 1 — parity and lifecycle:
-
-- [001 — Crate scaffold and configuration resolution](tasks/rust-now-playing-task-001-scaffold-and-config.md)
-- [002 — Mixxx history source and test harness](tasks/rust-now-playing-task-002-history-source.md)
-- [003 — Tag reading and metadata rendering](tasks/rust-now-playing-task-003-tag-reading.md)
-- [004 — Output sink and file lifecycle](tasks/rust-now-playing-task-004-sink-and-lifecycle.md)
-
-Phase 2 — expiry:
-
-- [005 — Expiry timer](tasks/rust-now-playing-task-005-expiry-timer.md)
-
-Phase 3 — value routes:
-
-- [006 — MusicIndex value-route resolution](tasks/rust-now-playing-task-006-musicindex-resolution.md)
-
-Implementation packets for the live publisher plan. Strictly sequential.
-
-Phase 1 — contract and transform:
-
-- [001 — Crate scaffold, drop-file contract, and ADR](tasks/musicindex-live-publisher-task-001-scaffold-and-contract.md)
-- [002 — Live value transform and payload assembly](tasks/musicindex-live-publisher-task-002-live-value-transform.md)
-
-Phase 2 — watcher:
-
-- [003 — Drop directory watcher and clear semantics](tasks/musicindex-live-publisher-task-003-watcher-and-clear.md)
-
-Phase 3 — publish:
-
-- [004 — Configuration, targets, and token loading](tasks/musicindex-live-publisher-task-004-config-and-targets.md)
-- [005 — Relay client and publish loop](tasks/musicindex-live-publisher-task-005-relay-client.md)
-
-Phase 4 — deploy:
-
-- [006 — Systemd deployment and producer alignment](tasks/musicindex-live-publisher-task-006-deploy-and-alignment.md)
-
-Remediation packets from the 2026-09-04 audit. Independent of each other —
-each can be done alone, but 002, 004, and 005 gate any run against a live relay.
-
-- [001 — Safe atomic write in the producer sink](tasks/audit-fix-task-001-sink-atomic-write.md)
-- [002 — Fresh `blockGuid` per track](tasks/audit-fix-task-002-block-guid-per-track.md)
-- [003 — History query must not skip tracks without locations](tasks/audit-fix-task-003-history-left-join.md)
-- [004 — Drop directory trust checks](tasks/audit-fix-task-004-drop-dir-trust.md)
-- [005 — A fatal publish failure must not fail silently](tasks/audit-fix-task-005-fatal-publish-exit.md)
-- [006 — Compensate for stream latency before publishing](tasks/audit-fix-task-006-stream-delay-compensation.md)
-
-Studio client packets. ADR 0020 governs them after packet a writes it. Studio
-ADR 0110 owns the interface. The task waits for Studio task 073.
-
-- [001 — Start and end a show through Studio](tasks/studio-client-task-001-studio-client.md)
-
-Display path packets. ADR 0008 governs them. They are sequential. Task 004
-needs relay ADR 0003 for a live test.
-
-- [001 — The song file is never deleted](tasks/display-path-task-001-song-file.md)
-- [002 — The display link and the display state](tasks/display-path-task-002-display-link.md)
-- [003 — The producer display output](tasks/display-path-task-003-producer-output.md)
-- [004 — The publisher display path](tasks/display-path-task-004-publisher.md)
-
-Packets for the Mixxx producer template plan. ADR 0021 governs them. Each
-packet needs the one before it.
-
-- [002 — The template unit and the packages](tasks/producer-template-task-002-template-unit-and-packaging.md)
-  — Implemented - 2026-11-21
-- [003 — The setup helper and the migration](tasks/producer-template-task-003-setup-helper-and-migration.md)
-  — Implemented - 2026-11-21
-
-Other packets. Each packet gives its status.
-
-- [Display Task 009: One Display Writer In `now-playing-drop`](tasks/display-task-009-shared-display-writer.md)
-- [Liquidsoap Task 001: The Crate `now-playing-drop`](tasks/liquidsoap-task-001-now-playing-drop-crate.md)
-- [Liquidsoap Task 002: The Producer `liquidsoap-now-playing`](tasks/liquidsoap-task-002-producer.md)
-- [Liquidsoap Task 003: The Publisher Restores Its Block Over A Foreign Dead Block](tasks/liquidsoap-task-003-takeover-read-back.md)
-- [Liquidsoap Task 005: A Payable Block Needs The Two GUIDs](tasks/liquidsoap-task-005-both-guids.md)
-- [Liquidsoap Task 006: The Station Producer Pays Each Chapter Song](tasks/liquidsoap-task-006-chapter-pay.md)
-- [Liquidsoap Task 007: The Chapter Route Lookup And One Route Client](tasks/liquidsoap-task-007-chapter-route-lookup.md)
-- [Liquidsoap Task 010: The Station Producer Writes The Display State](tasks/liquidsoap-task-010-station-display-state.md)
-- [Mixxx Task 008: The Shared Tag Reader With The Podcast Frames](tasks/mixxx-task-008-shared-tag-reader.md)
-- [Relay Title Task 001: The Dead Block Title Setting And The "Artist - Title" Track Title](tasks/relay-title-task-001-dead-block-title-and-song-title.md)
-- [Station Import Task 001: The Binary `station-import`](tasks/station-import-task-001-station-import-binary.md)
-- [Station Import Task 002: The Output Format `mp3`](tasks/station-import-task-002-mp3-output.md)
+- [Audit fix task 001 — Safe atomic write in the producer sink](tasks/audit-fix-task-001-sink-atomic-write.md)
+  — not started
+- [Audit fix task 004 — Drop directory trust checks](tasks/audit-fix-task-004-drop-dir-trust.md)
+  — not started
+- [Display path task 004 — The publisher display path](tasks/display-path-task-004-publisher.md)
+- [Liquidsoap task 003 — The publisher restores its block over a foreign dead block](tasks/liquidsoap-task-003-takeover-read-back.md)
+- [Producer template task 002 — The template unit and the packages](tasks/producer-template-task-002-template-unit-and-packaging.md)
+- [Producer template task 003 — The setup helper and the migration](tasks/producer-template-task-003-setup-helper-and-migration.md)
+- [Relay title task 001 — The dead block title setting and the "artist - title" track title](tasks/relay-title-task-001-dead-block-title-and-song-title.md)
+- [Station import task 001 — The binary `station-import`](tasks/station-import-task-001-station-import-binary.md)
+- [Station import task 002 — The output format `mp3`](tasks/station-import-task-002-mp3-output.md)
+- [Studio client task 001 — Start and end a show through Studio](tasks/studio-client-task-001-studio-client.md)
+  — not started. It waits for Studio task 073. Studio ADR 0110 owns the
+  interface
 
 ## Reviews
 
-- [Rust now-playing review checklist](reviews/rust-now-playing-review-checklist.md)
-- [Now-playing / live publisher audit review](reviews/nowplaying-publisher-audit-review.md) — accuracy, stability, and security audit of both crates at `1dea27f`
-- [Relay lease review checklist](reviews/relay-lease-review-checklist.md)
-- [Mixxx connector review checklist](reviews/mixxx-connector-review-checklist.md)
+- [Now-playing / live publisher audit review](reviews/nowplaying-publisher-audit-review.md)
+  — the audit of 2026-09-04. Findings 1 and 4 are open
 - [Display path review checklist](reviews/display-path-review-checklist.md)
 - [Live value reference shape review checklist](reviews/live-value-reference-shape-review-checklist.md) — open
 - [Relay applies the stream delay review checklist](reviews/relay-applies-stream-delay-review-checklist.md) — open
@@ -403,3 +322,44 @@ Finished plans, reviews and task packets. Read them for history only.
 - [HLS picture task 001 — The station slot text puts the picture in the HLS stream](archive/tasks/hls-picture-task-001-station-slot-text.md)
 - [Liquidsoap task 011 — The station producer asks the route service for a song file](archive/tasks/liquidsoap-task-011-song-route-lookup.md)
 - [Liquidsoap task 012 — The station producer uses the picture file as the artwork fallback](archive/tasks/liquidsoap-task-012-embedded-picture.md)
+- [Rust now-playing utility plan](archive/plans/rust-now-playing-utility-plan.md) — replace
+  `mixxx-now-playing.py` with a Rust binary that emits V4V track metadata only
+  while a V4V track is playing
+- [MusicIndex live publisher plan](archive/plans/musicindex-live-publisher-plan.md) —
+  standalone systemd service that watches a drop directory for now-playing
+  metadata and publishes live value splits to a MusicIndex relay
+- [Relay lease keepalive phase plan](archive/plans/relay-lease-keepalive.md) — the
+  producer lock, the dead block and the keepalive for ADR 0005, and the order
+  of work with `musicindex-live-relay` ADR 0002
+- [Mixxx MIDI connector phase plan](archive/plans/mixxx-midi-connector.md) — the
+  mapping, the connector in the producer and the package setup for ADR 0006
+- [Rust now-playing task 001 — Crate scaffold and configuration resolution](archive/tasks/rust-now-playing-task-001-scaffold-and-config.md)
+- [Rust now-playing task 002 — Mixxx history source and test harness](archive/tasks/rust-now-playing-task-002-history-source.md)
+- [Rust now-playing task 003 — Tag reading and metadata rendering](archive/tasks/rust-now-playing-task-003-tag-reading.md)
+- [Rust now-playing task 004 — Output sink and file lifecycle](archive/tasks/rust-now-playing-task-004-sink-and-lifecycle.md)
+- [Rust now-playing task 005 — Expiry timer](archive/tasks/rust-now-playing-task-005-expiry-timer.md)
+- [Rust now-playing task 006 — MusicIndex value-route resolution](archive/tasks/rust-now-playing-task-006-musicindex-resolution.md)
+- [Live publisher task 001 — Crate scaffold, drop-file contract, and ADR](archive/tasks/musicindex-live-publisher-task-001-scaffold-and-contract.md)
+- [Live publisher task 002 — Live value transform and payload assembly](archive/tasks/musicindex-live-publisher-task-002-live-value-transform.md)
+- [Live publisher task 003 — Drop directory watcher and clear semantics](archive/tasks/musicindex-live-publisher-task-003-watcher-and-clear.md)
+- [Live publisher task 004 — Configuration, targets, and token loading](archive/tasks/musicindex-live-publisher-task-004-config-and-targets.md)
+- [Live publisher task 005 — Relay client and publish loop](archive/tasks/musicindex-live-publisher-task-005-relay-client.md)
+- [Live publisher task 006 — Systemd deployment and producer alignment](archive/tasks/musicindex-live-publisher-task-006-deploy-and-alignment.md)
+- [Audit fix task 002 — Fresh `blockGuid` per track](archive/tasks/audit-fix-task-002-block-guid-per-track.md)
+- [Audit fix task 003 — History query must not skip tracks without locations](archive/tasks/audit-fix-task-003-history-left-join.md)
+- [Audit fix task 005 — A fatal publish failure must not fail silently](archive/tasks/audit-fix-task-005-fatal-publish-exit.md)
+- [Audit fix task 006 — Compensate for stream latency before publishing](archive/tasks/audit-fix-task-006-stream-delay-compensation.md)
+- [Display task 009 — One display writer in `now-playing-drop`](archive/tasks/display-task-009-shared-display-writer.md)
+- [Liquidsoap task 001 — The crate `now-playing-drop`](archive/tasks/liquidsoap-task-001-now-playing-drop-crate.md)
+- [Liquidsoap task 002 — The producer `liquidsoap-now-playing`](archive/tasks/liquidsoap-task-002-producer.md)
+- [Liquidsoap task 005 — A payable block needs the two GUIDs](archive/tasks/liquidsoap-task-005-both-guids.md)
+- [Liquidsoap task 006 — The station producer pays each chapter song](archive/tasks/liquidsoap-task-006-chapter-pay.md)
+- [Liquidsoap task 007 — The chapter route lookup and one route client](archive/tasks/liquidsoap-task-007-chapter-route-lookup.md)
+- [Liquidsoap task 010 — The station producer writes the display state](archive/tasks/liquidsoap-task-010-station-display-state.md)
+- [Mixxx task 008 — The shared tag reader with the podcast frames](archive/tasks/mixxx-task-008-shared-tag-reader.md)
+- [Rust now-playing review checklist](archive/reviews/rust-now-playing-review-checklist.md)
+- [Relay lease review checklist](archive/reviews/relay-lease-review-checklist.md)
+- [Mixxx connector review checklist](archive/reviews/mixxx-connector-review-checklist.md)
+- [Display path task 001 — The song file is never deleted](archive/tasks/display-path-task-001-song-file.md)
+- [Display path task 002 — The display link and the display state](archive/tasks/display-path-task-002-display-link.md)
+- [Display path task 003 — The producer display output](archive/tasks/display-path-task-003-producer-output.md)

@@ -1,5 +1,7 @@
 # Task 005 — Expiry timer
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `mixxx-now-playing/`.
+
 Part of [Rust now-playing utility plan](../plans/rust-now-playing-utility-plan.md), Phase 2.
 
 ## Goal
@@ -9,7 +11,7 @@ after the last track of a set.
 
 ## Files To Inspect
 
-- `docs/plans/rust-now-playing-utility-plan.md` — Metadata lifetime, Phase 2
+- `docs/archive/plans/rust-now-playing-utility-plan.md` — Metadata lifetime, Phase 2
 - Task 003's `TrackTags.duration`
 - Task 004's main loop
 

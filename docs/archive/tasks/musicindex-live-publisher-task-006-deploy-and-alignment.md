@@ -1,5 +1,7 @@
 # Task 006 — Systemd deployment and producer alignment
 
+Status: Implemented, with one change. The unit does not use `LoadCredential=`. Each target reads its token from `token_file`. The status was added on 2026-12-06.
+
 Part of [MusicIndex live publisher plan](../plans/musicindex-live-publisher-plan.md), Phase 4.
 
 ## Goal
@@ -10,7 +12,7 @@ end to end.
 
 ## Files To Inspect
 
-- `docs/plans/musicindex-live-publisher-plan.md` — Service hardening, Phase 4
+- `docs/archive/plans/musicindex-live-publisher-plan.md` — Service hardening, Phase 4
 - `docs/adr/0002-nowplaying-drop-file-contract.md` — task 001's contract
 - `~/build/musicindex-live-relay/systemd/musicindex-live-relay.service` — the hardening template
 - `mixxx-now-playing/src/render.rs` — its JSON output path

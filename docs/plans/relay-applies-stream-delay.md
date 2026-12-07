@@ -1,8 +1,6 @@
 # The Relay Applies The Stream Delay: Phase Plan
 
-Status: Ready - 2026-10-06. This plan does not make rules. ADR 0011 owns
-them. The operator accepted ADR 0011 and `musicindex-live-relay` ADR 0004 on
-2026-10-06.
+Status: Implemented. The two visual checks are open. ADR 0011 owns the rules. The status was corrected on 2026-12-06.
 
 ## Goal
 

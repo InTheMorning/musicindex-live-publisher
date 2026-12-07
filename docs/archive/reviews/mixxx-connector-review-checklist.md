@@ -8,7 +8,7 @@ after task 004.
 Reviewed work:
 
 - `docs/adr/0006-mixxx-midi-connector.md`
-- `docs/plans/mixxx-midi-connector.md`
+- `docs/archive/plans/mixxx-midi-connector.md`
 - `docs/archive/tasks/mixxx-connector-task-001-mapping.md`
 - `docs/archive/tasks/mixxx-connector-task-002-connector-core.md`
 - `docs/archive/tasks/mixxx-connector-task-003-link-and-poll-loop.md`
@@ -69,7 +69,7 @@ Contracts and scope:
 
 ## Manual Checks
 
-Record the result of each check in `docs/plans/mixxx-midi-connector.md`
+Record the result of each check in `docs/archive/plans/mixxx-midi-connector.md`
 §Manual Checks here. A check that did not run is an open gate.
 
 Results on 2026-09-29, with the development setup and Mixxx 2.5.6:

@@ -8,7 +8,7 @@ task 004.
 Reviewed work:
 
 - `docs/archive/adr/0005-producer-liveness-and-dead-block.md`
-- `docs/plans/relay-lease-keepalive.md`
+- `docs/archive/plans/relay-lease-keepalive.md`
 - `docs/archive/tasks/relay-lease-task-001-producer-lock-and-expiry-max.md`
 - `docs/archive/tasks/relay-lease-task-002-dead-block.md`
 - `docs/archive/tasks/relay-lease-task-003-producer-liveness.md`

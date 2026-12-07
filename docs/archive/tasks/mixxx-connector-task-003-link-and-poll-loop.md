@@ -3,7 +3,7 @@
 Status: Implemented - 2026-09-29. See §Review Result.
 
 The acceptance criteria are mechanical. The live checks are in
-`docs/plans/mixxx-midi-connector.md` §Manual Checks, and the review records
+`docs/archive/plans/mixxx-midi-connector.md` §Manual Checks, and the review records
 them.
 
 ## Goal
@@ -253,5 +253,5 @@ The implementation has two deviations. The review accepts both:
   the test result would otherwise depend on Mixxx.
 
 Each payment rule was broken on purpose, and a test failed each time. The
-manual checks in `docs/plans/mixxx-midi-connector.md` did not run. That gate
+manual checks in `docs/archive/plans/mixxx-midi-connector.md` did not run. That gate
 is open.

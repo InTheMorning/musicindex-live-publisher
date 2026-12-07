@@ -1,5 +1,7 @@
 # Task 002 — Live value transform and payload assembly
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `src/`.
+
 Part of [MusicIndex live publisher plan](../plans/musicindex-live-publisher-plan.md), Phase 1.
 
 ## Goal
@@ -11,7 +13,7 @@ This is the substance of the project. Get it exactly right.
 
 ## Files To Inspect
 
-- `docs/plans/musicindex-live-publisher-plan.md` — Transform, Verified payload semantics
+- `docs/archive/plans/musicindex-live-publisher-plan.md` — Transform, Verified payload semantics
 - `~/build/musicindex-live-relay/hgh-example-2.json` and `hgh-example-3.json` — the two `type: "music"` reference payloads
 - `~/build/musicindex-live-relay/README.md` — the wrapped-versus-direct discrimination rule
 - Task 001's `DropFile`

@@ -1,6 +1,6 @@
 # Liquidsoap Task 006: The Station Producer Pays Each Chapter Song
 
-Status: Ready - 2026-11-22. ADR 0025 and its §The Chapter Route Lookup are accepted.
+Status: Implemented - 2026-11-22 (commit `431512e`). The status was corrected on 2026-12-06.
 
 Every criterion is mechanical. No criterion is visual.
 

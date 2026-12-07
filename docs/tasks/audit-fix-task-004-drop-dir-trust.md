@@ -1,5 +1,7 @@
 # Audit Fix 004 — Drop Directory Trust Checks
 
+Status: Ready. Not started. Finding 4 of the audit review is open. The status was added on 2026-12-06.
+
 Remediates finding 4 of the
 [audit review](../reviews/nowplaying-publisher-audit-review.md).
 

@@ -1,7 +1,9 @@
 # Audit Fix 006 — Compensate for Stream Latency Before Publishing
 
+Status: Superseded by ADR 0011. The relay applies the stream delay. The status was added on 2026-12-06.
+
 Remediates finding 6 of the
-[audit review](../reviews/nowplaying-publisher-audit-review.md).
+[audit review](../../reviews/nowplaying-publisher-audit-review.md).
 
 ## Goal
 

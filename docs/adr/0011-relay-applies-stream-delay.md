@@ -186,7 +186,7 @@ Negative and risks:
 - `docs/archive/adr/0005-producer-liveness-and-dead-block.md`
 - `docs/adr/0008-display-path.md`
 - `docs/adr/0009-hls-track-metadata.md`
-- `docs/tasks/audit-fix-task-006-stream-delay-compensation.md`
+- `docs/archive/tasks/audit-fix-task-006-stream-delay-compensation.md`
 - `musicindex-live-relay`: `docs/adr/0004-listener-timeline-delay.md`
 - `musicindex-live-relay`: `docs/interoperability.md`
 - `citizenradio`: `docs/adr/0011-icy-sync-of-the-relay-display.md`

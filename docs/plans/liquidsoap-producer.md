@@ -1,6 +1,6 @@
 # A Producer For Liquidsoap And A DJ Takeover: Phase Plan
 
-Status: Ready 2026-11-21. The operator accepted ADR 0022, ADR 0023 and ADR 0024 on 2026-11-21. This plan does not make rules. ADR 0022, ADR 0023 and ADR 0024 own them.
+Status: Implemented. The check with a DJ publisher is open. ADR 0041, ADR 0023 and ADR 0024 own the rules. The status was corrected on 2026-12-06.
 
 ## Goal
 

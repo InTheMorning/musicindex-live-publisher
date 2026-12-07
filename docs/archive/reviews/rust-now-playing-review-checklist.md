@@ -1,7 +1,7 @@
 # Rust now-playing review checklist
 
 Use this checklist for the final diff against
-[ADR 0001](../adr/0001-rust-now-playing-lifecycle.md), the
+[ADR 0001](../../adr/0001-rust-now-playing-lifecycle.md), the
 [phase plan](../plans/rust-now-playing-utility-plan.md), and the six task
 packets under `docs/tasks/`.
 

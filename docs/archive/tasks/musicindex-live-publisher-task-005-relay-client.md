@@ -1,5 +1,7 @@
 # Task 005 — Relay client and publish loop
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `src/`.
+
 Part of [MusicIndex live publisher plan](../plans/musicindex-live-publisher-plan.md), Phase 3.
 
 ## Goal
@@ -10,7 +12,7 @@ item.
 
 ## Files To Inspect
 
-- `docs/plans/musicindex-live-publisher-plan.md` — Output: publishing
+- `docs/archive/plans/musicindex-live-publisher-plan.md` — Output: publishing
 - `~/build/musicindex-live-relay/README.md` — status codes, body-form discrimination, token issuance
 - `~/build/v4vmm/src/api.rs:581` — `publish_live_metadata_with_token`, the existing client for reference
 - Tasks 002, 003 and 004 output

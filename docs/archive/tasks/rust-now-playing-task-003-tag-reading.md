@@ -1,5 +1,7 @@
 # Task 003 — Tag reading and metadata rendering
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `mixxx-now-playing/`.
+
 Part of [Rust now-playing utility plan](../plans/rust-now-playing-utility-plan.md), Phase 1.
 
 ## Goal
@@ -10,7 +12,7 @@ duration, which task 005 needs.
 
 ## Files To Inspect
 
-- `docs/plans/rust-now-playing-utility-plan.md` — Metadata file format
+- `docs/archive/plans/rust-now-playing-utility-plan.md` — Metadata file format
 - `~/build/v4vmm/src/metadata.rs:3395` — `id3_frame_hint()`, source of the tag vocabulary
 - `~/build/v4vmm/src/api.rs:238` — `PaymentRoute` shape
 

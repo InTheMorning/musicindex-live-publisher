@@ -1,5 +1,7 @@
 # Task 001 — Crate scaffold and configuration resolution
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `mixxx-now-playing/`.
+
 Part of [Rust now-playing utility plan](../plans/rust-now-playing-utility-plan.md), Phase 1.
 
 ## Goal
@@ -10,7 +12,7 @@ reading, no output files yet.
 
 ## Files To Inspect
 
-- `docs/plans/rust-now-playing-utility-plan.md` — Target State, Concern 2
+- `docs/archive/plans/rust-now-playing-utility-plan.md` — Target State, Concern 2
 - `~/build/v4vmm/src/config.rs:248` — `config_path()`, the `~/.config/v4vmm/config.toml` location
 - `~/build/v4vmm/src/config.rs:469` — `default_music_dir()`, confirms `~/V4Vmusic`
 - `~/build/v4vmm/src/api.rs:7` — `DEFAULT_BASE_URL`

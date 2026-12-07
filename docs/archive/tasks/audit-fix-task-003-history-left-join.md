@@ -1,7 +1,9 @@
 # Audit Fix 003 — History Query Must Not Skip Tracks Without Locations
 
+Status: Implemented. The status was added on 2026-12-06.
+
 Remediates finding 3 of the
-[audit review](../reviews/nowplaying-publisher-audit-review.md).
+[audit review](../../reviews/nowplaying-publisher-audit-review.md).
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Liquidsoap Task 005: A Payable Block Needs The Two GUIDs
 
-Status: Ready - 2026-11-21. It starts after tasks 001 and 003.
+Status: Implemented - 2026-11-21 (commit `68adce4`). The status was corrected on 2026-12-06.
 
 Every criterion is mechanical.
 

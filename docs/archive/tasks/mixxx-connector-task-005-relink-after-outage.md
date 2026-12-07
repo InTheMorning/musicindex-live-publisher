@@ -135,7 +135,7 @@ Also:
 - `Cargo.lock` does not change.
 
 Visual. A person checks this with Mixxx and the development setup in
-`docs/plans/mixxx-midi-connector.md`. Copy the new mapping to
+`docs/archive/plans/mixxx-midi-connector.md`. Copy the new mapping to
 `~/.mixxx/controllers/` and restart Mixxx first:
 
 - Repeat manual check 4. When the mapping is enabled again, the drop file

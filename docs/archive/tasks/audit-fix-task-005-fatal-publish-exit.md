@@ -1,7 +1,9 @@
 # Audit Fix 005 — A Fatal Publish Failure Must Not Fail Silently
 
+Status: Implemented. The status was added on 2026-12-06.
+
 Remediates finding 5 of the
-[audit review](../reviews/nowplaying-publisher-audit-review.md).
+[audit review](../../reviews/nowplaying-publisher-audit-review.md).
 
 ## Goal
 

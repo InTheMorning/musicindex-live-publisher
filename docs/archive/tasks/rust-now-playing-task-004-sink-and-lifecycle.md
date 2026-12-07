@@ -1,5 +1,7 @@
 # Task 004 — Output sink and file lifecycle
 
+Status: Implemented. The status was added on 2026-12-06 from the code in `mixxx-now-playing/`.
+
 Part of [Rust now-playing utility plan](../plans/rust-now-playing-utility-plan.md), Phase 1.
 
 ## Goal
@@ -9,7 +11,7 @@ metadata file exist only while a V4V track is playing. This completes Phase 1.
 
 ## Files To Inspect
 
-- `docs/plans/rust-now-playing-utility-plan.md` — Concern 3, Phase 1
+- `docs/archive/plans/rust-now-playing-utility-plan.md` — Concern 3, Phase 1
 - `scripts/mixxx-now-playing.sh` — the exact now-playing line format to match
 - Task 001–003 output
 
