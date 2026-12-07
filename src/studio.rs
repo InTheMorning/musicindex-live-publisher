@@ -285,7 +285,7 @@ impl StatusFile<'_> {
 }
 
 fn is_draft_refusal(error: &Error) -> bool {
-    matches!(error, Error::Other { status: 409, code } if code == "draft_open")
+    matches!(error, Error::DraftWithChanges)
 }
 
 fn write_error_code(error: &Error) -> &str {

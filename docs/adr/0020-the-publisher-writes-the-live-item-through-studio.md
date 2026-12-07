@@ -7,6 +7,8 @@
   "HitIt runs studio end" for item 6.
 - Operator choice, 2026-12-07, relayed by the orchestrator: item 1 pins the crate by the pushed commit `fb510ee`,
   not by a tag. The operator does each push and each tag.
+- Operator choice, 2026-12-07, relayed by the orchestrator: item 1 moves the pin to `b3e0ab2`, which the operator
+  pushed. Item 7 uses `Error::DraftWithChanges`.
 - Operator choice, 2026-12-07, relayed by the orchestrator: item 7. A feed draft with changes is a wait, not a
   stop.
 - Revised: 2026-12-07, packet b. The CLI has no `--instance` option, so each command takes `--config PATH`, and
@@ -53,7 +55,8 @@ Each item is the recommendation of the main session. The operator accepted each 
 
 ### 1. The Dependency
 
-The publisher depends on `studio-app-client` through a pushed commit of the Studio repository, `fb510ee`.
+The publisher depends on `studio-app-client` through a pushed commit of the Studio repository, `b3e0ab2`.
+`b3e0ab2` holds `fb510ee` and adds `Error::DraftWithChanges` (item 7).
 `Cargo.toml` pins that commit with `rev`. A change to a different commit is a change to this item. AGENTS.md
 §Neighbors names this dependency.
 
@@ -128,9 +131,8 @@ start and to the writes of `studio end`:
   the draft of this feed in Studio". Studio saves each edit of a draft automatically, and a saved draft with
   changes also stops a granted write. Only a write or a discard of the draft ends the refusal.
 
-`studio-app-client` at `fb510ee` gives this answer as `Error::Other` with the status 409 and the code `draft_open`.
-musicindex-studio `b3e0ab2` adds `Error::DraftWithChanges` for it (Studio ADR 0110 item 28). After the operator
-pushes that commit, the pin of item 1 moves to it, and the publisher uses the named error.
+`studio-app-client` at `b3e0ab2` gives this answer as `Error::DraftWithChanges` (Studio ADR 0110 item 28). The
+publisher uses that error. The status file keeps the code `draft_open`.
 
 ### 8. The Status File
 
