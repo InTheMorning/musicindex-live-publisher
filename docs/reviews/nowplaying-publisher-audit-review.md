@@ -121,7 +121,7 @@ a startup error.
 
 Fix packet: [audit-fix-task-005](../archive/tasks/audit-fix-task-005-fatal-publish-exit.md).
 
-### 6. Stream latency is never compensated, so every block flips early — OPEN
+### 6. Stream latency is never compensated, so every block flips early — FIXED
 
 The publisher emits at wall-clock track-change time. Listeners hear the track
 several seconds later. Nothing in the chain closes that gap: grep for
@@ -168,6 +168,10 @@ scope entirely. Curiohoster does keep a broadcast clock: in example 3 of
 1723.151 s.
 
 Fix packet: [audit-fix-task-006](../archive/tasks/audit-fix-task-006-stream-delay-compensation.md).
+
+Status, 2026-12-06: [ADR 0011](../adr/0011-relay-applies-stream-delay.md)
+replaces this fix packet. The publisher sends each block at once with
+`Listener-Delay-Secs`, and the relay applies the delay.
 
 ## Optional Improvements
 
