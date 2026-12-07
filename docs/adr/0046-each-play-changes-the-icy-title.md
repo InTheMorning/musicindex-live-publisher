@@ -221,7 +221,7 @@ These changes go in the commit that accepts this record:
 
 - ADR 0009 gets a "Changed by" line for this record. This is its third line, so the next change of ADR 0009 writes
   one current decision for the area.
-- `docs/plans/hls-track-metadata.md` moves to the archive. Its tagger packets have no current decision.
+- `docs/archive/plans/hls-track-metadata.md` moves to the archive. Its tagger packets have no current decision.
 - `docs/runbooks/mixxx-vps-log.md` item V4 gets the status "Withdrawn".
 - `docs/architecture/broadcast-chain-boundaries.md`, `docs/README.md` and `AGENTS.md` lose the tagger and the new
   repository.

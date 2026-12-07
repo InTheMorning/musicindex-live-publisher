@@ -9,9 +9,9 @@ Merge recommendation: merge.
 ## Reviewed Artifacts
 
 - `docs/adr/0004-publisher-control-cli.md`
-- `docs/plans/publisher-control-cli-phase-plan.md`
-- `docs/tasks/control-surface-task-001-target-management.md`
-- `docs/tasks/control-surface-task-002-machine-readable-cli.md`
+- `docs/archive/plans/publisher-control-cli-phase-plan.md`
+- `docs/archive/tasks/control-surface-task-001-target-management.md`
+- `docs/archive/tasks/control-surface-task-002-machine-readable-cli.md`
 - Commit `a5b434e`: target management commands
 - Commit `459854c`: machine-readable CLI surface
 

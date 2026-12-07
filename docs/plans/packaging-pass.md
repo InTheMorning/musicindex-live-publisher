@@ -137,6 +137,6 @@ Visual. A person checks these on a test computer:
 
 - `docs/adr/0006-mixxx-midi-connector.md`
 - `docs/plans/mixxx-midi-connector.md`
-- `docs/tasks/mixxx-connector-task-004-packaging-and-setup.md`
+- `docs/archive/tasks/mixxx-connector-task-004-packaging-and-setup.md`
 - `docs/runbooks/musicindex-live-publisher-arch-package.md`
 - `docs/runbooks/musicindex-live-publisher-configuration.md` §MIDI Connector

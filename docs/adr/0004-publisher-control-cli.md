@@ -5,7 +5,7 @@ Date: 2026-09-07
 
 Implemented 2026-09-07: control surface tasks 001 and 002 landed. The
 implementation review is
-`docs/reviews/publisher-control-cli-implementation-review.md`.
+`docs/archive/reviews/publisher-control-cli-implementation-review.md`.
 
 - Changed by: ADR 0005, 2026-09-27.
 
@@ -119,8 +119,8 @@ Negative and risks:
 
 ## References
 
-- `docs/plans/publisher-control-cli-phase-plan.md`
-- `docs/tasks/control-surface-task-001-target-management.md`
-- `docs/tasks/control-surface-task-002-machine-readable-cli.md`
+- `docs/archive/plans/publisher-control-cli-phase-plan.md`
+- `docs/archive/tasks/control-surface-task-001-target-management.md`
+- `docs/archive/tasks/control-surface-task-002-machine-readable-cli.md`
 - `docs/architecture/broadcast-chain-boundaries.md`
 - `v4vmm`: `docs/adr/0059-broadcast-control-surface.md`

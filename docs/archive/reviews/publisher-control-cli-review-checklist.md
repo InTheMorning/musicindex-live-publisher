@@ -7,9 +7,9 @@ Use this checklist after both control-surface task packets land.
 Reviewed work:
 
 - `docs/adr/0004-publisher-control-cli.md`
-- `docs/plans/publisher-control-cli-phase-plan.md`
-- `docs/tasks/control-surface-task-001-target-management.md`
-- `docs/tasks/control-surface-task-002-machine-readable-cli.md`
+- `docs/archive/plans/publisher-control-cli-phase-plan.md`
+- `docs/archive/tasks/control-surface-task-001-target-management.md`
+- `docs/archive/tasks/control-surface-task-002-machine-readable-cli.md`
 - The implementation diff for both packets
 
 ## Required Checks
@@ -52,4 +52,4 @@ Merge recommendation:
 
 Review artifact:
 
-- `docs/reviews/publisher-control-cli-implementation-review.md`
+- `docs/archive/reviews/publisher-control-cli-implementation-review.md`

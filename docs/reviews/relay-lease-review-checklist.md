@@ -9,10 +9,10 @@ Reviewed work:
 
 - `docs/archive/adr/0005-producer-liveness-and-dead-block.md`
 - `docs/plans/relay-lease-keepalive.md`
-- `docs/tasks/relay-lease-task-001-producer-lock-and-expiry-max.md`
-- `docs/tasks/relay-lease-task-002-dead-block.md`
-- `docs/tasks/relay-lease-task-003-producer-liveness.md`
-- `docs/tasks/relay-lease-task-004-keepalive.md`
+- `docs/archive/tasks/relay-lease-task-001-producer-lock-and-expiry-max.md`
+- `docs/archive/tasks/relay-lease-task-002-dead-block.md`
+- `docs/archive/tasks/relay-lease-task-003-producer-liveness.md`
+- `docs/archive/tasks/relay-lease-task-004-keepalive.md`
 - The implementation diff for each packet
 
 ## Required Checks

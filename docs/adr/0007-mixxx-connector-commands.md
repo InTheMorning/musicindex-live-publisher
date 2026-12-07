@@ -6,7 +6,7 @@ Date: 2026-09-30
 - Changes: ADR 0006 items: §Protocol, the non-goal about commands.
 
 Implemented 2026-10-01: connector task 006 is merged, and its visual checks
-with Mixxx passed. See `docs/tasks/mixxx-connector-task-006-commands.md`
+with Mixxx passed. See `docs/archive/tasks/mixxx-connector-task-006-commands.md`
 §Review Result. The package install of the mapping and the binary belongs to
 `docs/plans/packaging-pass.md`.
 

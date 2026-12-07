@@ -142,7 +142,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0006-mixxx-midi-connector.md
-- docs/tasks/mixxx-connector-task-002-connector-core.md
+- docs/archive/tasks/mixxx-connector-task-002-connector-core.md
 - mixxx-now-playing/src/lib.rs
 - mixxx-now-playing/src/lock.rs
 

@@ -48,8 +48,8 @@ The pairing itself has packets already:
 - `musicindex-live-relay`:
   `docs/tasks/display-pairing-task-001-song-line-and-value.md` (relay ADR
   0005).
-- [Display pairing task 001](../../tasks/display-pairing-task-001-display-json-v2.md)
-  and [task 002](../../tasks/display-pairing-task-002-pairing.md) (ADR 0012).
+- [Display pairing task 001](../tasks/display-pairing-task-001-display-json-v2.md)
+  and [task 002](../tasks/display-pairing-task-002-pairing.md) (ADR 0012).
 
 The tagger packets go into the new repository when it exists.
 

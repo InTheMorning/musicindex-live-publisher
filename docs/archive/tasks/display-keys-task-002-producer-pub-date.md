@@ -47,7 +47,7 @@ for task 003. The Mixxx producer writes no key of the two.
 
 | Component | Status | Location | Reason |
 | --- | --- | --- | --- |
-| Day rule | reuse | /home/citizen/build/musicindex-live-publisher/docs/tasks/display-keys-task-001-crate-and-publisher.md | `pub_day` in `display-keys/src/lib.rs`, which task 001 makes. |
+| Day rule | reuse | /home/citizen/build/musicindex-live-publisher/docs/archive/tasks/display-keys-task-001-crate-and-publisher.md | `pub_day` in `display-keys/src/lib.rs`, which task 001 makes. |
 | Display writer | extend | /home/citizen/build/musicindex-live-publisher/now-playing-drop/src/display.rs | `ShownTrack` and `TrackJson` get the two keys. ADR 0041 names one display writer. |
 | State file | extend | /home/citizen/build/musicindex-live-publisher/liquidsoap-now-playing/src/state.rs | `StateFile` gets the optional field. |
 | Slot text | extend | /home/citizen/build/musicindex-live-publisher/liquidsoap/musicindex-state.liq | `musicindex_write` gets one line. |

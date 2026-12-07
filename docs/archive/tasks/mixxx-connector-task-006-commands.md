@@ -179,7 +179,7 @@ Implement only this task. Do not redesign the architecture.
 Read:
 - docs/adr/0007-mixxx-connector-commands.md
 - docs/adr/0006-mixxx-midi-connector.md (§Transport, §Protocol)
-- docs/tasks/mixxx-connector-task-006-commands.md
+- docs/archive/tasks/mixxx-connector-task-006-commands.md
 - mixxx/MusicIndex-V4V-Connector.midi.xml, mixxx/MusicIndex-V4V-Connector.js, mixxx/tests/connector.test.js
 - mixxx-now-playing/src/connector/ (all), mixxx-now-playing/src/main.rs, mixxx-now-playing/src/cli.rs
 

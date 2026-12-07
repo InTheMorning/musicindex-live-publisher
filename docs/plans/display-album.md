@@ -14,7 +14,7 @@ row. The publisher sends it as `album` in the display state.
 
 ## Sequence
 
-1. [Task 001](../tasks/display-album-task-001-display-json-v3.md): the
+1. [Task 001](../archive/tasks/display-album-task-001-display-json-v3.md): the
    producer, the publisher and their tests, in one release.
 
 ## Schema And API

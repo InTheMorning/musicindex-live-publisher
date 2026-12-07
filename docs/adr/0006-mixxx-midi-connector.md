@@ -543,7 +543,7 @@ Negative and risks:
   Before Acceptance.
 - `docs/runbooks/musicindex-live-publisher-configuration.md`: add the operator
   setup for the V4V card and the Mixxx controller. The packaging task
-  `docs/tasks/mixxx-connector-task-004-packaging-and-setup.md` owns this
+  `docs/archive/tasks/mixxx-connector-task-004-packaging-and-setup.md` owns this
   change.
 
 ## Non-Goals

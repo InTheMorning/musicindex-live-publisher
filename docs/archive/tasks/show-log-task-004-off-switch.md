@@ -102,7 +102,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0017-show-log.md
-- docs/tasks/show-log-task-004-off-switch.md
+- docs/archive/tasks/show-log-task-004-off-switch.md
 - AGENTS.md
 - src/config.rs, src/main.rs, tests/config.rs
 - README.md, docs/runbooks/musicindex-live-publisher-configuration.md

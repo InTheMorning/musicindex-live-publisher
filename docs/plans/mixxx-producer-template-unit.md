@@ -22,7 +22,7 @@ Status: Implemented 2026-11-21. The manual checks are open. The operator accepte
 
 | Phase | Task | Depends on |
 | --- | --- | --- |
-| 1 | `docs/tasks/producer-template-task-001-instance-and-mixxx-lock.md` | ADR 0021 |
+| 1 | `docs/archive/tasks/producer-template-task-001-instance-and-mixxx-lock.md` | ADR 0021 |
 | 2 | `docs/tasks/producer-template-task-002-template-unit-and-packaging.md` | Task 001 |
 | 3 | `docs/tasks/producer-template-task-003-setup-helper-and-migration.md` | Task 002 |
 

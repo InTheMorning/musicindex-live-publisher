@@ -17,7 +17,7 @@ publish, by the order of the worker channel.
 - `docs/adr/0011-relay-applies-stream-delay.md` (each section)
 - `docs/archive/adr/0005-producer-liveness-and-dead-block.md` (§Invariants)
 - `docs/adr/0008-display-path.md` (§The Publisher)
-- `docs/tasks/relay-delay-task-001-delay-header.md`
+- `docs/archive/tasks/relay-delay-task-001-delay-header.md`
 - `src/main.rs`: `run_watch_loop`, `update_producer_state`, `emit_items`,
   `missing_transitions_for_released`, `next_wakeup`, and the tests that build
   a `PublishSchedule`
@@ -127,7 +127,7 @@ Read:
 - docs/adr/0011-relay-applies-stream-delay.md
 - docs/archive/adr/0005-producer-liveness-and-dead-block.md
 - docs/adr/0008-display-path.md
-- docs/tasks/relay-delay-task-002-send-at-once.md
+- docs/archive/tasks/relay-delay-task-002-send-at-once.md
 - src/main.rs, src/display.rs, src/schedule.rs, src/relay.rs, src/lib.rs
 - tests/schedule.rs
 - README.md, docs/runbooks/musicindex-live-publisher-configuration.md, packaging/arch/musicindex-live-publisher.example.toml

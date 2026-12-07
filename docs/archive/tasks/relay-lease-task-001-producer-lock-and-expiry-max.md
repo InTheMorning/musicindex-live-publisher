@@ -126,7 +126,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/archive/adr/0005-producer-liveness-and-dead-block.md
-- docs/tasks/relay-lease-task-001-producer-lock-and-expiry-max.md
+- docs/archive/tasks/relay-lease-task-001-producer-lock-and-expiry-max.md
 - docs/adr/0002-nowplaying-drop-file-contract.md
 - mixxx-now-playing/src/main.rs
 - mixxx-now-playing/src/cli.rs

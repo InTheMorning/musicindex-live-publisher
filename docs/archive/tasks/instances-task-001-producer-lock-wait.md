@@ -100,8 +100,8 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0016-instances-events-and-producer-lock.md
-- docs/plans/instances-and-producer-lock.md
-- docs/tasks/instances-task-001-producer-lock-wait.md
+- docs/archive/plans/instances-and-producer-lock.md
+- docs/archive/tasks/instances-task-001-producer-lock-wait.md
 - AGENTS.md
 - mixxx-now-playing/src/lock.rs, mixxx-now-playing/src/main.rs, src/liveness.rs
 

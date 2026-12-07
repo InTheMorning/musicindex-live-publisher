@@ -9,10 +9,10 @@ Reviewed work:
 
 - `docs/adr/0006-mixxx-midi-connector.md`
 - `docs/plans/mixxx-midi-connector.md`
-- `docs/tasks/mixxx-connector-task-001-mapping.md`
-- `docs/tasks/mixxx-connector-task-002-connector-core.md`
-- `docs/tasks/mixxx-connector-task-003-link-and-poll-loop.md`
-- `docs/tasks/mixxx-connector-task-004-packaging-and-setup.md`
+- `docs/archive/tasks/mixxx-connector-task-001-mapping.md`
+- `docs/archive/tasks/mixxx-connector-task-002-connector-core.md`
+- `docs/archive/tasks/mixxx-connector-task-003-link-and-poll-loop.md`
+- `docs/archive/tasks/mixxx-connector-task-004-packaging-and-setup.md`
 - The implementation diff for each packet
 
 ## Required Checks

@@ -135,8 +135,8 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0016-instances-events-and-producer-lock.md
-- docs/plans/instances-and-producer-lock.md
-- docs/tasks/instances-task-002-event-ownership-checks.md
+- docs/archive/plans/instances-and-producer-lock.md
+- docs/archive/tasks/instances-task-002-event-ownership-checks.md
 - AGENTS.md
 - src/config.rs, src/main.rs, tests/config.rs, systemd/musicindex-live-publisher@.service
 - docs/runbooks/musicindex-live-publisher-configuration.md

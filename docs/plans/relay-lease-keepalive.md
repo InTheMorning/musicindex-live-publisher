@@ -122,10 +122,10 @@ migrates stored data, so no rollback needs a data step.
 
 ## Tasks
 
-- `docs/tasks/relay-lease-task-001-producer-lock-and-expiry-max.md`
-- `docs/tasks/relay-lease-task-002-dead-block.md`
-- `docs/tasks/relay-lease-task-003-producer-liveness.md`
-- `docs/tasks/relay-lease-task-004-keepalive.md`
+- `docs/archive/tasks/relay-lease-task-001-producer-lock-and-expiry-max.md`
+- `docs/archive/tasks/relay-lease-task-002-dead-block.md`
+- `docs/archive/tasks/relay-lease-task-003-producer-liveness.md`
+- `docs/archive/tasks/relay-lease-task-004-keepalive.md`
 - `docs/reviews/relay-lease-review-checklist.md`
 
 ## Later Decisions

@@ -144,7 +144,7 @@ Implement only this task. Do not redesign the architecture.
 Read:
 - docs/adr/0006-mixxx-midi-connector.md
 - docs/plans/mixxx-midi-connector.md
-- docs/tasks/mixxx-connector-task-004-packaging-and-setup.md
+- docs/archive/tasks/mixxx-connector-task-004-packaging-and-setup.md
 - packaging/arch/PKGBUILD
 - packaging/arch/musicindex-live-publisher.install
 - systemd/mixxx-now-playing.service

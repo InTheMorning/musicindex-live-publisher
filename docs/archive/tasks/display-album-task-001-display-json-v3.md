@@ -110,7 +110,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0013-display-album.md
-- docs/tasks/display-album-task-001-display-json-v3.md
+- docs/archive/tasks/display-album-task-001-display-json-v3.md
 - mixxx-now-playing/src/connector/link.rs, main.rs, display.rs, history.rs
 - mixxx-now-playing/tests/lifecycle.rs
 - src/display.rs

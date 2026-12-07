@@ -95,7 +95,7 @@ worker stops the keepalive, so the relay ends the lease.
 
 - `docs/adr/0029-producer-liveness-dead-block-and-remote-value-title.md` §The Dead Block and §Publisher Behavior
 - `docs/adr/0033-the-dead-block-has-one-unreachable-destination.md`
-- `docs/tasks/publish-order-task-001-retry-and-dropped-payload.md`
+- `docs/archive/tasks/publish-order-task-001-retry-and-dropped-payload.md`
 - `src/relay.rs`: `RelayTarget`, `run_publish`, `run_keepalive`, `republish_last_accepted`, `publish_worker`
 - `src/livevalue.rs`: `dead_payload`, `is_dead_block`
 - `src/watcher.rs`: `dead_payload_with_log`, `fresh_guid`

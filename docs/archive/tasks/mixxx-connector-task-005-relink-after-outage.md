@@ -169,7 +169,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0006-mixxx-midi-connector.md
-- docs/tasks/mixxx-connector-task-005-relink-after-outage.md
+- docs/archive/tasks/mixxx-connector-task-005-relink-after-outage.md
 - mixxx/MusicIndex-V4V-Connector.js, mixxx/tests/connector.test.js
 - mixxx-now-playing/src/connector/state.rs, link.rs, mod.rs
 - mixxx-now-playing/src/main.rs

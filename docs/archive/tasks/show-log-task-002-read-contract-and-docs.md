@@ -14,7 +14,7 @@ surface. This is the half `v4vmm` builds against.
 ## Files To Inspect
 
 - `docs/adr/0003-show-log-contract.md`
-- `docs/tasks/show-log-task-001-log-writer.md`
+- `docs/archive/tasks/show-log-task-001-log-writer.md`
 - `src/showlog.rs`
 - `docs/architecture/broadcast-chain-boundaries.md`
 - `docs/runbooks/musicindex-live-publisher-configuration.md`

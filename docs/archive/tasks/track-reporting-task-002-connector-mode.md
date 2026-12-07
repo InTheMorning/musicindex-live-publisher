@@ -108,7 +108,7 @@ Implement only this task. Do not redesign the architecture.
 Read:
 - docs/adr/0014-one-assembler-and-track-reporting.md
 - docs/adr/0006-mixxx-midi-connector.md
-- docs/tasks/track-reporting-task-002-connector-mode.md
+- docs/archive/tasks/track-reporting-task-002-connector-mode.md
 - mixxx-now-playing/src/connector/link.rs, main.rs
 
 Goal:

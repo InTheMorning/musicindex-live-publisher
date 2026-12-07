@@ -28,7 +28,7 @@ migration of ADR 0021 §Migration with `--migrate-units`.
 - `scripts/setup-mixxx-musicindex.sh`
 - `tests/setup_helper.rs`
 - `systemd/mixxx-now-playing@.service`, `systemd/musicindex-live-publisher@.service` (task 002)
-- `docs/tasks/reserved-safety-task-003-setup-keeps-event.md`, `docs/tasks/reserved-safety-task-004-setup-display.md`
+- `docs/archive/tasks/reserved-safety-task-003-setup-keeps-event.md`, `docs/archive/tasks/reserved-safety-task-004-setup-display.md`
 
 ## Files Likely To Change
 

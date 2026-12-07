@@ -5,7 +5,7 @@
 Implemented - 2026-09-07.
 
 The implementation review is
-`docs/reviews/publisher-control-cli-implementation-review.md`.
+`docs/archive/reviews/publisher-control-cli-implementation-review.md`.
 
 ## Goal
 
@@ -94,6 +94,6 @@ in place.
 ## References
 
 - `docs/adr/0004-publisher-control-cli.md`
-- `docs/tasks/control-surface-task-001-target-management.md`
-- `docs/tasks/control-surface-task-002-machine-readable-cli.md`
+- `docs/archive/tasks/control-surface-task-001-target-management.md`
+- `docs/archive/tasks/control-surface-task-002-machine-readable-cli.md`
 - `v4vmm`: `docs/plans/broadcast-chain-delivery-order.md`

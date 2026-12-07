@@ -17,7 +17,7 @@ again. At startup, the publisher publishes one block for each target.
 
 - `docs/archive/adr/0005-producer-liveness-and-dead-block.md` (§The Producer Lock and
   §Publisher Behavior)
-- `docs/tasks/relay-lease-task-001-producer-lock-and-expiry-max.md` (the lock
+- `docs/archive/tasks/relay-lease-task-001-producer-lock-and-expiry-max.md` (the lock
   path and the lock kind)
 - `src/main.rs` (`run_watch_loop`, `next_wakeup`, the startup call to
   `initial_payloads`, `HEALTH_CHECK_INTERVAL`)
@@ -125,7 +125,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/archive/adr/0005-producer-liveness-and-dead-block.md
-- docs/tasks/relay-lease-task-003-producer-liveness.md
+- docs/archive/tasks/relay-lease-task-003-producer-liveness.md
 - src/main.rs
 - src/watcher.rs
 - src/lib.rs

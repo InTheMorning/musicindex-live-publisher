@@ -135,8 +135,8 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0017-show-log.md
-- docs/plans/show-log.md
-- docs/tasks/show-log-task-002-track-and-clear-entries.md
+- docs/archive/plans/show-log.md
+- docs/archive/tasks/show-log-task-002-track-and-clear-entries.md
 - AGENTS.md
 - src/showlog.rs, src/watcher.rs, src/livevalue.rs, src/relay.rs, src/main.rs, tests/relay.rs, tests/golden.rs
 

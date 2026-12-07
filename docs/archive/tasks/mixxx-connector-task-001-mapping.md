@@ -148,7 +148,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0006-mixxx-midi-connector.md
-- docs/tasks/mixxx-connector-task-001-mapping.md
+- docs/archive/tasks/mixxx-connector-task-001-mapping.md
 - docs/architecture/mixxx-interfaces.md
 - AGENTS.md
 

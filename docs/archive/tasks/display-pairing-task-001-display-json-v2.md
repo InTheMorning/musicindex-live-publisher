@@ -102,7 +102,7 @@ Implement only this task. Do not redesign the architecture.
 Read:
 - docs/adr/0012-pair-display-state-with-value-block.md
 - docs/adr/0009-hls-track-metadata.md
-- docs/tasks/display-pairing-task-001-display-json-v2.md
+- docs/archive/tasks/display-pairing-task-001-display-json-v2.md
 - mixxx-now-playing/src/display.rs, main.rs, render.rs
 - src/display.rs
 - tests/display.rs

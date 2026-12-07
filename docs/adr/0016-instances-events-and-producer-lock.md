@@ -7,8 +7,8 @@ Date: 2026-10-18
 - Changed by: ADR 0021.
 
 Implemented 2026-10-18: packets 001 and 002 of
-`docs/plans/instances-and-producer-lock.md`. The named artifact is
-`docs/reviews/instances-review-checklist.md`, which has no open item.
+`docs/archive/plans/instances-and-producer-lock.md`. The named artifact is
+`docs/archive/reviews/instances-review-checklist.md`, which has no open item.
 
 Accepted 2026-10-18 by the operator.
 

@@ -15,7 +15,7 @@ name, its form and its meaning.
 
 - `docs/adr/0010-live-value-payload-reference-shape.md` (§The Payload For A
   V4V Track, §Invariants)
-- `docs/tasks/reference-shape-task-001-dropfile-v2.md`
+- `docs/archive/tasks/reference-shape-task-001-dropfile-v2.md`
 - `src/livevalue.rs`: `LiveValuePayload`, `payload_from_dropfile`,
   `dead_payload`, the tests
 - `src/dropfile.rs`
@@ -109,7 +109,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0010-live-value-payload-reference-shape.md
-- docs/tasks/reference-shape-task-002-payload-fields.md
+- docs/archive/tasks/reference-shape-task-002-payload-fields.md
 - src/livevalue.rs
 - src/dropfile.rs
 - tests/golden.rs and its fixtures

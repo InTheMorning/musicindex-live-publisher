@@ -132,7 +132,7 @@ Implement only this task. Do not redesign the architecture.
 Read:
 - docs/adr/0014-one-assembler-and-track-reporting.md
 - docs/archive/adr/0005-producer-liveness-and-dead-block.md
-- docs/tasks/track-reporting-task-001-dropfile-v3-history-only.md
+- docs/archive/tasks/track-reporting-task-001-dropfile-v3-history-only.md
 - mixxx-now-playing/src/connector/link.rs, main.rs, render.rs, tags.rs
 - mixxx-now-playing/tests/live_publisher_dropfile.rs
 - src/dropfile.rs, tests/watcher.rs, tests/config.rs, tests/golden.rs

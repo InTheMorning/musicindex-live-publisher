@@ -62,7 +62,7 @@ the file `WPAY` of the track, then `null`. The routes and the drop file do not c
 
 | Component | Status | Location | Reason |
 | --- | --- | --- | --- |
-| File link rule | reuse | /home/citizen/build/musicindex-live-publisher/docs/tasks/display-keys-task-003-producer-funding.md | `file_funding` in `display-keys/src/lib.rs`, which task 003 makes. |
+| File link rule | reuse | /home/citizen/build/musicindex-live-publisher/docs/archive/tasks/display-keys-task-003-producer-funding.md | `file_funding` in `display-keys/src/lib.rs`, which task 003 makes. |
 | Route service client | reuse | /home/citizen/build/musicindex-live-publisher/now-playing-drop/src/route_service.rs | Task 003 adds the links and the feed request. |
 | Mixxx route resolver | extend | /home/citizen/build/musicindex-live-publisher/mixxx-now-playing/src/musicindex.rs | The resolution and the cache get the links. |
 | Mixxx runtime | extend | /home/citizen/build/musicindex-live-publisher/mixxx-now-playing/src/main.rs | `CurrentTrack` keeps the links, and `apply_display_output` writes them. |

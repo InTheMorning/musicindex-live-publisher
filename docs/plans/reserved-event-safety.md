@@ -29,10 +29,10 @@ The `v4vmm` paths are in the request
 Tasks 001 to 004 are done on 2026-10-05. Each packet has its review result.
 The `v4vmm` request stays open.
 
-- [001 — `provision` never replaces a token](../tasks/reserved-safety-task-001-provision-token.md)
-- [002 — `target add --replace` keeps the fields it was not given](../tasks/reserved-safety-task-002-target-replace.md)
-- [003 — The setup helper keeps an existing event](../tasks/reserved-safety-task-003-setup-keeps-event.md)
-- [004 — The setup helper writes the display output](../tasks/reserved-safety-task-004-setup-display.md)
+- [001 — `provision` never replaces a token](../archive/tasks/reserved-safety-task-001-provision-token.md)
+- [002 — `target add --replace` keeps the fields it was not given](../archive/tasks/reserved-safety-task-002-target-replace.md)
+- [003 — The setup helper keeps an existing event](../archive/tasks/reserved-safety-task-003-setup-keeps-event.md)
+- [004 — The setup helper writes the display output](../archive/tasks/reserved-safety-task-004-setup-display.md)
 
 Task 003 and task 004 change the setup helper. They close items 5 and 9 of
 the packaging pass. They do not need the package build of that pass.

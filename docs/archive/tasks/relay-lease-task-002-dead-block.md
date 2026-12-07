@@ -144,7 +144,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/archive/adr/0005-producer-liveness-and-dead-block.md
-- docs/tasks/relay-lease-task-002-dead-block.md
+- docs/archive/tasks/relay-lease-task-002-dead-block.md
 - src/livevalue.rs
 - src/watcher.rs
 - src/config.rs

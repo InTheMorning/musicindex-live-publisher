@@ -19,7 +19,7 @@ writes it again. Without the connector, the producer operates as it does now.
   Connector Mode, §Invariants)
 - `docs/archive/adr/0005-producer-liveness-and-dead-block.md` (§Payment Timing
   Without The MIDI Connector)
-- `docs/tasks/mixxx-connector-task-002-connector-core.md`
+- `docs/archive/tasks/mixxx-connector-task-002-connector-core.md`
 - `mixxx-now-playing/src/connector/`
 - `mixxx-now-playing/src/main.rs` (`run`, `Runtime`, `process_latest`,
   `process_track`, `expire_current_metadata`, `apply_value_route_result`,
@@ -192,7 +192,7 @@ Implement only this task. Do not redesign the architecture.
 Read:
 - docs/adr/0006-mixxx-midi-connector.md
 - docs/archive/adr/0005-producer-liveness-and-dead-block.md
-- docs/tasks/mixxx-connector-task-003-link-and-poll-loop.md
+- docs/archive/tasks/mixxx-connector-task-003-link-and-poll-loop.md
 - mixxx-now-playing/src/connector/
 - mixxx-now-playing/src/main.rs
 - mixxx-now-playing/src/cli.rs

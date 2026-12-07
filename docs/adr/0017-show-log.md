@@ -3,8 +3,8 @@
 Status: Implemented
 Date: 2026-10-19
 
-Implemented 2026-10-19: tasks 001 to 003 of `docs/plans/show-log.md`. The
-named artifact is `docs/reviews/show-log-review-checklist.md`, which has no
+Implemented 2026-10-19: tasks 001 to 003 of `docs/archive/plans/show-log.md`. The
+named artifact is `docs/archive/reviews/show-log-review-checklist.md`, which has no
 open item.
 
 - Revised: 2026-10-19.
@@ -13,7 +13,7 @@ The configuration key `show_log` turns the log off for
 one instance. The default is `true`, so the log stays on unless an operator
 turns it off. The operator needs no log for some streams. The revision adds
 a choice and reverses no decision. The implementation is
-`docs/tasks/show-log-task-004-off-switch.md`, done on 2026-10-19.
+`docs/archive/tasks/show-log-task-004-off-switch.md`, done on 2026-10-19.
 
 Accepted 2026-10-19 by the operator. This record supersedes ADR 0003, which
 moved to `docs/archive/adr/`.

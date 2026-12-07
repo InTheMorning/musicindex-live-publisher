@@ -125,8 +125,8 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0017-show-log.md
-- docs/plans/show-log.md
-- docs/tasks/show-log-task-003-display-entries-and-unit.md
+- docs/archive/plans/show-log.md
+- docs/archive/tasks/show-log-task-003-display-entries-and-unit.md
 - AGENTS.md
 - src/showlog.rs, src/main.rs, src/display.rs, src/config.rs, systemd/musicindex-live-publisher@.service
 - README.md, docs/runbooks/musicindex-live-publisher-configuration.md

@@ -107,5 +107,5 @@ second minter would break that rule.
 - `docs/adr/0010-live-value-payload-reference-shape.md`
 - `docs/adr/0013-display-album.md`
 - `docs/adr/0041-the-station-producer.md`
-- `docs/reviews/display-pairing-review-checklist.md`
+- `docs/archive/reviews/display-pairing-review-checklist.md`
 - `musicindex-live-relay`: `docs/adr/0005-display-song-line-and-value.md`

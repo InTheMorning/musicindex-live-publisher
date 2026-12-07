@@ -115,7 +115,7 @@ Implement only this task. Do not redesign the architecture.
 Read:
 - docs/adr/0010-live-value-payload-reference-shape.md
 - docs/adr/0002-nowplaying-drop-file-contract.md
-- docs/tasks/reference-shape-task-001-dropfile-v2.md
+- docs/archive/tasks/reference-shape-task-001-dropfile-v2.md
 - mixxx-now-playing/src/history.rs, render.rs, main.rs
 - mixxx-now-playing/tests/common/mod.rs, mixxx-now-playing/tests/live_publisher_dropfile.rs
 - src/dropfile.rs, tests/watcher.rs, tests/config.rs

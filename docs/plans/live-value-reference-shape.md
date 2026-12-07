@@ -38,9 +38,9 @@ album and `play_id`.
 
 ## Sequence
 
-1. [Task 001](../tasks/reference-shape-task-001-dropfile-v2.md): the drop
+1. [Task 001](../archive/tasks/reference-shape-task-001-dropfile-v2.md): the drop
    file version 2, from the producer to the publisher parse.
-2. [Task 002](../tasks/reference-shape-task-002-payload-fields.md): the new
+2. [Task 002](../archive/tasks/reference-shape-task-002-payload-fields.md): the new
    payload fields.
 
 Task 002 needs task 001. Ship both in one release: the producer and the

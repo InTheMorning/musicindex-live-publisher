@@ -35,9 +35,9 @@ The relay delays only Socket.IO and `GET /remoteValue`.
 
 ## Sequence
 
-1. [Task 001](../tasks/relay-delay-task-001-delay-header.md): each publish
+1. [Task 001](../archive/tasks/relay-delay-task-001-delay-header.md): each publish
    carries the header. No timing change.
-2. [Task 002](../tasks/relay-delay-task-002-send-at-once.md): the schedule
+2. [Task 002](../archive/tasks/relay-delay-task-002-send-at-once.md): the schedule
    retires, and each item goes out at once.
 
 **Ship the two tasks in one release.** After task 001 alone, a relay with ADR

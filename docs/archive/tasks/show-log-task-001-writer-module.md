@@ -118,8 +118,8 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0017-show-log.md
-- docs/plans/show-log.md
-- docs/tasks/show-log-task-001-writer-module.md
+- docs/archive/plans/show-log.md
+- docs/archive/tasks/show-log-task-001-writer-module.md
 - AGENTS.md
 - src/livevalue.rs, src/display.rs, src/lib.rs, Cargo.toml
 

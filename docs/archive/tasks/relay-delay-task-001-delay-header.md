@@ -88,7 +88,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/adr/0011-relay-applies-stream-delay.md
-- docs/tasks/relay-delay-task-001-delay-header.md
+- docs/archive/tasks/relay-delay-task-001-delay-header.md
 - src/relay.rs
 - src/config.rs
 - tests/relay.rs

@@ -16,7 +16,7 @@ with `value`.
 - `docs/adr/0012-pair-display-state-with-value-block.md` (§The Publisher,
   §Invariants)
 - `musicindex-live-relay`: `docs/adr/0005-display-song-line-and-value.md`
-- `docs/tasks/display-pairing-task-001-display-json-v2.md`
+- `docs/archive/tasks/display-pairing-task-001-display-json-v2.md`
 - `src/livevalue.rs`: `LiveValuePayload`, `payload_from_dropfile`,
   `dead_payload`
 - `src/display.rs`: `DisplayState::body`, `DisplayEntry`, `DisplayPath`
@@ -109,7 +109,7 @@ Implement only this task. Do not redesign the architecture.
 Read:
 - docs/adr/0012-pair-display-state-with-value-block.md
 - ../musicindex-live-relay/docs/adr/0005-display-song-line-and-value.md
-- docs/tasks/display-pairing-task-002-pairing.md
+- docs/archive/tasks/display-pairing-task-002-pairing.md
 - src/livevalue.rs, src/display.rs, src/main.rs
 - tests/display.rs, tests/relay.rs
 - README.md

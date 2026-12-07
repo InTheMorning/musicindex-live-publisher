@@ -140,7 +140,7 @@ Implement only this task. Do not redesign the architecture.
 
 Read:
 - docs/archive/adr/0005-producer-liveness-and-dead-block.md
-- docs/tasks/relay-lease-task-004-keepalive.md
+- docs/archive/tasks/relay-lease-task-004-keepalive.md
 - ../musicindex-live-relay/docs/adr/0002-live-lease.md
 - src/relay.rs
 - src/main.rs
