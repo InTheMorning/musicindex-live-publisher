@@ -7,6 +7,8 @@
   "HitIt runs studio end" for item 6.
 - Operator choice, 2026-12-07, relayed by the orchestrator: item 1 pins the crate by the pushed commit `fb510ee`,
   not by a tag. The operator does each push and each tag.
+- Operator choice, 2026-12-07, relayed by the orchestrator: item 7. A feed draft with changes is a wait, not a
+  stop.
 - Source: packet a of `docs/tasks/studio-client-task-001-studio-client.md`. The operator told the orchestrator on
   2026-12-07 to start this record, with the two live values of Studio ADR 0323.
 - Uses: Studio ADR 0110 (the interface between Studio and an app), Studio ADR 0323 (two live values), relay ADR 0015
@@ -110,6 +112,20 @@ It stops the writes of that show immediately after `NotGranted`, `VaultLocked`, 
 `KeyRequired` and `SignatureInvalid`. A Studio failure never stops, changes or delays a relay payload, a display
 state or the dead block. The Studio work runs on its own thread, because the crate is blocking.
 
+When the feed has a draft with changes, Studio refuses a write with HTTP 409 and the code `draft_open`. The publisher
+then sends the write again every 30 s. The 10 minute limit does not apply. This rule applies to the writes at the
+start and to the writes of `studio end`:
+
+- The service sends the start writes again until they succeed, until `studio end` runs for the target, or until the
+  service stops.
+- `studio end` sends the end writes again until they succeed, or until the command gets a stop signal.
+- During the wait, the status file holds the code `draft_open` for the target. HitIt then shows "Save or discard
+  the draft of this feed in Studio".
+
+`studio-app-client` at `fb510ee` gives this answer as `Error::Other` with the status 409 and the code `draft_open`.
+When Studio pushes a named error for it, the pin of item 1 moves to that commit, and the publisher uses the named
+error.
+
 ### 8. The Status File
 
 The publisher writes `<state_dir>/studio.json` at each change of the Studio state, with a temporary file and a rename
@@ -138,8 +154,6 @@ feed.
 
 ## Open Points
 
-- The error that Studio gives when the feed has a draft with changes is not examined. Item 7 treats an unknown error
-  as a stop.
 - The HitIt change of HitIt ADR 0059 (task 020) owns the controls for `studio connect`, `target studio` and
   `studio end`, and the display of the status file.
 
