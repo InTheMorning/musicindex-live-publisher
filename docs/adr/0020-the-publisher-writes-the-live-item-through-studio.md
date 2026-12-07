@@ -5,6 +5,8 @@
 - Owner: operator
 - Accepted: 2026-12-07 by the operator. The operator accepted the recommendation of each item, and selected
   "HitIt runs studio end" for item 6.
+- Operator choice, 2026-12-07, relayed by the orchestrator: item 1 pins the crate by the pushed commit `fb510ee`,
+  not by a tag. The operator does each push and each tag.
 - Source: packet a of `docs/tasks/studio-client-task-001-studio-client.md`. The operator told the orchestrator on
   2026-12-07 to start this record, with the two live values of Studio ADR 0323.
 - Uses: Studio ADR 0110 (the interface between Studio and an app), Studio ADR 0323 (two live values), relay ADR 0015
@@ -22,8 +24,9 @@ Facts on 2026-12-07:
   this repository). It does the pairing, the signed requests and the grant vault key. Its `Client` has `whoami`,
   `shows`, `set_status`, `set_live_value`, `remove_live_value` and `remove_live_value_of`. `Show` has `grant_id`,
   `item_guid`, `status` and `live_values`. The crate uses blocking `ureq`.
-- The newest Studio tag, `v0.1.0-rc.9`, does not hold Studio task 311 (`3e9f090`). Task 311 adds
-  `remove_live_value_of` and `Show::live_values`.
+- The newest Studio tag, `v0.1.0-rc.37` (`eadd838`), does not hold Studio task 311 (`3e9f090`). Task 311 adds
+  `remove_live_value_of` and `Show::live_values`. musicindex-studio `fb510ee` holds task 311 and the Bar line
+  correction of Studio ADR 0323.
 - Studio ADR 0323: a live item has a `socket.io` value and a `musicindex` value. Studio writes `socket.io` first in
   the feed, whatever the sequence of the requests. `PUT /app/v1/shows/{grant_id}/live-value` sets only the value of
   the protocol in its body. `DELETE` on the same route with a `protocol` removes only that value.
@@ -45,8 +48,8 @@ Each item is the recommendation of the main session. The operator accepted each 
 
 ### 1. The Dependency
 
-The publisher depends on `studio-app-client` through a Git tag of the Studio repository. The tag must hold Studio
-task 311 (`3e9f090`) or a subsequent commit. No such tag exists on 2026-12-07, so the Studio session makes one. AGENTS.md
+The publisher depends on `studio-app-client` through a pushed commit of the Studio repository, `fb510ee`.
+`Cargo.toml` pins that commit with `rev`. A change to a different commit is a change to this item. AGENTS.md
 §Neighbors names this dependency.
 
 ### 2. The Key

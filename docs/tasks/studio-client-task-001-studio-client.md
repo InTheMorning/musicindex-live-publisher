@@ -1,6 +1,6 @@
 # Studio Client Task 001: Start And End A Show Through Studio
 
-Status: Packet a done - 2026-12-07. ADR 0020 is `Accepted`. Packets b to d wait for a Studio Git tag that holds Studio task 311 (`3e9f090`). ADR 0020 owns each decision of packet a. Where this packet and ADR 0020 differ, ADR 0020 applies: item 2 (the key path), item 4 (`--instance`), item 5 (`target studio`) and item 6 (two live values, and `studio end`).
+Status: Packet a done - 2026-12-07. ADR 0020 is `Accepted`. Packets b to d wait for the operator push of Studio commit `fb510ee`. ADR 0020 owns each decision of packet a. Where this packet and ADR 0020 differ, ADR 0020 applies: item 1 (the commit `fb510ee`, not a tag), item 2 (the key path), item 4 (`--instance`), item 5 (`target studio`) and item 6 (two live values, and `studio end`).
 
 Each criterion states if it is mechanical or visual.
 
@@ -45,7 +45,7 @@ Add ADR 0020 to `docs/README.md` and to the Current State of AGENTS.md in the sa
 
 ### b: The Pairing Command And The Configuration
 
-1. Add `studio-app-client` to `Cargo.toml` at the Git tag that ADR 0020 names.
+1. Add `studio-app-client` to `Cargo.toml` at the commit that ADR 0020 item 1 names.
 2. Add the configuration of ADR 0020 items 2 and 3. `config show` prints the Studio origin and the short key, never the key file content.
 3. Add the pairing command of ADR 0020 item 4. It uses the crate module `input`. It prints the result and the short key only.
 4. On `CodeUsed`, the command prints that a different program possibly used the pairing text, and that the user must remove that app in Studio.

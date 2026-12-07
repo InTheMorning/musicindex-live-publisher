@@ -155,8 +155,8 @@ Each check needs a person or a device.
   HitIt ADR first.
 - A track identity source that is earlier than the Mixxx history row needs a
   new ADR before work starts.
-- Studio client task 001, packets b to d (ADR 0020). They wait for a Studio
-  Git tag that holds Studio task 311 (ADR 0020 item 1). Studio ADR 0110 owns
+- Studio client task 001, packets b to d (ADR 0020). They wait for the
+  operator push of Studio commit `fb510ee` (ADR 0020 item 1). Studio ADR 0110 owns
   the interface, and Studio ADR 0323 owns the two live values.
 
 ## Build / Lint / Test Commands

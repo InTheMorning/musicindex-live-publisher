@@ -189,8 +189,8 @@ Each packet below has an open item. Its status line gives the item.
 - [Station import task 001 — The binary `station-import`](tasks/station-import-task-001-station-import-binary.md)
 - [Station import task 002 — The output format `mp3`](tasks/station-import-task-002-mp3-output.md)
 - [Studio client task 001 — Start and end a show through Studio](tasks/studio-client-task-001-studio-client.md)
-  — packet a done (ADR 0020 Accepted). Packets b to d wait for a Studio tag
-  with Studio task 311. Studio ADR 0110 owns the interface
+  — packet a done (ADR 0020 Accepted). Packets b to d wait for the
+  operator push of Studio commit `fb510ee`. Studio ADR 0110 owns the interface
 
 ## Reviews
 
