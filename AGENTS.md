@@ -155,9 +155,11 @@ Each check needs a person or a device.
   HitIt ADR first.
 - A track identity source that is earlier than the Mixxx history row needs a
   new ADR before work starts.
-- Studio client task 001, packets b to d (ADR 0020). They wait for the
-  operator push of Studio commit `fb510ee` (ADR 0020 item 1). Studio ADR 0110 owns
-  the interface, and Studio ADR 0323 owns the two live values.
+- Studio client task 001, packets c and d (ADR 0020). Packet b gives the
+  pairing (`studio connect`), `target studio` and the Studio part of
+  `config show`. The service does no Studio write yet. Packet c is
+  `docs/tasks/studio-client-task-003-live-item-writes.md`. Studio ADR 0110
+  owns the interface, and Studio ADR 0323 owns the two live values.
 
 ## Build / Lint / Test Commands
 
@@ -312,9 +314,11 @@ This service routes money. These rules are not style preferences.
 | HitIt | Writes the MusicIndex tags this chain reads. Registers events. Starts and stops these services. Sends no payloads. |
 | `musicindex-live-relay` | The relay. Receives the payloads this service sends. |
 | musicindex-research | The orchestrator session. It gets each handoff for Rainbrook, the relay and the other sessions (ADR 0032). |
+| musicindex-studio | Studio, the only writer of a feed. The crate `studio-app-client` is a build dependency, pinned by commit (ADR 0020 item 1). |
 | HeyCitizen test station | `radio.heycitizen.xyz`, AzuraCast. This repository operates it (ADR 0032). A new station repository comes only with an alternative to AzuraCast. |
 
-Do not add a build dependency on either one. Every contract is a file format,
+Do not add a build dependency on HitIt or on the relay. Studio is the only
+build dependency on a neighbor (ADR 0020 item 1). Every contract is a file format,
 an HTTP call, or a command-line interface.
 
 HitIt ADR 0096 renamed the app v4vmm to HitIt. In archived records, finished

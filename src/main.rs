@@ -26,12 +26,18 @@ const EXIT_TARGET_EXISTS: i32 = 2;
 const EXIT_TARGET_NOT_FOUND: i32 = 3;
 
 fn main() -> Result<()> {
-    let cli = Cli::parse(std::env::args_os())?;
+    let args: Vec<OsString> = std::env::args_os().collect();
+    let studio_json =
+        args.get(1).is_some_and(|arg| arg == "studio") && args.iter().any(|arg| arg == "--json");
+    let cli = match Cli::parse(args) {
+        Ok(cli) => cli,
+        Err(error) => return handle_command_error(error, studio_json, studio_json),
+    };
     init_tracing(cli.verbose)?;
     let json_errors = cli.command.wants_json_errors();
 
     if let Err(error) = run_cli(cli) {
-        return handle_command_error(error, json_errors);
+        return handle_command_error(error, json_errors, studio_json);
     }
 
     Ok(())
@@ -47,6 +53,7 @@ fn run_cli(cli: Cli) -> Result<()> {
         } => return provision(&endpoint, &token_file, &target, json),
         Command::Target(command) => return run_target_command(command),
         Command::Config(command) => return run_config_command(command),
+        Command::Studio(command) => return run_studio_command(command),
         Command::Version => {
             // musicindex ADR 0083 R-VERSION-2.
             println!("{}", musicindex_build_info::build_info!().version_line());
@@ -75,6 +82,12 @@ fn run_cli(cli: Cli) -> Result<()> {
         .map(|target| target.event_id.clone())
         .collect();
     check_event_ownership(&config_path, &event_ids)?;
+    let guids = config
+        .targets
+        .iter()
+        .filter_map(|target| target.studio_live_item_guid.clone())
+        .collect::<Vec<_>>();
+    musicindex_live_publisher::config::check_studio_ownership(&config_path, &guids)?;
     tracing::info!(
         config = %config_path.display(),
         watch_dir = %config.watch_dir.display(),
@@ -469,6 +482,7 @@ enum Command {
     },
     Target(TargetCommand),
     Config(ConfigCommand),
+    Studio(StudioConnectCommand),
     Version,
 }
 
@@ -476,6 +490,7 @@ impl Command {
     fn wants_json_errors(&self) -> bool {
         match self {
             Self::Provision { json, .. } => *json,
+            Self::Studio(command) => command.json,
             Self::Target(TargetCommand::List(command)) => command.json,
             Self::Config(ConfigCommand::Show(command)) => command.json,
             Self::Run | Self::Target(_) | Self::Version => false,
@@ -488,6 +503,7 @@ enum TargetCommand {
     Add(TargetAddCommand),
     List(TargetListCommand),
     Remove(TargetRemoveCommand),
+    Studio(TargetStudioCommand),
 }
 
 #[derive(Debug)]
@@ -518,6 +534,91 @@ enum ConfigCommand {
 struct ConfigShowCommand {
     config: PathBuf,
     json: bool,
+}
+
+#[derive(Debug)]
+struct StudioConnectCommand {
+    config: PathBuf,
+    prompt: bool,
+    json: bool,
+}
+
+#[derive(Debug)]
+struct TargetStudioCommand {
+    config: PathBuf,
+    name: String,
+    guid: Option<String>,
+}
+
+fn parse_studio(mut args: impl Iterator<Item = OsString>) -> Result<Command> {
+    if args.next().as_deref() != Some(OsStr::new("connect")) {
+        return Err(anyhow!("studio requires the connect subcommand"));
+    }
+    let mut command = StudioConnectCommand {
+        config: PathBuf::from(DEFAULT_CONFIG_PATH),
+        prompt: false,
+        json: false,
+    };
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--config") => command.config = next_path(&mut args, "--config")?,
+            Some("--prompt") => command.prompt = true,
+            Some("--json") => command.json = true,
+            _ => {
+                return Err(anyhow!(
+                    "studio connect does not take the pairing text as an argument. Use the clipboard or --prompt"
+                ));
+            }
+        }
+    }
+    Ok(Command::Studio(command))
+}
+
+fn parse_target_studio(mut args: impl Iterator<Item = OsString>) -> Result<TargetStudioCommand> {
+    let mut config = PathBuf::from(DEFAULT_CONFIG_PATH);
+    let mut name = None;
+    let mut guid = None;
+    let mut clear = false;
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--config") => config = next_path(&mut args, "--config")?,
+            Some("--target") => name = Some(next_string(&mut args, "--target")?),
+            Some("--live-item-guid") => guid = Some(next_string(&mut args, "--live-item-guid")?),
+            Some("--clear") => clear = true,
+            _ => return Err(anyhow!("target studio received an unknown argument")),
+        }
+    }
+    if clear == guid.is_some() {
+        return Err(anyhow!(
+            "target studio requires either --clear or --live-item-guid"
+        ));
+    }
+    Ok(TargetStudioCommand {
+        config,
+        name: name.ok_or_else(|| anyhow!("target studio requires --target"))?,
+        guid,
+    })
+}
+
+fn run_studio_command(command: StudioConnectCommand) -> Result<()> {
+    let text = if command.prompt {
+        tracing::info!("Enter the Studio pairing text. The terminal hides the input");
+        studio_app_client::input::prompt()?
+    } else {
+        studio_app_client::input::from_clipboard()?
+    };
+    let connection = musicindex_live_publisher::studio::pair(&command.config, &text)?;
+    if command.json {
+        println!("{}", serde_json::to_string(&connection)?);
+    } else {
+        let origin = reqwest::Url::parse(&connection.studio_origin)?;
+        println!(
+            "Connected to {}, key {}",
+            origin.host_str().unwrap_or_default(),
+            connection.short_key
+        );
+    }
+    Ok(())
 }
 
 impl Cli {
@@ -560,6 +661,13 @@ impl Cli {
             .is_some_and(|value| value == OsStr::new("config"))
         {
             cli.command = parse_config(remaining.into_iter().skip(1))?;
+            return Ok(cli);
+        }
+        if remaining
+            .first()
+            .is_some_and(|value| value == OsStr::new("studio"))
+        {
+            cli.command = parse_studio(remaining.into_iter().skip(1))?;
             return Ok(cli);
         }
         let mut args = remaining.into_iter();
@@ -637,6 +745,7 @@ fn parse_target(mut args: impl Iterator<Item = OsString>) -> Result<Command> {
         Some("add") => TargetCommand::Add(parse_target_add(args)?),
         Some("list") => TargetCommand::List(parse_target_list(args)?),
         Some("remove") => TargetCommand::Remove(parse_target_remove(args)?),
+        Some("studio") => TargetCommand::Studio(parse_target_studio(args)?),
         Some(value) => return Err(anyhow!("unknown target subcommand {value}")),
         None => {
             return Err(anyhow!(
@@ -821,6 +930,14 @@ fn init_tracing(verbose: bool) -> Result<()> {
 
 fn run_target_command(command: TargetCommand) -> Result<()> {
     match command {
+        TargetCommand::Studio(command) => {
+            musicindex_live_publisher::config::set_target_studio(
+                &command.config,
+                &command.name,
+                command.guid.as_deref(),
+            )?;
+            tracing::info!(target = %command.name, "Studio live item configuration saved");
+        }
         TargetCommand::Add(command) => {
             let target_name = command.edit.name.clone();
             add_target_to_config(&command.config, &command.edit, command.replace)?;
@@ -856,10 +973,15 @@ fn run_config_command(command: ConfigCommand) -> Result<()> {
     Ok(())
 }
 
-fn handle_command_error(error: anyhow::Error, json: bool) -> Result<()> {
+fn handle_command_error(error: anyhow::Error, json: bool, studio_json: bool) -> Result<()> {
     let exit_code = command_exit_code(&error).unwrap_or(1);
     if json {
-        println!("{}", serde_json::json!({ "error": format!("{error:#}") }));
+        let output = if studio_json {
+            serde_json::json!({ "ok": false, "error": error.to_string(), "code": musicindex_live_publisher::studio::error_code(&error) })
+        } else {
+            serde_json::json!({ "error": format!("{error:#}") })
+        };
+        println!("{output}");
         std::process::exit(exit_code);
     }
     if command_exit_code(&error).is_some() {
@@ -915,7 +1037,19 @@ fn render_config_show_text(config: &RedactedPublisherConfig) -> String {
         config.show_log_retention_days,
         config.show_log
     );
+    if let Some(studio) = &config.studio {
+        output.push_str(&format!("studio.origin={}\n", studio.origin));
+    }
+    if let Some(key) = &config.short_key {
+        output.push_str(&format!("studio.short_key={key}\n"));
+    }
     for target in &config.targets {
+        if let Some(guid) = &target.studio_live_item_guid {
+            output.push_str(&format!(
+                "target {}\tstudio_live_item_guid={guid}\n",
+                target.name
+            ));
+        }
         output.push_str(&format!(
             "target {}\tevent_id={}\ttoken_file={}\tstream_delay_secs={}\n",
             target.name,
@@ -2188,11 +2322,14 @@ mod tests {
     #[test]
     fn config_show_json_output_redacts_secret_fields() -> Result<()> {
         let config = RedactedPublisherConfig {
+            studio: None,
+            short_key: None,
             watch_dir: PathBuf::from("/tmp/watch"),
             endpoint: "https://api.example.test".to_owned(),
             show_log_retention_days: 365,
             show_log: true,
             targets: vec![musicindex_live_publisher::RedactedPublisherTarget {
+                studio_live_item_guid: None,
                 name: "default".to_owned(),
                 event_id: "event-default".to_owned(),
                 token_file: PathBuf::from("/tmp/default.token"),
@@ -2220,6 +2357,7 @@ mod tests {
                 "event_id",
                 "name",
                 "stream_delay_secs",
+                "studio_live_item_guid",
                 "token_file"
             ]
         );

@@ -396,9 +396,11 @@ fn relay_target(endpoint: &str) -> RelayTarget {
 
 fn display_config(endpoint: &str) -> PublisherConfig {
     PublisherConfig {
+        studio: None,
         watch_dir: PathBuf::from("/nonexistent/watch"),
         endpoint: endpoint.to_owned(),
         targets: vec![PublisherTarget {
+            studio_live_item_guid: None,
             name: "default".to_owned(),
             event_id: "event-guid".to_owned(),
             token_file: PathBuf::from("/nonexistent/default.token"),

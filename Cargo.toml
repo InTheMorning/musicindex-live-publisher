@@ -8,6 +8,8 @@ license = "AGPL-3.0-only"
 anyhow = "1"
 display-keys = { path = "display-keys" }
 musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e6d11118d33069c26c01368f7de71524988039c6" }
+musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e6d11118d33069c26c01368f7de71524988039c6" }
+studio-app-client = { git = "https://github.com/InTheMorning/musicindex-studio", rev = "fb510eec96a41e48f0fb4388ef0f58d8ee0b298a", features = ["clipboard"] }
 notify = "8"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "charset", "http2", "json", "native-tls", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }

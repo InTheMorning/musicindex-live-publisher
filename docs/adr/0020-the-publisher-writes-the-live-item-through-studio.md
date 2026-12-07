@@ -9,6 +9,9 @@
   not by a tag. The operator does each push and each tag.
 - Operator choice, 2026-12-07, relayed by the orchestrator: item 7. A feed draft with changes is a wait, not a
   stop.
+- Revised: 2026-12-07, packet b. The CLI has no `--instance` option, so each command takes `--config PATH`, and
+  the key is in the folder of the config file (items 2, 4, 5 and 6). One `endpoint` for each configuration
+  replaces the relay origin check of item 4.
 - Source: packet a of `docs/tasks/studio-client-task-001-studio-client.md`. The operator told the orchestrator on
   2026-12-07 to start this record, with the two live values of Studio ADR 0323.
 - Uses: Studio ADR 0110 (the interface between Studio and an app), Studio ADR 0323 (two live values), relay ADR 0015
@@ -57,7 +60,8 @@ The publisher depends on `studio-app-client` through a pushed commit of the Stud
 ### 2. The Key
 
 The publisher uses `FileSigner` of the crate. Each instance has its own key in
-`~/.config/musicindex-live-publisher/<instance>/studio/studio.key`, with mode 0600, in a folder with mode 0700. This is
+`<folder of the config file>/studio/studio.key`, with mode 0600, in a folder with mode 0700. For the unit
+`musicindex-live-publisher@.service` that is `~/.config/musicindex-live-publisher/<instance>/studio/studio.key`. This is
 the same rule as the token files (AGENTS.md §5). Each instance pairs one time.
 
 ### 3. The Configuration
@@ -69,18 +73,18 @@ of the key file.
 
 ### 4. The Pairing Command
 
-`musicindex-live-publisher studio connect --instance NAME` reads the pairing text from the clipboard by default.
+`musicindex-live-publisher studio connect --config PATH` reads the pairing text from the clipboard by default.
 With `--prompt` it reads a prompt with no echo. It refuses a pairing text in an argument or in an environment
 variable. `--json` prints one result object for HitIt.
 
 The live value origin is the origin of the relay `endpoint`
-of the instance. The command refuses an instance with a target on a different relay origin. Studio fixes one
-origin for each pairing. On `CodeUsed` the command tells the user that a different app possibly used the pairing
+of the instance. A configuration has one `endpoint` for all its targets, so each target has the same relay origin.
+Studio fixes one origin for each pairing. On `CodeUsed` the command tells the user that a different app possibly used the pairing
 text. The user must then remove that app in Studio.
 
 ### 5. The Show Of A Grant
 
-`musicindex-live-publisher target studio --target NAME --live-item-guid GUID` sets `studio_live_item_guid` of a
+`musicindex-live-publisher target studio --config PATH --target NAME --live-item-guid GUID` sets `studio_live_item_guid` of a
 target. HitIt runs it when it attaches an event. The publisher acts only on the grant with that value in `Show::item_guid`. At startup and at `target studio`, the publisher refuses a `studio_live_item_guid` of a different instance.
 It uses the check of ADR 0016 §One Instance For Each Event.
 
@@ -96,7 +100,8 @@ The publisher makes the two addresses from the origin of the relay `endpoint` an
 event ID is percent-encoded in the path and in the query. The values come before the status, so an app never sees
 a live item with no live value.
 
-At the end of the event, HitIt runs `musicindex-live-publisher studio end --target NAME`. That command:
+At the end of the event, HitIt runs
+`musicindex-live-publisher studio end --config PATH --state-dir PATH --target NAME`. That command:
 
 1. sets the status `ended`.
 2. removes the `socket.io` value with `remove_live_value_of`.

@@ -291,6 +291,7 @@ fn payload(title: &str) -> LiveValuePayload {
 
 fn config(endpoint: &str) -> PublisherConfig {
     PublisherConfig {
+        studio: None,
         watch_dir: Path::new("/tmp").to_path_buf(),
         endpoint: endpoint.to_owned(),
         targets: vec![publisher_target_with_stream_delay(Duration::ZERO)],
@@ -301,6 +302,7 @@ fn config(endpoint: &str) -> PublisherConfig {
 
 fn publisher_target_with_stream_delay(stream_delay: Duration) -> PublisherTarget {
     PublisherTarget {
+        studio_live_item_guid: None,
         name: "default".to_owned(),
         event_id: "event-guid".to_owned(),
         token_file: Path::new("/tmp/default.token").to_path_buf(),

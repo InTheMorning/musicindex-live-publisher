@@ -1,6 +1,6 @@
 # Studio Client Task 001: Start And End A Show Through Studio
 
-Status: Packet a done - 2026-12-07. ADR 0020 is `Accepted`. Packets b to d wait for the operator push of Studio commit `fb510ee`. ADR 0020 owns each decision of packet a. Where this packet and ADR 0020 differ, ADR 0020 applies: item 1 (the commit `fb510ee`, not a tag), item 2 (the key path), item 4 (`--instance`), item 5 (`target studio`) and item 6 (two live values, and `studio end`).
+Status: Packets a and b done - 2026-12-07. ADR 0020 is `Accepted`. Packet b is task 002, and packet c is task 003. ADR 0020 owns each decision of packet a. Where this packet and ADR 0020 differ, ADR 0020 applies: item 1 (the commit `fb510ee`, not a tag), item 2 (the key path), item 4 (`--config`, not `--instance`), item 5 (`target studio`) and item 6 (two live values, and `studio end`).
 
 Each criterion states if it is mechanical or visual.
 

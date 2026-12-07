@@ -378,6 +378,7 @@ fn config_show_json_outputs_redacted_shape() -> Result<()> {
             "event_id",
             "name",
             "stream_delay_secs",
+            "studio_live_item_guid",
             "token_file"
         ]
     );
@@ -2064,5 +2065,192 @@ fn startup_exits_with_an_error_naming_both_instances_when_a_different_instance_h
     assert!(stderr.contains("ADR 0016"), "{stderr}");
     assert!(stderr.contains("belongs to instance b"), "{stderr}");
     assert!(stderr.contains("Instance a cannot use it"), "{stderr}");
+    Ok(())
+}
+
+#[test]
+fn studio_config_loads_and_refuses_blank_values() -> Result<()> {
+    let temp = TempDir::new()?;
+    let token = write_token(temp.path(), "default.token", "secret")?;
+    let base = config_text(temp.path(), &token, None);
+    let text = format!(
+        "{base}studio_live_item_guid = 'live-a'\n[studio]\norigin = 'https://studio.example'\n"
+    );
+    let path = write_config(temp.path(), &text)?;
+    let loaded = load_config(&path, ConfigOverrides::default())?;
+    assert_eq!(loaded.studio.unwrap().origin, "https://studio.example");
+    assert_eq!(
+        loaded.targets[0].studio_live_item_guid.as_deref(),
+        Some("live-a")
+    );
+    assert!(!musicindex_live_publisher::studio::key_path(&path).exists());
+    for (old, new, key) in [
+        ("'live-a'", "'   '", "studio_live_item_guid"),
+        ("'https://studio.example'", "' '", "studio.origin"),
+    ] {
+        fs::write(&path, text.replace(old, new))?;
+        let error = load_config(&path, ConfigOverrides::default()).unwrap_err();
+        assert!(format!("{error:#}").contains(key));
+    }
+    Ok(())
+}
+
+#[test]
+fn studio_config_show_reports_public_state_without_secret() -> Result<()> {
+    let temp = TempDir::new()?;
+    let token = temp.path().join("missing.token");
+    let text = format!(
+        "{}studio_live_item_guid = 'live-a'\n[studio]\norigin = 'https://studio.example'\n",
+        config_text(temp.path(), &token, None)
+    );
+    let path = write_config(temp.path(), &text)?;
+    let key_path = musicindex_live_publisher::studio::key_path(&path);
+    let signer = studio_app_client::FileSigner::load_or_create(&key_path)?;
+    use studio_app_client::{AppSigner, nostr::nips::nip19::ToBech32};
+    let expected = musicindex_value::short_address(&signer.public_key().to_bech32()?);
+    let secret = fs::read_to_string(key_path)?;
+    for json_output in [true, false] {
+        let mut command = publisher_command();
+        command.args(["config", "show", "--config"]).arg(&path);
+        if json_output {
+            command.arg("--json");
+        }
+        let output = command.output()?;
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let text = String::from_utf8(output.stdout)?;
+        assert!(!text.contains(secret.trim()));
+        assert!(text.contains(&expected));
+        assert!(text.contains("https://studio.example"));
+        assert!(text.contains("live-a"));
+        if json_output {
+            let value: Value = serde_json::from_str(&text)?;
+            assert_eq!(value["studio"]["origin"], "https://studio.example");
+            assert_eq!(value["short_key"], expected);
+            assert_eq!(value["targets"][0]["studio_live_item_guid"], "live-a");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn target_studio_sets_clears_and_refuses_unknown_target_and_sibling_guid() -> Result<()> {
+    let temp = TempDir::new()?;
+    let root = temp.path().join("musicindex-live-publisher");
+    let token = temp.path().join("missing.token");
+    let original = config_text(temp.path(), &token, None);
+    let path = write_instance_config(&root, "first", &original)?;
+    let run = |name: &str, flags: &[&str]| -> Result<std::process::Output> {
+        Ok(publisher_command()
+            .args(["target", "studio", "--config"])
+            .arg(&path)
+            .args(["--target", name])
+            .args(flags)
+            .output()?)
+    };
+    let output = run("default", &["--live-item-guid", "live-a"])?;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(fs::read_to_string(&path)?.contains("# default target comment"));
+    assert_eq!(
+        musicindex_live_publisher::show_config(&path)?.targets[0]
+            .studio_live_item_guid
+            .as_deref(),
+        Some("live-a")
+    );
+    let unchanged = fs::read_to_string(&path)?;
+    assert!(!run("unknown", &["--clear"])?.status.success());
+    assert!(
+        !run("default", &["--clear", "--live-item-guid", "live-b"])?
+            .status
+            .success()
+    );
+    assert_eq!(fs::read_to_string(&path)?, unchanged);
+    write_instance_config(
+        &root,
+        "second",
+        "[[target]]\nstudio_live_item_guid = 'live-b'\n",
+    )?;
+    let output = run("default", &["--live-item-guid", "live-b"])?;
+    assert!(!output.status.success());
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(message.contains("belongs to instance second"));
+    assert!(message.contains("Instance first cannot use it"));
+    assert_eq!(fs::read_to_string(&path)?, unchanged);
+    assert!(run("default", &["--clear"])?.status.success());
+    assert!(
+        musicindex_live_publisher::show_config(&path)?.targets[0]
+            .studio_live_item_guid
+            .is_none()
+    );
+    Ok(())
+}
+
+#[test]
+fn studio_sibling_guid_stops_service_before_watch() -> Result<()> {
+    let temp = TempDir::new()?;
+    let root = temp.path().join("musicindex-live-publisher");
+    let token = write_token(temp.path(), "default.token", "secret")?;
+    let text = format!(
+        "{}studio_live_item_guid = 'live-a'\n",
+        config_text(&temp.path().join("missing-watch"), &token, None)
+    );
+    let path = write_instance_config(&root, "first", &text)?;
+    write_instance_config(
+        &root,
+        "second",
+        "[[target]]\nstudio_live_item_guid = 'live-a'\n",
+    )?;
+    let output = publisher_command()
+        .arg("--config")
+        .arg(path)
+        .arg("--dry-run")
+        .output()?;
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("belongs to instance second"));
+    Ok(())
+}
+
+#[test]
+fn target_studio_preserves_other_tables_and_skips_unchanged_writes() -> Result<()> {
+    let temp = TempDir::new()?;
+    let original = "watch_dir = '/w'\nendpoint = 'https://relay.example'\n[[target]]\nname = 'main'\nevent_id = 'e'\ntoken_file = '/missing'\n'studio_live_item_guid' = 'old' # keep\n[target.extra]\nnote = 'keep'\n[studio]\norigin = 'https://studio.example'\n";
+    let path = write_config(temp.path(), original)?;
+    musicindex_live_publisher::config::set_target_studio(&path, "main", Some("new"))?;
+    assert_eq!(
+        fs::read_to_string(&path)?,
+        original.replace("'old'", "\"new\"")
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let inode = fs::metadata(&path)?.ino();
+        musicindex_live_publisher::config::set_target_studio(&path, "main", Some("new"))?;
+        assert_eq!(fs::metadata(&path)?.ino(), inode);
+    }
+    musicindex_live_publisher::config::set_target_studio(&path, "main", None)?;
+    assert_eq!(
+        fs::read_to_string(&path)?,
+        original.replace("'studio_live_item_guid' = 'old' # keep\n", "")
+    );
+    Ok(())
+}
+
+#[test]
+fn target_studio_refuses_to_change_a_multiline_value() -> Result<()> {
+    let temp = TempDir::new()?;
+    let original =
+        "[[target]]\nname = 'main'\nnote = '''\nstudio_live_item_guid = 'inside a note'\n'''\n";
+    let path = write_config(temp.path(), original)?;
+    assert!(
+        musicindex_live_publisher::config::set_target_studio(&path, "main", Some("new")).is_err()
+    );
+    assert_eq!(fs::read_to_string(path)?, original);
     Ok(())
 }
