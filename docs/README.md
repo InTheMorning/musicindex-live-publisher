@@ -173,6 +173,10 @@ gives the state of each other area.
 
 Each packet below has an open item. Its status line gives the item.
 
+- [Audit fix task 007 — Two config checks of the publisher](tasks/audit-fix-task-007-publisher-config-checks.md)
+  — not started
+- [Audit fix task 008 — A malformed route tag and a busy history database](tasks/audit-fix-task-008-producer-tag-and-busy.md)
+  — not started
 - [Display path task 004 — The publisher display path](tasks/display-path-task-004-publisher.md)
 - [Liquidsoap task 003 — The publisher restores its block over a foreign dead block](tasks/liquidsoap-task-003-takeover-read-back.md)
 - [Producer template task 002 — The template unit and the packages](tasks/producer-template-task-002-template-unit-and-packaging.md)
