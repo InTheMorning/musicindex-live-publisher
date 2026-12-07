@@ -150,8 +150,6 @@ Each check needs a person or a device.
   ADR 0008 refuses it, and the relay accepts only JPEG and PNG.
 - The export of an episode from the show log is a HitIt decision. No HitIt
   ADR exists for it.
-- ADR 0020 Open Points: `stream_not_live` is a wait of 30 s with no time
-  limit. The operator did not confirm this.
 
 ### Not Started
 

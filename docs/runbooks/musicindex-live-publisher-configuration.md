@@ -695,7 +695,7 @@ record.
 | `no_grant` | `no_grant` | Only `studio end` writes this code. | Approve the show in Studio, or end it there. |
 | A different text | `stopped` | A different refusal of Studio. | Read `message`. |
 
-`stream_not_live` is an open point of ADR 0020. The operator did not decide it.
+A `draft_open` or `stream_not_live` wait has no time limit (ADR 0020 item 7).
 
 ## Show Log
 

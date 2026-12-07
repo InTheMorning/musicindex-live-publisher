@@ -138,6 +138,11 @@ start and to the writes of `studio end`:
   the draft of this feed in Studio". Studio saves each edit of a draft automatically, and a saved draft with
   changes also stops a granted write. Only a write or a discard of the draft ends the refusal.
 
+When the stream of the show is not live, Studio refuses `live` with HTTP 409 and the code `stream_not_live`.
+The publisher treats it as the draft wait: a write again every 30 s, with no time limit. The status file holds the
+code `stream_not_live`, and HitIt shows "Start the stream of this show". Operator choice, 2026-12-07: keep this wait,
+because HitIt can start the service before the stream.
+
 `studio-app-client` at `b3e0ab2` gives this answer as `Error::DraftWithChanges` (Studio ADR 0110 item 28). The
 publisher uses that error. The status file keeps the code `draft_open`.
 
@@ -174,10 +179,6 @@ writes again.
 
 ## Open Points
 
-- The operator did not decide the answer 409 `stream_not_live`. Studio gives it to `live` when the stream of the
-  show is not live. The publisher treats it as the draft wait of item 7: a write again every 30 s, with no time
-  limit, the code `stream_not_live` and the text "Start the stream of this show". This is the recommendation of the
-  main session, because HitIt can start the service before the stream.
 - The HitIt change of HitIt ADR 0059 (task 020) owns the controls for `studio connect`, `target studio` and
   `studio end`, and the display of the status file.
 
