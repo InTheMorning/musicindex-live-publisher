@@ -160,11 +160,9 @@ fn error_response(status: u16) -> StubResponse {
 
 fn config(endpoint: &str) -> PublisherConfig {
     PublisherConfig {
-        studio: None,
         watch_dir: PathBuf::from("/tmp"),
         endpoint: endpoint.to_owned(),
         targets: vec![PublisherTarget {
-            studio_live_item_guid: None,
             name: "default".to_owned(),
             event_id: "event-guid".to_owned(),
             token_file: PathBuf::from("/tmp/default.token"),

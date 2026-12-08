@@ -46,8 +46,6 @@ const EVENT_ID_PLACEHOLDERS: &[&str] = &[
 /// Runtime service configuration.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PublisherConfig {
-    /// The Studio connection of this instance (ADR 0020).
-    pub studio: Option<StudioConfig>,
     pub watch_dir: PathBuf,
     pub endpoint: String,
     pub targets: Vec<PublisherTarget>,
@@ -63,8 +61,6 @@ pub struct PublisherConfig {
 /// A configured publishing target with its loaded broadcaster token.
 #[derive(Clone, PartialEq)]
 pub struct PublisherTarget {
-    /// The live item that this target can change in Studio.
-    pub studio_live_item_guid: Option<String>,
     pub name: String,
     pub event_id: String,
     pub token_file: PathBuf,
@@ -90,7 +86,6 @@ impl fmt::Debug for PublisherTarget {
             .field("listener_delay_secs", &self.listener_delay_secs)
             .field("dead_block", &self.dead_block)
             .field("display_dir", &self.display_dir)
-            .field("studio_live_item_guid", &self.studio_live_item_guid)
             .finish()
     }
 }
@@ -137,10 +132,6 @@ pub struct TargetConfigSummary {
 /// A redacted publisher config summary for control surfaces.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RedactedPublisherConfig {
-    /// The saved Studio origin.
-    pub studio: Option<StudioConfig>,
-    /// The short public key, when the key file exists.
-    pub short_key: Option<String>,
     pub watch_dir: PathBuf,
     pub endpoint: String,
     /// The retention of the show log, in days (ADR 0017, show log task 003).
@@ -154,8 +145,6 @@ pub struct RedactedPublisherConfig {
 /// A redacted target summary for control surfaces.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RedactedPublisherTarget {
-    /// The live item that this target can change in Studio.
-    pub studio_live_item_guid: Option<String>,
     pub name: String,
     pub event_id: String,
     pub token_file: PathBuf,
@@ -184,7 +173,6 @@ impl std::error::Error for ConfigEditError {}
 
 #[derive(Debug, Deserialize)]
 struct RawConfig {
-    studio: Option<StudioConfig>,
     watch_dir: PathBuf,
     endpoint: String,
     /// The show log retention, in days (ADR 0017, show log task 003). `None`
@@ -199,7 +187,6 @@ struct RawConfig {
 
 #[derive(Debug, Deserialize)]
 struct RawTarget {
-    studio_live_item_guid: Option<String>,
     name: String,
     event_id: String,
     token_file: PathBuf,
@@ -222,7 +209,6 @@ struct RawTargetSummaryConfig {
 
 #[derive(Debug, Deserialize)]
 struct RawPublisherConfigSummary {
-    studio: Option<StudioConfig>,
     watch_dir: PathBuf,
     endpoint: String,
     show_log_retention_days: Option<i64>,
@@ -233,7 +219,6 @@ struct RawPublisherConfigSummary {
 
 #[derive(Debug, Deserialize)]
 struct RawTargetSummary {
-    studio_live_item_guid: Option<String>,
     name: String,
     event_id: String,
     token_file: PathBuf,
@@ -282,6 +267,45 @@ pub fn load_config_bytes(
     resolve_config(raw, overrides)
 }
 
+/// Lists old Studio settings and files without changing them (ADR 0049)
+///
+/// # Errors
+///
+/// Returns an error when the configuration cannot be read or parsed, or a file cannot be inspected.
+pub fn studio_leftovers(config_path: &Path, state_dir: Option<&Path>) -> Result<Vec<String>> {
+    let text = fs::read_to_string(config_path).context("read config file")?;
+    let table: toml::Table = toml::from_str(&text).context("parse config file")?;
+    let mut items = Vec::new();
+    if table.contains_key("studio") {
+        items.push("[studio]".to_owned());
+    }
+    if let Some(targets) = table.get("target").and_then(toml::Value::as_array) {
+        for target in targets {
+            if target.get("studio_live_item_guid").is_some() {
+                let name = target
+                    .get("name")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or("<unnamed>");
+                items.push(format!("studio_live_item_guid (target {name})"));
+            }
+        }
+    }
+    let key_path = config_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("studio/studio.key");
+    let paths = std::iter::once(key_path).chain(state_dir.map(|dir| dir.join("studio.json")));
+    for path in paths {
+        if path
+            .try_exists()
+            .with_context(|| format!("inspect old Studio file {}", path.display()))?
+        {
+            items.push(path.display().to_string());
+        }
+    }
+    Ok(items)
+}
+
 /// Lists target stanzas without reading broadcaster tokens.
 ///
 /// # Errors
@@ -303,10 +327,7 @@ pub fn list_config_targets(path: &Path) -> Result<Vec<TargetConfigSummary>> {
 pub fn show_config(path: &Path) -> Result<RedactedPublisherConfig> {
     let text =
         fs::read_to_string(path).with_context(|| format!("read config file {}", path.display()))?;
-    let mut summary =
-        show_config_from_str(&text).with_context(|| format!("parse config {}", path.display()))?;
-    summary.short_key = crate::studio::existing_short_key(path)?;
-    Ok(summary)
+    show_config_from_str(&text).with_context(|| format!("parse config {}", path.display()))
 }
 
 /// Adds or replaces one target stanza in the config file.
@@ -538,10 +559,7 @@ pub fn show_config_from_str(text: &str) -> Result<RedactedPublisherConfig> {
         .map(|target| redacted_target_from_raw(target, &mut seen))
         .collect::<Result<Vec<_>>>()?;
 
-    validate_studio(raw.studio.as_ref())?;
     Ok(RedactedPublisherConfig {
-        studio: raw.studio,
-        short_key: None,
         watch_dir: raw.watch_dir,
         endpoint: raw.endpoint,
         show_log_retention_days,
@@ -622,12 +640,7 @@ fn redacted_target_from_raw(
     resolve_dead_block_title(&target.name, target.dead_block_title.as_deref())?;
     resolve_dead_block_image(&target.name, target.dead_block_image.as_deref())?;
     reject_removed_fallback_table(&target.name, target.fallback.as_ref())?;
-    validate_optional_text(
-        "studio_live_item_guid",
-        target.studio_live_item_guid.as_deref(),
-    )?;
     Ok(RedactedPublisherTarget {
-        studio_live_item_guid: target.studio_live_item_guid,
         name: target.name,
         event_id: target.event_id,
         token_file: target.token_file,
@@ -656,9 +669,7 @@ fn resolve_config(raw: RawConfig, overrides: ConfigOverrides) -> Result<Publishe
         }
     }
 
-    validate_studio(raw.studio.as_ref())?;
     Ok(PublisherConfig {
-        studio: raw.studio,
         watch_dir,
         endpoint: overrides.endpoint.unwrap_or(raw.endpoint),
         targets,
@@ -735,12 +746,7 @@ fn resolve_target(target: RawTarget, seen: &mut HashSet<String>) -> Result<Publi
     )?;
     let token = load_token_file(&token_file)?;
 
-    validate_optional_text(
-        "studio_live_item_guid",
-        target.studio_live_item_guid.as_deref(),
-    )?;
     Ok(PublisherTarget {
-        studio_live_item_guid: target.studio_live_item_guid,
         name: target.name,
         event_id: target.event_id,
         token_file,
@@ -1380,183 +1386,6 @@ fn warn_if_token_file_permissive(path: &Path) {
 
 #[cfg(not(unix))]
 fn warn_if_token_file_permissive(_path: &Path) {}
-
-/// The Studio origin saved after pairing
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
-pub struct StudioConfig {
-    /// The scheme, host and port of Studio.
-    pub origin: String,
-}
-
-fn validate_optional_text(key: &str, value: Option<&str>) -> Result<()> {
-    if value.is_some_and(|value| value.trim().is_empty()) {
-        return Err(anyhow!("{key} must not be blank"));
-    }
-    Ok(())
-}
-
-fn validate_studio(studio: Option<&StudioConfig>) -> Result<()> {
-    validate_optional_text("studio.origin", studio.map(|studio| studio.origin.as_str()))
-}
-
-/// Checks that no sibling instance holds these Studio live items
-///
-/// # Errors
-///
-/// Returns an error that names each instance when a sibling holds a live item.
-pub fn check_studio_ownership(config_path: &Path, guids: &[String]) -> Result<()> {
-    let Some(layout) = instance_layout(config_path) else {
-        return Ok(());
-    };
-    for other in other_instance_values(&layout, "studio_live_item_guid") {
-        if guids.iter().any(|guid| guid.trim() == other.event_id) {
-            return Err(anyhow!(
-                "ADR 0020: Studio live item {} belongs to instance {} ({}). Instance {} cannot use it. Remove the target from one instance.",
-                other.event_id,
-                other.instance,
-                other.config_path.display(),
-                layout.instance
-            ));
-        }
-    }
-    Ok(())
-}
-
-/// Sets or removes the Studio live item of one target
-///
-/// # Errors
-///
-/// Returns an error for a blank GUID, an unknown target, or a GUID that a sibling holds.
-/// Returns an error when the configuration cannot be read or written.
-pub fn set_target_studio(path: &Path, name: &str, guid: Option<&str>) -> Result<()> {
-    validate_target_name(name)?;
-    validate_optional_text("studio_live_item_guid", guid)?;
-    if let Some(guid) = guid {
-        check_studio_ownership(path, &[guid.to_owned()])?;
-    }
-    let text = fs::read_to_string(path).context("read config file")?;
-    let lines = split_preserving_newlines(&text);
-    let span = target_stanza_named(&text, &lines, name)?
-        .ok_or_else(|| ConfigEditError::TargetNotFound(name.to_owned()))?;
-    let edited = edit_table_key(
-        &lines[span.start..span.end].concat(),
-        "studio_live_item_guid",
-        guid,
-    )?;
-    let output = format!(
-        "{}{}{}",
-        lines[..span.start].concat(),
-        edited,
-        lines[span.end..].concat()
-    );
-    let mut expected: toml::Table = toml::from_str(&text).context("parse config file")?;
-    let target = expected
-        .get_mut("target")
-        .and_then(toml::Value::as_array_mut)
-        .and_then(|targets| {
-            targets
-                .iter_mut()
-                .find(|target| target.get("name").and_then(toml::Value::as_str) == Some(name))
-        })
-        .and_then(toml::Value::as_table_mut)
-        .ok_or_else(|| ConfigEditError::TargetNotFound(name.to_owned()))?;
-    set_table_text_value(target, "studio_live_item_guid", guid);
-    verify_config_edit(&expected, &output)?;
-    write_config_text_atomic(path, &output)
-}
-
-/// Saves the Studio origin while keeping the other configuration lines
-///
-/// # Errors
-///
-/// Returns an error when the configuration cannot be read, edited, or written.
-pub(crate) fn save_studio_origin(path: &Path, origin: &str) -> Result<()> {
-    let text = fs::read_to_string(path).context("read config file")?;
-    let table: toml::Table = toml::from_str(&text).context("parse config file")?;
-    let lines = split_preserving_newlines(&text);
-    let output = if let Some(start) = lines
-        .iter()
-        .position(|line| line.split('#').next().unwrap_or("").trim() == "[studio]")
-    {
-        let end = (start + 1..lines.len())
-            .find(|&i| table_header_kind(lines[i]).is_some())
-            .unwrap_or(lines.len());
-        let edited = edit_table_key(&lines[start..end].concat(), "origin", Some(origin))?;
-        format!(
-            "{}{}{}",
-            lines[..start].concat(),
-            edited,
-            lines[end..].concat()
-        )
-    } else {
-        if table.contains_key("studio") {
-            return Err(anyhow!(
-                "Studio configuration needs a [studio] table. Edit the config file by hand"
-            ));
-        }
-        append_target_config_stanza(
-            &text,
-            &format!("[studio]\norigin = {}\n", toml_string(origin)),
-        )
-    };
-    let mut expected = table;
-    let studio = expected
-        .entry("studio")
-        .or_insert_with(|| toml::Value::Table(toml::Table::new()))
-        .as_table_mut()
-        .ok_or_else(|| anyhow!("studio must be a table"))?;
-    set_table_text_value(studio, "origin", Some(origin));
-    verify_config_edit(&expected, &output)?;
-    write_config_text_atomic(path, &output)
-}
-
-fn set_table_text_value(table: &mut toml::Table, key: &str, value: Option<&str>) {
-    if let Some(value) = value {
-        table.insert(key.to_owned(), toml::Value::String(value.to_owned()));
-    } else {
-        table.remove(key);
-    }
-}
-
-fn verify_config_edit(expected: &toml::Table, text: &str) -> Result<()> {
-    let actual: toml::Table = toml::from_str(text).context("parse edited config")?;
-    if expected != &actual {
-        return Err(anyhow!(
-            "Cannot change this configuration in place. Edit the config file by hand"
-        ));
-    }
-    Ok(())
-}
-
-fn edit_table_key(text: &str, key: &str, value: Option<&str>) -> Result<String> {
-    let lines = split_preserving_newlines(text);
-    let end = (1..lines.len())
-        .find(|&i| table_header_kind(lines[i]).is_some())
-        .unwrap_or(lines.len());
-    let mut output = String::new();
-    let mut found = false;
-    for line in &lines[..end] {
-        if line.split_once('=').is_some_and(|(name, _)| {
-            let name = name.trim();
-            name == key || name == format!("\"{key}\"") || name == format!("'{key}'")
-        }) {
-            found = true;
-            if let Some(value) = value {
-                output.push_str(&replace_line_value(line, &toml_string(value), "studio")?);
-            }
-        } else {
-            output.push_str(line);
-        }
-    }
-    if !found && let Some(value) = value {
-        if !output.ends_with('\n') {
-            output.push('\n');
-        }
-        output.push_str(&format!("{key} = {}\n", toml_string(value)));
-    }
-    output.push_str(&lines[end..].concat());
-    Ok(output)
-}
 
 #[cfg(test)]
 mod tests {

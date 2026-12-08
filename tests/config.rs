@@ -378,7 +378,6 @@ fn config_show_json_outputs_redacted_shape() -> Result<()> {
             "event_id",
             "name",
             "stream_delay_secs",
-            "studio_live_item_guid",
             "token_file"
         ]
     );
@@ -2069,50 +2068,106 @@ fn startup_exits_with_an_error_naming_both_instances_when_a_different_instance_h
 }
 
 #[test]
-fn studio_config_loads_and_refuses_blank_values() -> Result<()> {
+fn studio_leftovers_lists_items_in_order_without_changing_files() -> Result<()> {
     let temp = TempDir::new()?;
     let token = write_token(temp.path(), "default.token", "secret")?;
-    let base = config_text(temp.path(), &token, None);
-    let text = format!(
-        "{base}studio_live_item_guid = 'live-a'\n[studio]\norigin = 'https://studio.example'\n"
+    let text = config_text(temp.path(), &token, Some(&token)).replace(
+        "# default target comment",
+        "studio_live_item_guid = 'live-a'",
     );
+    let text = format!("{text}studio_live_item_guid = 'live-b'\n[studio]\norigin = ' '\n");
     let path = write_config(temp.path(), &text)?;
-    let loaded = load_config(&path, ConfigOverrides::default())?;
-    assert_eq!(loaded.studio.unwrap().origin, "https://studio.example");
+    let key = temp.path().join("studio/studio.key");
+    fs::create_dir_all(key.parent().unwrap())?;
+    fs::write(&key, "old secret")?;
+    let state = temp.path().join("state");
+    fs::create_dir(&state)?;
+    let status = state.join("studio.json");
+    fs::write(&status, "old status")?;
+
     assert_eq!(
-        loaded.targets[0].studio_live_item_guid.as_deref(),
-        Some("live-a")
+        musicindex_live_publisher::config::studio_leftovers(&path, Some(&state))?,
+        vec![
+            "[studio]".to_owned(),
+            "studio_live_item_guid (target default)".to_owned(),
+            "studio_live_item_guid (target aux)".to_owned(),
+            key.display().to_string(),
+            status.display().to_string(),
+        ]
     );
-    assert!(!musicindex_live_publisher::studio::key_path(&path).exists());
-    for (old, new, key) in [
-        ("'live-a'", "'   '", "studio_live_item_guid"),
-        ("'https://studio.example'", "' '", "studio.origin"),
-    ] {
-        fs::write(&path, text.replace(old, new))?;
-        let error = load_config(&path, ConfigOverrides::default()).unwrap_err();
-        assert!(format!("{error:#}").contains(key));
+    assert_eq!(
+        load_config(&path, ConfigOverrides::default())?
+            .targets
+            .len(),
+        2
+    );
+    assert_eq!(fs::read_to_string(&path)?, text);
+    assert_eq!(fs::read_to_string(&key)?, "old secret");
+    assert_eq!(fs::read_to_string(&status)?, "old status");
+    assert_eq!(
+        musicindex_live_publisher::config::studio_leftovers(&path, None)?.len(),
+        4
+    );
+    Ok(())
+}
+
+#[test]
+fn studio_leftovers_clean_configuration_has_no_items() -> Result<()> {
+    let temp = TempDir::new()?;
+    let path = write_config(
+        temp.path(),
+        &config_text(temp.path(), Path::new("missing"), None),
+    )?;
+    assert!(musicindex_live_publisher::config::studio_leftovers(&path, None)?.is_empty());
+    assert!(
+        musicindex_live_publisher::config::studio_leftovers(&path, Some(temp.path()))?.is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn studio_leftovers_ignores_old_values_of_any_type() -> Result<()> {
+    let temp = TempDir::new()?;
+    let token = write_token(temp.path(), "default.token", "secret")?;
+    for (studio, guid) in [("{ origin = ' ' }", "' '"), ("42", "false")] {
+        let text = format!(
+            "studio = {studio}\n{}studio_live_item_guid = {guid}\n",
+            config_text(temp.path(), &token, None)
+        );
+        let path = write_config(temp.path(), &text)?;
+        load_config(&path, ConfigOverrides::default())?;
+        assert_eq!(
+            musicindex_live_publisher::config::studio_leftovers(&path, None)?.len(),
+            2
+        );
     }
     Ok(())
 }
 
 #[test]
-fn studio_config_show_reports_public_state_without_secret() -> Result<()> {
+fn studio_leftovers_reports_read_and_parse_errors() -> Result<()> {
     let temp = TempDir::new()?;
-    let token = temp.path().join("missing.token");
+    let path = temp.path().join("config.toml");
+    assert!(musicindex_live_publisher::config::studio_leftovers(&path, None).is_err());
+    fs::write(&path, "invalid = [")?;
+    assert!(musicindex_live_publisher::config::studio_leftovers(&path, None).is_err());
+    Ok(())
+}
+
+#[test]
+fn studio_leftovers_config_show_omits_old_settings_and_does_not_read_key() -> Result<()> {
+    let temp = TempDir::new()?;
     let text = format!(
         "{}studio_live_item_guid = 'live-a'\n[studio]\norigin = 'https://studio.example'\n",
-        config_text(temp.path(), &token, None)
+        config_text(temp.path(), Path::new("missing.token"), None)
     );
     let path = write_config(temp.path(), &text)?;
-    let key_path = musicindex_live_publisher::studio::key_path(&path);
-    let signer = studio_app_client::FileSigner::load_or_create(&key_path)?;
-    use studio_app_client::{AppSigner, nostr::nips::nip19::ToBech32};
-    let expected = musicindex_value::short_address(&signer.public_key().to_bech32()?);
-    let secret = fs::read_to_string(key_path)?;
-    for json_output in [true, false] {
+    let key = temp.path().join("studio/studio.key");
+    fs::create_dir_all(&key)?;
+    for json in [false, true] {
         let mut command = publisher_command();
         command.args(["config", "show", "--config"]).arg(&path);
-        if json_output {
+        if json {
             command.arg("--json");
         }
         let output = command.output()?;
@@ -2122,135 +2177,162 @@ fn studio_config_show_reports_public_state_without_secret() -> Result<()> {
             String::from_utf8_lossy(&output.stderr)
         );
         let text = String::from_utf8(output.stdout)?;
-        assert!(!text.contains(secret.trim()));
-        assert!(text.contains(&expected));
-        assert!(text.contains("https://studio.example"));
-        assert!(text.contains("live-a"));
-        if json_output {
+        assert!(!text.to_lowercase().contains("studio"), "{text}");
+        if json {
             let value: Value = serde_json::from_str(&text)?;
-            assert_eq!(value["studio"]["origin"], "https://studio.example");
-            assert_eq!(value["short_key"], expected);
-            assert_eq!(value["targets"][0]["studio_live_item_guid"], "live-a");
+            assert!(value.get("short_key").is_none());
         }
     }
     Ok(())
 }
 
 #[test]
-fn target_studio_sets_clears_and_refuses_unknown_target_and_sibling_guid() -> Result<()> {
+fn studio_leftovers_removed_commands_use_normal_argument_errors() -> Result<()> {
+    for json in [false, true] {
+        let mut baseline = publisher_command();
+        baseline.args(["target", "unknown"]);
+        if json {
+            baseline.arg("--json");
+        }
+        let expected = baseline.output()?;
+        assert!(!expected.status.success());
+        for args in [
+            vec!["studio", "connect"],
+            vec![
+                "studio",
+                "end",
+                "--config",
+                "X",
+                "--state-dir",
+                "Y",
+                "--target",
+                "Z",
+            ],
+            vec![
+                "target", "studio", "--config", "X", "--target", "Z", "--clear",
+            ],
+        ] {
+            let mut command = publisher_command();
+            command.args(args);
+            if json {
+                command.arg("--json");
+            }
+            let output = command.output()?;
+            assert_eq!(output.status.code(), expected.status.code());
+            let output = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(!output.contains("\"code\""), "{output}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn studio_leftovers_target_replace_keeps_old_lines() -> Result<()> {
     let temp = TempDir::new()?;
-    let root = temp.path().join("musicindex-live-publisher");
-    let token = temp.path().join("missing.token");
-    let original = config_text(temp.path(), &token, None);
-    let path = write_instance_config(&root, "first", &original)?;
-    let run = |name: &str, flags: &[&str]| -> Result<std::process::Output> {
-        Ok(publisher_command()
-            .args(["target", "studio", "--config"])
-            .arg(&path)
-            .args(["--target", name])
-            .args(flags)
-            .output()?)
-    };
-    let output = run("default", &["--live-item-guid", "live-a"])?;
+    let token = write_token(temp.path(), "default.token", "secret")?;
+    let old_line = "'studio_live_item_guid' = 'live-a' # keep this line\n";
+    let text = format!(
+        "{}{old_line}[studio]\norigin = 'https://studio.example'\n",
+        config_text(temp.path(), &token, None)
+    );
+    let path = write_config(temp.path(), &text)?;
+    let output = publisher_command()
+        .args(["target", "add", "--config"])
+        .arg(&path)
+        .args([
+            "--name",
+            "default",
+            "--event-id",
+            "new-event",
+            "--token-file",
+        ])
+        .arg(&token)
+        .arg("--replace")
+        .output()?;
     assert!(
         output.status.success(),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(fs::read_to_string(&path)?.contains("# default target comment"));
-    assert_eq!(
-        musicindex_live_publisher::show_config(&path)?.targets[0]
-            .studio_live_item_guid
-            .as_deref(),
-        Some("live-a")
-    );
-    let unchanged = fs::read_to_string(&path)?;
-    assert!(!run("unknown", &["--clear"])?.status.success());
-    assert!(
-        !run("default", &["--clear", "--live-item-guid", "live-b"])?
-            .status
-            .success()
-    );
-    assert_eq!(fs::read_to_string(&path)?, unchanged);
-    write_instance_config(
-        &root,
-        "second",
-        "[[target]]\nstudio_live_item_guid = 'live-b'\n",
-    )?;
-    let output = run("default", &["--live-item-guid", "live-b"])?;
-    assert!(!output.status.success());
-    let message = String::from_utf8_lossy(&output.stderr);
-    assert!(message.contains("belongs to instance second"));
-    assert!(message.contains("Instance first cannot use it"));
-    assert_eq!(fs::read_to_string(&path)?, unchanged);
-    assert!(run("default", &["--clear"])?.status.success());
-    assert!(
-        musicindex_live_publisher::show_config(&path)?.targets[0]
-            .studio_live_item_guid
-            .is_none()
-    );
-    Ok(())
-}
-
-#[test]
-fn studio_sibling_guid_stops_service_before_watch() -> Result<()> {
-    let temp = TempDir::new()?;
-    let root = temp.path().join("musicindex-live-publisher");
-    let token = write_token(temp.path(), "default.token", "secret")?;
-    let text = format!(
-        "{}studio_live_item_guid = 'live-a'\n",
-        config_text(&temp.path().join("missing-watch"), &token, None)
-    );
-    let path = write_instance_config(&root, "first", &text)?;
-    write_instance_config(
-        &root,
-        "second",
-        "[[target]]\nstudio_live_item_guid = 'live-a'\n",
-    )?;
-    let output = publisher_command()
-        .arg("--config")
-        .arg(path)
-        .arg("--dry-run")
-        .output()?;
-    assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("belongs to instance second"));
-    Ok(())
-}
-
-#[test]
-fn target_studio_preserves_other_tables_and_skips_unchanged_writes() -> Result<()> {
-    let temp = TempDir::new()?;
-    let original = "watch_dir = '/w'\nendpoint = 'https://relay.example'\n[[target]]\nname = 'main'\nevent_id = 'e'\ntoken_file = '/missing'\n'studio_live_item_guid' = 'old' # keep\n[target.extra]\nnote = 'keep'\n[studio]\norigin = 'https://studio.example'\n";
-    let path = write_config(temp.path(), original)?;
-    musicindex_live_publisher::config::set_target_studio(&path, "main", Some("new"))?;
     assert_eq!(
         fs::read_to_string(&path)?,
-        original.replace("'old'", "\"new\"")
+        text.replace("event-default", "new-event")
     );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let inode = fs::metadata(&path)?.ino();
-        musicindex_live_publisher::config::set_target_studio(&path, "main", Some("new"))?;
-        assert_eq!(fs::metadata(&path)?.ino(), inode);
+    Ok(())
+}
+
+#[test]
+fn studio_leftovers_dry_run_warns_once_and_clean_start_does_not_warn() -> Result<()> {
+    use std::process::Stdio;
+    use std::time::Instant;
+
+    for old_settings in [false, true] {
+        let temp = TempDir::new()?;
+        let watch = temp.path().join("watch");
+        fs::create_dir(&watch)?;
+        let token = write_token(temp.path(), "default.token", "secret")?;
+        let mut text = config_text(&watch, &token, None);
+        let key = temp.path().join("studio/studio.key");
+        let status = temp.path().join("studio.json");
+        if old_settings {
+            text.push_str("studio_live_item_guid = 'live-a'\n[studio]\norigin = 'old'\n");
+            fs::create_dir(key.parent().unwrap())?;
+            fs::write(&key, "old secret")?;
+            fs::write(&status, "old status")?;
+        }
+        let path = write_config(temp.path(), &text)?;
+        let log_path = temp.path().join("stderr.log");
+        let log = fs::File::create(&log_path)?;
+        let mut child = publisher_command()
+            .arg("--config")
+            .arg(&path)
+            .arg("--state-dir")
+            .arg(temp.path())
+            .arg("--dry-run")
+            .env("RUST_LOG", "info")
+            .env("NO_COLOR", "1")
+            .stdout(Stdio::null())
+            .stderr(log)
+            .spawn()?;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let log = loop {
+            let log = fs::read_to_string(&log_path);
+            if log
+                .as_ref()
+                .is_ok_and(|log| log.contains("probed producer lock at startup"))
+                || Instant::now() >= deadline
+            {
+                break log;
+            }
+            thread::sleep(Duration::from_millis(20));
+        };
+        let _ = child.kill();
+        child.wait()?;
+        let log = log?;
+        assert!(log.contains("probed producer lock at startup"), "{log}");
+        let warnings: Vec<_> = log
+            .lines()
+            .filter(|line| line.contains("ADR 0049"))
+            .collect();
+        assert_eq!(warnings.len(), usize::from(old_settings), "{log}");
+        if old_settings {
+            for item in [
+                "[studio]",
+                "studio_live_item_guid (target default)",
+                &key.display().to_string(),
+                &status.display().to_string(),
+            ] {
+                assert!(warnings[0].contains(item), "{log}");
+            }
+            assert!(!log.contains("old secret"));
+            assert_eq!(fs::read_to_string(&key)?, "old secret");
+            assert_eq!(fs::read_to_string(&status)?, "old status");
+        }
+        assert_eq!(fs::read_to_string(&path)?, text);
     }
-    musicindex_live_publisher::config::set_target_studio(&path, "main", None)?;
-    assert_eq!(
-        fs::read_to_string(&path)?,
-        original.replace("'studio_live_item_guid' = 'old' # keep\n", "")
-    );
-    Ok(())
-}
-
-#[test]
-fn target_studio_refuses_to_change_a_multiline_value() -> Result<()> {
-    let temp = TempDir::new()?;
-    let original =
-        "[[target]]\nname = 'main'\nnote = '''\nstudio_live_item_guid = 'inside a note'\n'''\n";
-    let path = write_config(temp.path(), original)?;
-    assert!(
-        musicindex_live_publisher::config::set_target_studio(&path, "main", Some("new")).is_err()
-    );
-    assert_eq!(fs::read_to_string(path)?, original);
     Ok(())
 }

@@ -4,7 +4,7 @@
 - Date: 2026-12-08
 - Accepted: 2026-12-08 by the operator, relayed by the orchestrator. The operator accepted the recommendation of
   each point in §Answered Points.
-- Supersedes: ADR 0020 (`docs/adr/0020-the-publisher-writes-the-live-item-through-studio.md`). Each rule of ADR 0020 is about the Studio client of the publisher. This record keeps no rule of
+- Supersedes: ADR 0020 (`docs/archive/adr/0020-the-publisher-writes-the-live-item-through-studio.md`). Each rule of ADR 0020 is about the Studio client of the publisher. This record keeps no rule of
   ADR 0020.
 - Uses: Studio ADR 0328 (a feed grant lets an app manage the live items of a feed, accepted in musicindex-studio
   `9ac56a9`). Relay ADR 0015 R-MI-1, without a change.

@@ -126,8 +126,6 @@ Each check needs a person or a device.
   commit `da54cb7`). The build is not on the phone. The check with a library
   song is open.
 - `station-import --format mp3`: the station check.
-- ADR 0020: none. ADR 0049 (Accepted) supersedes ADR 0020. The removal of
-  the Studio client is the next change.
 
 ### Open Points
 
@@ -310,11 +308,11 @@ This service routes money. These rules are not style preferences.
 | HitIt | Writes the MusicIndex tags this chain reads. Registers events. Starts and stops these services. Sends no payloads. |
 | `musicindex-live-relay` | The relay. Receives the payloads this service sends. |
 | musicindex-research | The orchestrator session. It gets each handoff for Rainbrook, the relay and the other sessions (ADR 0032). |
-| musicindex-studio | Studio, the only writer of a feed. The crate `studio-app-client` is a build dependency, pinned by commit (ADR 0020 item 1). |
+| musicindex-studio | Studio, the only writer of a feed. HitIt makes each Studio call. The publisher makes no Studio call (ADR 0049). |
 | HeyCitizen test station | `radio.heycitizen.xyz`, AzuraCast. This repository operates it (ADR 0032). A new station repository comes only with an alternative to AzuraCast. |
 
-Do not add a build dependency on HitIt or on the relay. Studio is the only
-build dependency on a neighbor (ADR 0020 item 1). Every contract is a file format,
+Do not add a build dependency on a neighbor, Studio included (ADR 0049).
+Every contract is a file format,
 an HTTP call, or a command-line interface.
 
 HitIt ADR 0096 renamed the app v4vmm to HitIt. In archived records, finished

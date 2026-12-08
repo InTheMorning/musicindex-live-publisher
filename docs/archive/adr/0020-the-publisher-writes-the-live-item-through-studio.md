@@ -1,5 +1,8 @@
 # ADR 0020: The Publisher Writes The Live Item Through Studio
 
+> Archived: superseded by [ADR 0049](../../adr/0049-the-publisher-does-no-studio-work.md) on 2026-12-08. HitIt makes each Studio call, and the publisher has no Studio client. ADR 0049 keeps no rule of this record.
+> Read this record for research only.
+
 - Status: Superseded by ADR 0049 on 2026-12-08. Accepted on 2026-12-07 by the operator.
 - Date: 2026-12-07
 - Owner: operator

@@ -78,12 +78,6 @@ gives the state of each other area.
 - [ADR 0019: The Debian package and the Docker image](adr/0019-debian-package-and-docker-image.md)
   — Accepted. cargo-deb makes the `.deb`. The Docker image holds the
   publisher only. A tag `v*` starts `.github/workflows/release.yml`
-- [ADR 0020: The publisher writes the live item through Studio](adr/0020-the-publisher-writes-the-live-item-through-studio.md)
-  — Accepted. The Studio client of the publisher: the key, the pairing, the
-  grant of a target, the two live values of Studio ADR 0323 and the status
-  file. HitIt runs `studio end` at the end of an event
-  — Superseded by ADR 0049 on 2026-12-08. The code stays until the removal
-  change, which moves this record to the archive
 - [ADR 0021: A template unit for the Mixxx producer](adr/0021-mixxx-producer-template-unit.md)
   — Accepted. `mixxx-now-playing@<instance>.service` reads its instance
   configuration. A kernel lock lets one Mixxx producer run at a time. The
@@ -193,9 +187,8 @@ Each packet below has an open item. Its status line gives the item.
 - [Relay title task 001 — The dead block title setting and the "artist - title" track title](tasks/relay-title-task-001-dead-block-title-and-song-title.md)
 - [Station import task 001 — The binary `station-import`](tasks/station-import-task-001-station-import-binary.md)
 - [Station import task 002 — The output format `mp3`](tasks/station-import-task-002-mp3-output.md)
-- [Studio client task 001 — Start and end a show through Studio](tasks/studio-client-task-001-studio-client.md)
-  — packet a done (ADR 0020 Accepted). Packets b to d wait for the
-  operator push of Studio commit `fb510ee`. Studio ADR 0110 owns the interface
+- [Studio removal task 001 — Remove the Studio client](tasks/studio-removal-task-001-remove-the-studio-client.md)
+  — ADR 0049
 
 ## Reviews
 
@@ -230,6 +223,8 @@ Superseded decisions and their packets. Read them for research only.
   — Replaced by ADR 0029 on 2026-11-24
 - [ADR 0012: Pair the display state with its value block](archive/adr/0012-pair-display-state-with-value-block.md)
   — Superseded by ADR 0039 on 2026-11-26
+- [ADR 0020: The publisher writes the live item through Studio](archive/adr/0020-the-publisher-writes-the-live-item-through-studio.md)
+  — Superseded by ADR 0049 on 2026-12-08
 - [ADR 0022: A producer for Liquidsoap and AzuraCast](archive/adr/0022-liquidsoap-producer.md)
   — Superseded by ADR 0035 on 2026-11-26
 - [ADR 0025: The station producer pays each chapter song of an episode file](archive/adr/0025-the-station-producer-pays-each-chapter-song.md)
@@ -252,6 +247,10 @@ Superseded decisions and their packets. Read them for research only.
   — Superseded by ADR 0041 on 2026-11-26
 - [HLS track metadata plan](archive/plans/hls-track-metadata.md)
   — the tagger packets of ADR 0009. Withdrawn by ADR 0046 on 2026-11-29
+- [Studio client task 001 — Start and end a show through Studio](archive/tasks/studio-client-task-001-studio-client.md),
+  [task 002](archive/tasks/studio-client-task-002-pairing-and-configuration.md)
+  and [task 003](archive/tasks/studio-client-task-003-live-item-writes.md)
+  — done, then removed by ADR 0049 on 2026-12-08
 - [Show log task 001 — Show log writer](archive/tasks/show-log-task-001-log-writer.md)
   — never started
 - [Show log task 002 — Read contract and documentation](archive/tasks/show-log-task-002-read-contract-and-docs.md)

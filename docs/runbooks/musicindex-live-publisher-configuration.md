@@ -482,220 +482,23 @@ The two checks read configuration files only. They keep no state, so a
 restart gives the same answer. These checks cover one host only. On two
 hosts, only the custody of the broadcaster token stops a second writer.
 
-## Studio
+## Studio settings from before
 
-[ADR 0020](../adr/0020-the-publisher-writes-the-live-item-through-studio.md) owns each rule in this
-section. The section describes the interface at the commit that holds it. HitIt task 020 uses it.
+[ADR 0049](../adr/0049-the-publisher-does-no-studio-work.md) removes the Studio client.
+HitIt makes each Studio call.
+The publisher ignores the remaining Studio settings and files.
+When it finds them, it writes one warning at startup:
 
-### Paths Of An Instance
-
-The package installs user units only (`/usr/lib/systemd/user`). The unit
-`musicindex-live-publisher@<instance>.service` gives these paths:
-
-| Item | Unit text | Path with the XDG defaults |
-|---|---|---|
-| Configuration | `--config %E/musicindex-live-publisher/%i/config.toml` | `~/.config/musicindex-live-publisher/<instance>/config.toml` |
-| State folder | `--state-dir %S/musicindex-live-publisher/%i` | `~/.local/state/musicindex-live-publisher/<instance>` |
-| Studio key | the folder of the configuration | `~/.config/musicindex-live-publisher/<instance>/studio/studio.key` |
-| Status file | the state folder | `~/.local/state/musicindex-live-publisher/<instance>/studio.json` |
-
-`%E` is `$XDG_CONFIG_HOME` and `%S` is `$XDG_STATE_HOME` of the user. The
-state folder is a unit argument, not a configuration key. Give the same
-folder to `studio end`. The package installs no system unit.
-
-### Pair An Instance
-
-```bash
-musicindex-live-publisher studio connect \
-  --config ~/.config/musicindex-live-publisher/mixxx/config.toml --json
+```text
+ADR 0049: this instance has Studio settings of ADR 0020, and the publisher ignores them. Remove [studio] and each studio_live_item_guid from the configuration. Remove this app from the connected apps in Studio, then delete the studio folder of the configuration and studio.json of the state folder. HitIt makes each Studio call now.
 ```
 
-- Each instance pairs one time. All targets of the instance use that pairing.
-- The command reads the pairing text from the clipboard. With `--prompt`, it
-  reads the text from a terminal with no echo. The command refuses the text
-  as an argument. No environment variable gives the text.
-- The clipboard reader uses X11 only. It needs `DISPLAY`. With Wayland, it
-  can work through XWayland when `DISPLAY` is set. No test confirms Wayland.
-  It needs no terminal. After
-  the read, it clears the clipboard if the clipboard did not change.
-- `--prompt` needs a terminal on standard input. Over SSH, use `ssh -t`. A
-  pipe on standard input gives `no_terminal`.
-- The command writes `[studio] origin` into the configuration and makes the
-  key file with mode 0600 in a folder with mode 0700.
-- The live value origin is the origin of `endpoint`, for example
-  `https://api.musicindex.org`.
-
-Output on success, exit status 0:
-
-```json
-{"ok":true,"studio_origin":"https://studio.example","short_key":"…","live_value_origin":"https://api.musicindex.org"}
-```
-
-Without `--json`, the output is `Connected to <studio host>, key <short key>`.
-
-Output on a failure, exit status 1: `{"ok":false,"error":"…","code":"…"}`.
-
-| `code` | Cause | Operator action |
-|---|---|---|
-| `usage` | An unknown argument, for example a pairing text | Give only `--config`, `--prompt` and `--json`. |
-| `clipboard_unavailable` | No X11 display, or the clipboard holds no pairing text | Copy the pairing text again, or use `--prompt`. |
-| `no_terminal` | `--prompt` with no terminal on standard input | Run it in a terminal, or use `ssh -t`. |
-| `input_failed` | The text cannot be read | Try again. |
-| `pairing_text_invalid` | The text is not a pairing text | Copy the full text from Studio. |
-| `origin_invalid` | The Studio origin is not `https` and not a loopback address | Use the pairing text of a Studio with `https`. |
-| `app_code_invalid` | Studio does not know the code, or the code expired | Make a new pairing text in Studio. |
-| `app_code_used` | A different app possibly used the pairing text | Remove that app in Studio, and make a new pairing text. |
-| `app_key_in_use` | Studio has this key for a different app | Remove the old app in Studio, and pair again. |
-| `clock_wrong` | The computer clock differs from Studio by more than 5 minutes | Correct the clock, then pair again. |
-| `app_signature_invalid` | Studio refused the signature | Correct the clock, then pair again. |
-| `too_many_attempts` | Studio limits the requests | Wait, then pair again. |
-| `network` | Studio did not answer, or answered with a 5xx status | Examine the network and Studio, then pair again. |
-| `signer_failed` | The key file cannot be read or made | Examine the folder `studio/` of the instance. |
-| `studio_connect_failed` | Each other failure, for example a configuration that does not load | Read `error`. |
-
-The command never prints the pairing text, the code or the key. `config show`
-gives the Studio origin, the short key and the `guid` of each target.
-
-### Give A Target Its Live Item
-
-```bash
-musicindex-live-publisher target studio \
-  --config ~/.config/musicindex-live-publisher/mixxx/config.toml \
-  --target default --live-item-guid 'the guid of the live item in Studio'
-musicindex-live-publisher target studio \
-  --config ~/.config/musicindex-live-publisher/mixxx/config.toml \
-  --target default --clear
-```
-
-- The command has no `--json`. It prints nothing on standard output. It writes
-  one log line on standard error.
-- Exit status 0: the file has the change. Exit status 3: the target does not
-  exist. Exit status 1: each other error, for example a blank `guid`, a
-  `guid` that a sibling instance holds, or a value on more than one line.
-- The `guid` is any text that is not blank. It must be equal, byte for byte,
-  to the `guid` of the live item in Studio. Copy it from Studio.
-- The service reads the configuration only at its start. Restart the service
-  after `target studio`.
-- `target add --replace` keeps `studio_live_item_guid`.
-
-### The Service
-
-At the start of the service, each target with `studio_live_item_guid` gets
-one Studio thread. The thread does not delay the relay. The thread:
-
-1. stops if the status file holds `ending` or `ended` for the target and its
-   `guid`.
-2. reads `GET /app/v1/shows` and finds the grant with that `guid`. With no
-   grant, it reads the shows again each 60 s.
-3. sets the `socket.io` value, then the `musicindex` value.
-4. sets the status `live`, if the show is not live already.
-
-A configuration with `[studio]` and no `--state-dir` stops at the start.
-
-### End A Show
-
-```bash
-musicindex-live-publisher studio end \
-  --config ~/.config/musicindex-live-publisher/mixxx/config.toml \
-  --state-dir ~/.local/state/musicindex-live-publisher/mixxx \
-  --target default --json
-```
-
-The command removes the `socket.io` value, then the `musicindex` value, and
-then sets `ended`. Studio ends the grant at `ended`, so `ended` is the last
-write.
-
-Output on success, exit status 0: `{"ok":true,"state":"ended"}`.
-
-Output on a failure, exit status 1:
-`{"ok":false,"state":<state or null>,"code":"…","error":"…"}`. `state` is
-the record of the target in the status file, or `null` when the file has no
-record.
-
-| `code` | Cause |
-|---|---|
-| `usage` | A missing or unknown argument. `state` is `null`. |
-| `target_not_found` | The configuration has no target with this name. |
-| `no_live_item_guid` | The target has no `studio_live_item_guid`. Run `target studio`. |
-| `not_paired` | The configuration has no `[studio]`, or the key file does not exist. Run `studio connect`. |
-| `no_grant` | Studio has no open grant for the `guid`. The show ended in Studio, or the user did not approve it. |
-| A code of the status file | Studio refused a write. See the next table. |
-| `studio_end_failed` | Each other failure, for example a configuration that does not load. Read `error`. |
-
-- When the status file holds `ended` for the target and the same `guid`, the
-  command sends nothing and succeeds.
-- The longest wait: 10 minutes of retries after `network` or
-  `too_many_attempts`, plus at most 30 s for the last request. A
-  `draft_open` wait has no limit. `SIGTERM` or `SIGINT` stops the command,
-  and the status file then keeps `waiting` or `ending`.
-- While the service runs, `studio end` stops the start writes. The service
-  examines the status file before each request, and each 1 s during a wait.
-  A start request that is in transit can still arrive after a removal. Stop
-  the service before `studio end`, so that no request is in transit.
-
-### The Status File
-
-`<state folder>/studio.json`:
-
-```json
-{
-  "version": 1,
-  "clock_warning_secs": null,
-  "targets": {
-    "default": {
-      "item_guid": "…",
-      "state": "waiting",
-      "code": "draft_open",
-      "message": "Write or discard the draft of this feed in Studio",
-      "updated_at": "2026-12-07T19:00:00.000Z"
-    }
-  }
-}
-```
-
-- The file does not exist before the first Studio write of the instance. A
-  target with no record had no Studio work.
-- `version`, `targets` and each field of a record are always present.
-  `clock_warning_secs`, `code` and `message` can be `null`.
-- `updated_at` is UTC in RFC 3339 with milliseconds and `Z`.
-- `clock_warning_secs` is a whole number of seconds: the Studio clock minus
-  the local clock, from the last clock warning. The client gives a warning
-  for a difference of more than 30 s, and `clock_wrong` for more than
-  5 minutes.
-- The publisher writes the file with a temporary file and a rename, under a
-  lock on `studio.json.lock`. Read it at any time.
-
-| `state` | Meaning |
-|---|---|
-| `starting` | The service started the writes. |
-| `no_grant` | Studio has no open grant for the `guid`. The service reads the shows again each 60 s. Approve the show in Studio. |
-| `waiting` | Studio refused a write that the publisher sends again. `code` and `message` tell why. |
-| `live` | The two values and the status `live` are in the feed. |
-| `failed` | Studio did not answer for 10 minutes. Restart the service to try again. |
-| `stopped` | Studio refused a write. The publisher sends no more writes for the show. |
-| `not_paired` | The instance has no pairing. Run `studio connect`, then restart the service. |
-| `ending` | `studio end` runs, or it stopped before the end. |
-| `ended` | `studio end` succeeded. |
-
-| `code` | `state` | Meaning | Operator action |
-|---|---|---|---|
-| `draft_open` | `waiting` | The feed has a draft with changes. | Write or discard the draft of this feed in Studio. |
-| `stream_not_live` | `waiting` | Studio refuses `live`, because the stream of the show is not live. | Start the stream of this show. |
-| `network` | `failed` | Studio did not answer, or answered with a 5xx status. | Examine Studio and the network, then restart the service. |
-| `too_many_attempts` | `failed` | Studio limited the requests. | Wait, then restart the service. |
-| `not_granted` | `stopped` | The grant does not name this app, or the grant ended. | Approve the show for this app in Studio again. |
-| `grant_ended` | `stopped` | The grant ended in Studio. | Approve the show in Studio again. |
-| `vault_locked` | `stopped` | The grant vault key is not correct, or the host needs a secret. | Unlock the vault in Studio. |
-| `live_value_invalid` | `stopped` | Studio refused a value: its origin is not the origin of the pairing. | Pair again with the correct `endpoint`. |
-| `clock_wrong` | `stopped` | The computer clock differs from Studio by more than 5 minutes. | Correct the clock, then restart the service. |
-| `app_signature_invalid` | `stopped` | Studio refused the signature. | Correct the clock, then restart the service. |
-| `app_key_required` | `stopped` | Studio does not know the key of the instance. | Pair again. |
-| `app_not_active` | `stopped` | The app is not active in Studio. | Turn the app on in Studio, or pair again. |
-| `bad_status` | `stopped` | The show cannot change to that status. | Examine the show in Studio. |
-| `no_grant` | `no_grant` | Only `studio end` writes this code. | Approve the show in Studio, or end it there. |
-| A different text | `stopped` | A different refusal of Studio. | Read `message`. |
-
-A `draft_open` or `stream_not_live` wait has no time limit (ADR 0020 item 7).
+The `items` field shows each configuration item and file that the publisher found.
+Remove `[studio]` and each `studio_live_item_guid` from the configuration.
+Remove this app from the connected apps in Studio.
+Then remove the `studio` folder from the folder that contains the configuration file.
+Remove `studio.json` from the state folder.
+The publisher does not change or remove these items.
 
 ## Show Log
 
