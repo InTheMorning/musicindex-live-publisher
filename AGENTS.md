@@ -13,8 +13,7 @@ crosses a repository boundary.
 ## Current State
 
 `docs/README.md` lists each current ADR with its status, each plan and each
-task packet. No one runs the publisher or the relay in production, so a change
-needs no transition period for an older version.
+task packet.
 
 ### What Operates
 
