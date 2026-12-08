@@ -190,7 +190,7 @@ flowchart TD
   jingle (ADR 0039, ADR 0041).
 - A live DJ can take over the event of a station (ADR 0023). At a keepalive,
   a publisher sends its block again only over a dead block of a different
-  sender, never over a payable block of a different sender.
+  sender. It never does this over a payable block of a different sender.
 
 ### How A Listener App Joins The Two Parts
 
