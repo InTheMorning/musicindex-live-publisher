@@ -1,6 +1,6 @@
 # ADR 0020: The Publisher Writes The Live Item Through Studio
 
-- Status: Accepted
+- Status: Superseded by ADR 0049 on 2026-12-08. Accepted on 2026-12-07 by the operator.
 - Date: 2026-12-07
 - Owner: operator
 - Accepted: 2026-12-07 by the operator. The operator accepted the recommendation of each item, and selected

@@ -126,8 +126,8 @@ Each check needs a person or a device.
   commit `da54cb7`). The build is not on the phone. The check with a library
   song is open.
 - `station-import --format mp3`: the station check.
-- ADR 0020: none. The Studio path is paused. ADR 0049 (Proposed) supersedes
-  ADR 0020 and removes the Studio client after the operator accepts it.
+- ADR 0020: none. ADR 0049 (Accepted) supersedes ADR 0020. The removal of
+  the Studio client is the next change.
 
 ### Open Points
 

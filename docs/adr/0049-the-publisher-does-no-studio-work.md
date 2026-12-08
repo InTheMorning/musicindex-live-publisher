@@ -1,9 +1,10 @@
 # ADR 0049: The Publisher Does No Studio Work
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
-- Supersedes: ADR 0020 (`docs/adr/0020-the-publisher-writes-the-live-item-through-studio.md`), when the operator
-  accepts this record. Each rule of ADR 0020 is about the Studio client of the publisher. This record keeps no rule of
+- Accepted: 2026-12-08 by the operator, relayed by the orchestrator. The operator accepted the recommendation of
+  each point in §Answered Points.
+- Supersedes: ADR 0020 (`docs/adr/0020-the-publisher-writes-the-live-item-through-studio.md`). Each rule of ADR 0020 is about the Studio client of the publisher. This record keeps no rule of
   ADR 0020.
 - Uses: Studio ADR 0328 (a feed grant lets an app manage the live items of a feed, accepted in musicindex-studio
   `9ac56a9`). Relay ADR 0015 R-MI-1, without a change.
@@ -87,7 +88,7 @@ ADR 0049: this instance has Studio settings of ADR 0020, and the publisher ignor
 
 ### 4. The Removal Comes After Acceptance
 
-- The code of ADR 0020 stays until the operator accepts this record.
+- The code of ADR 0020 stayed until the operator accepted this record.
 - After acceptance, one change does these steps:
   - It removes the Studio code, its tests and the dependency.
   - It adds the check of item 3.
@@ -100,8 +101,8 @@ ADR 0049: this instance has Studio settings of ADR 0020, and the publisher ignor
   dependency on each neighbor.
 - A Studio fault cannot stop or delay a payload, because the publisher makes no Studio call.
 - The operator pairs HitIt with Studio one time, not each publisher instance.
-- HitIt must not call the three Studio commands after the removal. The release of the removal must not go out before
-  the HitIt release that stops those calls.
+- HitIt must not call the three Studio commands after the removal. The release of the removal goes out with or after
+  the HitIt release that stops those calls (answered point 3). The operator does the push and the release.
 - The status codes `draft_open` and `stream_not_live` of ADR 0020 item 7 leave the publisher. HitIt gets them from
   Studio.
 
@@ -128,19 +129,19 @@ Mechanical, in the task of the removal:
 
 Human: none. The publisher makes no Studio call, so no operator check of Studio remains.
 
-## Open Points
+## Answered Points
 
-These choices need the operator. The recommendation is the first option of each.
+The operator selected the first option of each point on 2026-12-08.
 
-1. **An instance with Studio settings.** Recommended: start, ignore them, and write one warning (item 3). Other
+1. **An instance with Studio settings.** Selected: start, ignore them, and write one warning (item 3). Other
    options: refuse to start, ignore with no message, or delete them. See §Alternatives.
-2. **The status file `studio.json`.** Recommended: the publisher leaves it, and the warning names it. Other option:
-   the publisher deletes it at startup, because it is the file of the publisher and holds no secret. Bad point: one
+2. **The status file `studio.json`.** Selected: the publisher leaves it, and the warning names it. Other option:
+   the publisher deletes it at startup, because it is the file of the publisher and holds no secret. That is one
    more rule for a file that only the old HitIt reads.
-3. **The release order.** Recommended: the removal goes out with or after the HitIt release of the feed grant. Other
+3. **The release order.** Selected: the removal goes out with or after the HitIt release of the feed grant. Other
    option: the removal goes out first. Bad point: the old HitIt then gets usage errors from the three commands. Each
-   old show grant ends at the Studio upgrade (Studio ADR 0328 item 31), so the Studio path of ADR 0020 does not
-   operate after that upgrade in either order.
-4. **The neighbor rule.** Recommended: AGENTS.md §Neighbors forbids a build dependency on each neighbor, with Studio
-   included. Other option: forbid it on HitIt and the relay only, as now. Bad point: a later agent can add a Studio
-   dependency again with no record.
+   old show grant ends at the Studio upgrade (Studio ADR 0328 item 31). After that upgrade, the Studio path of
+   ADR 0020 does not operate in either order.
+4. **The neighbor rule.** Selected: AGENTS.md §Neighbors forbids a build dependency on each neighbor, with Studio
+   included. This record owns that rule. Other option: forbid it on HitIt and the relay only. Bad point: a later
+   agent can add a Studio dependency again with no record.
