@@ -54,8 +54,9 @@ the rules. The diagrams make no rule.
 
 ### The Components
 
-A producer writes two files for each play. The publisher sends the value and
-the display state to the relay as separate requests. The relay keeps them in
+For each play, a producer writes a drop file. When its target has
+`display_dir`, it also writes `display.json`. The publisher sends the value
+and the display state to the relay as separate requests. The relay keeps them in
 two stores and gives them to listeners on separate routes.
 
 ```mermaid
@@ -77,7 +78,7 @@ flowchart LR
   end
   AUDIO["Audio stream<br/>MP3 with ICY title<br/>HLS with ID3 frames"]
   PA["Podcasting 2.0 apps<br/>such as v4vmusic.com"]
-  RB["Rainbrook iOS"]
+  RB["Rainbrook iOS<br/>relay source"]
 
   LS -- "state.json" --> LNP
   MX -- "history database" --> MNP
@@ -105,13 +106,19 @@ flowchart LR
   `Listener-Delay-Secs` (ADR 0011, relay ADR 0004). The display routes are
   always instant.
 - The station slot text writes a `musicindex.hls/2` frame with the `playId` of
-  each segment into the HLS stream (ADR 0038, ADR 0045).
+  each segment into the HLS stream (ADR 0038, ADR 0045). The `playId` of a
+  jingle frame is `null`.
+- The diagram shows the routes of the play path only. Other clients read other
+  routes. Rainbrook iOS can also use Socket.IO as its only source, and then
+  it gets the display and the value from one payload (Rainbrook ADR 0032).
 
 ### The Requests For One Play
 
-This sequence is for a target with `display_dir` and a drop file with no image
-URL. A listener app can get the display state two times and the payload two
-times for one play.
+This sequence is for the station producer, a target with `display_dir`, and
+a drop file with no image URL. The station producer writes the drop file
+first and `display.json` second, but the publisher does not depend on that
+sequence (ADR 0039). A listener app can get the display state two times and
+the payload two or more times for one play.
 
 ```mermaid
 sequenceDiagram
@@ -139,7 +146,7 @@ sequenceDiagram
     W->>R: POST /metadata (new routes)
     R-->>L: payload again
   end
-  loop While the play stays the newest
+  loop While the producer holds its lock
     W->>R: POST /keepalive (ADR 0029)
   end
 ```
@@ -149,29 +156,41 @@ sequenceDiagram
   out a second time only when it went first.
 - A change from the dead block to a track block gets a new `blockGuid`. A
   route change of the same track keeps the `blockGuid` (`src/watcher.rs`).
+- After a lease end, a keepalive gets `409`. The publisher then sends the last
+  payload again, and the display worker sends the last display state again
+  (`src/relay.rs`).
+- A target with no `display_dir` sends no display state and no picture. Its
+  payload does not wait.
 
 ### The Value Block Of Each Producer State
 
-The publisher sends a track block only when the play is payable. Each other
-state gives the dead block. The dead block has one destination that a payment
-cannot reach (ADR 0029, ADR 0033).
+The producer lock decides first, then the drop file (ADR 0029 §Publisher
+Behavior). The publisher sends a track block only when the play is payable.
+Each other state gives the dead block. The dead block has one destination that
+a payment cannot reach (ADR 0033).
 
 ```mermaid
 flowchart TD
-  D{"Drop file of the target"}
-  D -- "absent: producer stop,<br/>live state, stale state" --> DEAD["Dead block<br/>one unreachable destination"]
-  D -- "unusable file" --> DEAD
-  D -- "jingle: empty routes" --> DEAD
+  LOCK{"Producer lock"}
+  LOCK -- "free or missing:<br/>producer stop, live state,<br/>stale state" --> ONCE["Dead block one time<br/>no keepalive"]
+  LOCK -- "held" --> D{"Drop file of the target"}
+  D -- "absent" --> DEAD["Dead block<br/>one unreachable destination"]
+  D -- "replaced by an unusable file" --> DEAD
+  D -- "empty value_routes:<br/>jingle, track that is not V4V" --> DEAD
   D -- "routes without a feed GUID<br/>and a track GUID" --> DEAD
   D -- "routes, feed GUID and track GUID" --> TRACK["Track block<br/>the routes of the song"]
-  DEAD --> K["Keepalive while the producer<br/>holds the lock"]
+  DEAD --> K["Keepalive"]
   TRACK --> K
 ```
 
+- A first file that the publisher cannot use replaces no block, so it gives
+  no payload (ADR 0029).
 - At a jingle, the station producer keeps the previous song in `display.json`
   with `play_id` `null`. Thus the display state has no `value` during the
   jingle (ADR 0039, ADR 0041).
-- A live DJ can take over the event of a station (ADR 0023).
+- A live DJ can take over the event of a station (ADR 0023). At a keepalive,
+  a publisher sends its block again only over a dead block of a different
+  sender, never over a payable block of a different sender.
 
 ### How A Listener App Joins The Two Parts
 
@@ -182,19 +201,25 @@ these rules.
 ```mermaid
 flowchart TD
   DE["Display state from<br/>SSE /display/events"] --> HOLD["Hold the state<br/>by playId"]
-  FR["HLS frame musicindex.hls/2<br/>with a playId"] --> REL{"A held state with<br/>the same playId?"}
-  HOLD --> REL
-  REL -- "yes" --> SHOW["Show the track"]
-  REL -- "no, or playId null" --> ICY["ICY title rule<br/>Rainbrook ADR 0011"]
+  FR["HLS frame musicindex.hls/2"] --> P{"playId of the frame"}
+  P -- "null, or no frame<br/>in the stream" --> ICY["ICY title rule<br/>Rainbrook ADR 0011"]
+  P -- "names a held state" --> SHOW["Show the track"]
+  P -- "names no held state" --> NONE["No change. A state that<br/>arrives later is shown at once"]
+  HOLD --> P
   ICY --> SHOW
   VE["Payloads from SSE /events"] --> BP["BoostPairing<br/>keeps 8 payloads"]
-  SHOW --> M{"Track has value.blockGuid?"}
+  SHOW --> M{"Track has value?"}
   BP --> M
-  M -- "yes, payload found" --> BOOST["Boost pays that block"]
-  M -- "no" --> TEXT["Match by song line or title"]
-  TEXT --> BOOST
+  M -- "yes" --> G{"Payable payload with<br/>the same blockGuid?"}
+  G -- "yes" --> BOOST["Boost pays that payload"]
+  G -- "no" --> NOBOOST["No boost target"]
+  M -- "no" --> TEXT{"Payable payload with the<br/>same song line or title?"}
+  TEXT -- "yes" --> BOOST
+  TEXT -- "no" --> NOBOOST
 ```
 
+- A manual boost has no target while the listener hears the dead block, or
+  after the value block of the track ends (Rainbrook ADR 0036).
 - A Podcasting 2.0 app reads only Socket.IO `remoteValue`. It gets the value
   after the listener delay and joins nothing.
 
