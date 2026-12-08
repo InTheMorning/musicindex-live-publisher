@@ -82,6 +82,7 @@ gives the state of each other area.
   — Accepted. The Studio client of the publisher: the key, the pairing, the
   grant of a target, the two live values of Studio ADR 0323 and the status
   file. HitIt runs `studio end` at the end of an event
+  — Paused. ADR 0049 (Proposed) supersedes it
 - [ADR 0021: A template unit for the Mixxx producer](adr/0021-mixxx-producer-template-unit.md)
   — Accepted. `mixxx-now-playing@<instance>.service` reads its instance
   configuration. A kernel lock lets one Mixxx producer run at a time. The
@@ -151,6 +152,9 @@ gives the state of each other area.
 - [ADR 0048: The HLS stream carries no picture](adr/0048-the-hls-stream-carries-no-picture.md)
   — Accepted. No HLS segment has an `APIC` frame. The apps get the picture
   from the relay. It supersedes ADR 0047 and changes ADR 0009
+- [ADR 0049: The publisher does no Studio work](adr/0049-the-publisher-does-no-studio-work.md)
+  — Proposed. HitIt makes each Studio call. The publisher ignores old Studio
+  settings and writes one warning. It supersedes ADR 0020 at acceptance
 
 ## Plans
 
