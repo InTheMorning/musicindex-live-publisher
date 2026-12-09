@@ -673,6 +673,63 @@ fn watcher_same_track_rewritten_keeps_its_block_guid() -> Result<()> {
     Ok(())
 }
 
+fn dropfile_with_identity(title: &str, feed_guid: &str, play_id: &str, address: &str) -> String {
+    let mut value: Value =
+        serde_json::from_str(&dropfile_with_guid(title, "1")).expect("valid dropfile json");
+    value["feed_guid"] = json!(feed_guid);
+    value["play_id"] = json!(play_id);
+    value["value_routes"][0]["address"] = json!(address);
+    value.to_string()
+}
+
+/// A track GUID is unique only in its feed. Two tracks of two feeds with the
+/// same track GUID are two blocks, so a client that skips a repeated block
+/// GUID does not keep the routes of the first artist.
+#[test]
+fn watcher_same_track_guid_of_another_feed_gets_a_new_block_guid() -> Result<()> {
+    let temp = TempDir::new()?;
+    let path = temp.path().join("default.json");
+    let mut watcher = DropWatcher::new(target());
+
+    write(
+        &path,
+        dropfile_with_identity("Track", "feed-a", "10", "03alice"),
+    )?;
+    let first = one_payload(watcher.process_event(upsert(&path))?)?;
+
+    write(
+        &path,
+        dropfile_with_identity("Track", "feed-b", "10", "03bob"),
+    )?;
+    let second = one_payload(watcher.process_event(upsert(&path))?)?;
+
+    assert_ne!(first["blockGuid"], second["blockGuid"]);
+    Ok(())
+}
+
+/// Each play of a track is a new block (ADR 0010 §The Drop File, Version 2).
+#[test]
+fn watcher_next_play_of_the_same_track_gets_a_new_block_guid() -> Result<()> {
+    let temp = TempDir::new()?;
+    let path = temp.path().join("default.json");
+    let mut watcher = DropWatcher::new(target());
+
+    write(
+        &path,
+        dropfile_with_identity("Track", "feed-a", "10", "03alice"),
+    )?;
+    let first = one_payload(watcher.process_event(upsert(&path))?)?;
+
+    write(
+        &path,
+        dropfile_with_identity("Track", "feed-a", "11", "03alice"),
+    )?;
+    let second = one_payload(watcher.process_event(upsert(&path))?)?;
+
+    assert_ne!(first["blockGuid"], second["blockGuid"]);
+    Ok(())
+}
+
 /// The station producer can write the drop file of a new track before its
 /// routes are ready. The dead block and the track block of that track must
 /// have two block GUIDs, because a client skips a block with the GUID of the

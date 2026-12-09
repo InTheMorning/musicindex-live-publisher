@@ -64,18 +64,28 @@ struct BlockIdentity {
 ///
 /// Deliberately not whole-file equality. The producer writes twice for a single
 /// track when a MusicIndex value-route lookup upgrades the embedded routes, and
-/// that second write must stay inside the same block. A MusicIndex track GUID
-/// identifies the track on its own; artist and title are the fallback for a V4V
-/// file that carries no GUID.
+/// that second write must stay inside the same block. A track GUID is unique
+/// only in its feed, so the GUID identity also holds the feed GUID. It also
+/// holds the play ID, because each play of a track is a new block (ADR 0010
+/// §The Drop File, Version 2). Artist and title are the fallback for a V4V file
+/// that carries no GUID.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TrackIdentity {
-    Guid(String),
+    Guid {
+        feed_guid: Option<String>,
+        track_guid: String,
+        play_id: Option<String>,
+    },
     ArtistTitle(String, String),
 }
 
 fn track_identity(dropfile: &DropFile) -> TrackIdentity {
     match dropfile.track_guid.as_deref() {
-        Some(guid) if !guid.trim().is_empty() => TrackIdentity::Guid(guid.to_owned()),
+        Some(guid) if !guid.trim().is_empty() => TrackIdentity::Guid {
+            feed_guid: dropfile.feed_guid.clone(),
+            track_guid: guid.to_owned(),
+            play_id: dropfile.play_id.clone(),
+        },
         _ => TrackIdentity::ArtistTitle(dropfile.artist.clone(), dropfile.title.clone()),
     }
 }
