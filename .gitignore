@@ -12,6 +12,7 @@ target/
 /nowplaying/
 *.token
 *.secret
+/.local-keys/
 
 # Logs and process output
 *.log

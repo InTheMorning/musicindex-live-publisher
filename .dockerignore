@@ -6,3 +6,9 @@ target
 docs
 packaging/arch/*.pkg.tar.zst
 *.log
+# Secrets stay out of the build context and the builder layers.
+.local-keys
+.env
+.env.*
+**/*.token
+**/*.secret
