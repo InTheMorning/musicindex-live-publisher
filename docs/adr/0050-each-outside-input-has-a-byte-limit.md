@@ -1,6 +1,6 @@
 # ADR 0050: Each Input From Outside The Process Has A Byte Limit
 
-- Status: Proposed
+- Status: Accepted on 2026-12-09 by the operator.
 - Date: 2026-12-09
 - Bar: crosses modules (the publisher, `liquidsoap-now-playing` and
   `now-playing-drop`). Without this record, an agent can add a new read with

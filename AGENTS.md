@@ -126,7 +126,6 @@ Each check needs a person or a device.
   commit `da54cb7`). The build is not on the phone. The check with a library
   song is open.
 - `station-import --format mp3`: the station check.
-- ADR 0050 is Proposed. It waits for the acceptance of the operator.
 - ADR 0050 R-READ-6: run `scripts/check-slot-boundaries.sh` in the AzuraCast
   container of the test station before a deploy of the slot text.
 
