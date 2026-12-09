@@ -176,8 +176,6 @@ gives the state of each other area.
 
 Each packet below has an open item. Its status line gives the item.
 
-- [Audit fix task 007 — Two config checks of the publisher](tasks/audit-fix-task-007-publisher-config-checks.md)
-  — not started
 - [Audit fix task 008 — A malformed route tag and a busy history database](tasks/audit-fix-task-008-producer-tag-and-busy.md)
   — not started
 - [Display path task 004 — The publisher display path](tasks/display-path-task-004-publisher.md)
@@ -359,6 +357,7 @@ Finished plans, reviews and task packets. Read them for history only.
 - [Audit fix task 004 — Trust checks for the drop folder](archive/tasks/audit-fix-task-004-drop-dir-trust.md)
 - [Audit fix task 005 — A fatal publish failure must not fail silently](archive/tasks/audit-fix-task-005-fatal-publish-exit.md)
 - [Audit fix task 006 — Compensate for stream latency before publishing](archive/tasks/audit-fix-task-006-stream-delay-compensation.md)
+- [Audit fix task 007 — Two config checks of the publisher](archive/tasks/audit-fix-task-007-publisher-config-checks.md)
 - [Display task 009 — One display writer in `now-playing-drop`](archive/tasks/display-task-009-shared-display-writer.md)
 - [Liquidsoap task 001 — The crate `now-playing-drop`](archive/tasks/liquidsoap-task-001-now-playing-drop-crate.md)
 - [Liquidsoap task 002 — The producer `liquidsoap-now-playing`](archive/tasks/liquidsoap-task-002-producer.md)

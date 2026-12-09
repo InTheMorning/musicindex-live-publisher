@@ -1223,6 +1223,71 @@ fn empty_or_long_dead_block_title_is_an_error() -> Result<()> {
 }
 
 #[test]
+fn config_validates_relay_endpoint() -> Result<()> {
+    let temp = TempDir::new()?;
+    let token = write_token(temp.path(), "default.token", "secret-token")?;
+    let text = config_text(temp.path(), &token, None);
+    for endpoint in [
+        "https://relay.example",
+        "http://127.0.0.1:8018",
+        "http://127.42.0.1:8018",
+        "http://localhost:8018",
+        "http://LOCALHOST:8018",
+        "http://[::1]:8018",
+    ] {
+        let config = text.replace("https://api.example.test", endpoint);
+        let path = write_config(temp.path(), &config)?;
+        load_config(&path, ConfigOverrides::default())?;
+    }
+    for endpoint in [
+        "http://relay.example",
+        "http://127.0.0.1.example",
+        "ftp://localhost",
+    ] {
+        let config = text.replace("https://api.example.test", endpoint);
+        let path = write_config(temp.path(), &config)?;
+        let error = load_config(&path, ConfigOverrides::default())
+            .err()
+            .ok_or_else(|| anyhow!("accepted {endpoint}"))?;
+        assert!(error.to_string().contains(endpoint));
+        assert!(error.to_string().contains("https"));
+    }
+    Ok(())
+}
+
+#[test]
+fn config_rejects_insecure_cli_endpoint_override() -> Result<()> {
+    let temp = TempDir::new()?;
+    let token = write_token(temp.path(), "default.token", "secret-token")?;
+    let path = write_config(temp.path(), &config_text(temp.path(), &token, None))?;
+    let error = load_config(
+        &path,
+        ConfigOverrides {
+            endpoint: Some("http://relay.example".to_owned()),
+            ..ConfigOverrides::default()
+        },
+    )
+    .err()
+    .ok_or_else(|| anyhow!("accepted insecure override"))?;
+    assert!(error.to_string().contains("http://relay.example"));
+    Ok(())
+}
+
+#[test]
+fn config_rejects_duplicate_event_ids() -> Result<()> {
+    let temp = TempDir::new()?;
+    let token = write_token(temp.path(), "default.token", "secret-token")?;
+    let text = config_text(temp.path(), &token, Some(&token)).replace("event-aux", "event-default");
+    let path = write_config(temp.path(), &text)?;
+    let error = load_config(&path, ConfigOverrides::default())
+        .err()
+        .ok_or_else(|| anyhow!("accepted duplicate event_id"))?
+        .to_string();
+    assert!(error.contains("default") && error.contains("aux") && error.contains("event-default"));
+    Ok(())
+}
+
+#[test]
 fn config_cli_overrides_watch_dir_and_endpoint() -> Result<()> {
     let temp = TempDir::new()?;
     let watch_dir = temp.path().join("watch");

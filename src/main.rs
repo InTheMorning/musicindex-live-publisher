@@ -13,7 +13,7 @@ use musicindex_live_publisher::{
     RelayClient, RelayPublisher, ShowLog, ShowLogArtwork, ShowLogEntry, ShowLogEntryKind,
     TargetConfigEdit, TargetConfigSummary, add_target_to_config, check_event_ownership,
     list_config_targets, load_config, probe_producer, read_display_state,
-    remove_target_from_config, show_config, write_token_file,
+    remove_target_from_config, show_config, validate_relay_endpoint, write_token_file,
 };
 use notify::event::{CreateKind, ModifyKind, RemoveKind, RenameMode};
 use notify::{EventKind, RecursiveMode, Watcher};
@@ -1329,6 +1329,8 @@ fn emit_items(
 
 fn provision(endpoint: &str, token_file: &Path, target: &str, json: bool) -> Result<()> {
     ensure_token_path_is_free(token_file)?;
+    // The relay sends the new token in the response body.
+    validate_relay_endpoint(endpoint)?;
     let client = RelayClient::new(musicindex_live_publisher::DEFAULT_REQUEST_TIMEOUT)?;
     let item = client.provision(endpoint)?;
     write_token_file(token_file, &item.broadcaster_token).with_context(|| {
@@ -1924,6 +1926,20 @@ mod tests {
         assert!(unchanged.is_empty());
         let entries = show_log_lines(&log_dir)?;
         assert_eq!(entries.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn provision_refuses_a_plain_http_relay_before_a_request() -> Result<()> {
+        let temp = tempfile::TempDir::new()?;
+        let token_file = temp.path().join("default.token");
+
+        let error = provision("http://relay.example", &token_file, "default", false)
+            .err()
+            .ok_or_else(|| anyhow!("provision accepted a plain http relay"))?;
+
+        assert!(error.to_string().contains("https"));
+        assert!(!token_file.exists());
         Ok(())
     }
 

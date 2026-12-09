@@ -18,6 +18,7 @@ pub use config::{
     RedactedPublisherTarget, TargetConfigEdit, TargetConfigSummary, add_target_to_config,
     check_event_ownership, list_config_targets, list_config_targets_from_str, load_config,
     load_config_bytes, remove_target_from_config, show_config, show_config_from_str,
+    validate_relay_endpoint,
 };
 pub use display::{
     Artwork, ArtworkImage, DISPLAY_FILE_NAME, DISPLAY_SCHEMA, DisplayEntry, DisplayState,

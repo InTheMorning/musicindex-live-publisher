@@ -1,9 +1,13 @@
 # Audit Fix 007 — Two Config Checks Of The Publisher
 
-Status: Ready - 2026-12-06.
+Status: Implemented - 2026-12-09.
+
+Operator choice, 2026-12-09: the `provision` command also uses the endpoint
+check. The relay sends a new token in its response, so a plain `http`
+response would show that token. This came from security audit finding 10.
 
 This task corrects two items of the
-[audit review](../reviews/nowplaying-publisher-audit-review.md)
+[audit review](../../reviews/nowplaying-publisher-audit-review.md)
 §Status Of The Other Items: "No scheme check on the publisher endpoint" and
 "Duplicate `event_id` across targets".
 

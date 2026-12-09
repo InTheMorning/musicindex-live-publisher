@@ -236,11 +236,11 @@ with the code. The main session examined the items that have a mark.
 | Item | Status | Evidence |
 |---|---|---|
 | Unit `User=` gap and unit hardening | Fixed | User units with `RuntimeDirectoryMode=0700` in `systemd/musicindex-live-publisher@.service` |
-| No scheme check on the publisher endpoint | Open (examined) | `src/relay.rs` `build_url` accepts `http://` |
+| No scheme check on the publisher endpoint | Fixed 2026-12-09 | `src/config.rs` `validate_relay_endpoint`; audit fix task 007 |
 | One malformed route tag stops the producer | Open (examined) | `mixxx-now-playing/src/render.rs` gives the JSON error with `?` |
 | `SQLITE_BUSY` retry with no limit | Open (examined) | `mixxx-now-playing/src/history.rs` `poll` sleeps and tries again |
 | Route cache never expires | Open | `mixxx-now-playing/src/musicindex.rs`; the deploy runbook §Known Gaps also lists it |
-| Duplicate `event_id` across targets | Open (examined) | `src/config.rs` examines only duplicate target names |
+| Duplicate `event_id` across targets | Fixed 2026-12-09 | `src/config.rs` `resolve_config`; audit fix task 007 |
 | `image` is always null | Fixed | `mixxx-now-playing/tests/render.rs` |
 | `frame_match_key` splits on the last colon | Obsolete | The tag code is now in the `musicindex-tags` crate of musicindex-lib |
 | Mixxx process match | Open | `mixxx_process_running` reads `/proc`, but it still matches each name that contains `mixxx` |

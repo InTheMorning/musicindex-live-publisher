@@ -59,6 +59,7 @@ Required top-level fields:
 - `watch_dir`: directory watched for final `*.json` drop files. The packaged
   publisher unit overrides this with `--watch-dir %t/...`.
 - `endpoint`: relay base URL, for example `https://api.musicindex.org`.
+  Use HTTPS, or use HTTP only with `localhost`, `127.0.0.0/8`, or `::1`.
 - `[[target]]`: one or more publish targets.
 
 Optional top-level fields:

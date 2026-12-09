@@ -1,6 +1,6 @@
 //! Service configuration and token loading.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fmt;
 use std::io::Write;
@@ -655,6 +655,19 @@ fn resolve_config(raw: RawConfig, overrides: ConfigOverrides) -> Result<Publishe
     }
     let show_log_retention_days = resolve_show_log_retention_days(raw.show_log_retention_days)?;
     let show_log = raw.show_log.unwrap_or(DEFAULT_SHOW_LOG);
+    let endpoint = overrides.endpoint.unwrap_or(raw.endpoint);
+    validate_relay_endpoint(&endpoint)?;
+
+    let mut events = HashMap::new();
+    for target in &raw.targets {
+        if let Some(first) = events.insert(&target.event_id, &target.name) {
+            return Err(anyhow!(
+                "targets {first} and {} use the same event_id {}",
+                target.name,
+                target.event_id
+            ));
+        }
+    }
 
     let mut seen = HashSet::new();
     let targets = raw
@@ -671,11 +684,43 @@ fn resolve_config(raw: RawConfig, overrides: ConfigOverrides) -> Result<Publishe
 
     Ok(PublisherConfig {
         watch_dir,
-        endpoint: overrides.endpoint.unwrap_or(raw.endpoint),
+        endpoint,
         targets,
         show_log_retention_days,
         show_log,
     })
+}
+
+/// Checks that a relay endpoint keeps the bearer token encrypted
+///
+/// The endpoint must use `https`. `http` is permitted only for a loopback
+/// host: `localhost`, an address in `127.0.0.0/8`, or `::1`. Audit fix task
+/// 007 gives this rule.
+///
+/// # Errors
+///
+/// Returns an error when the endpoint is not a valid URL, or when it uses
+/// `http` with a host that is not a loopback host.
+pub fn validate_relay_endpoint(endpoint: &str) -> Result<()> {
+    let mut url = reqwest::Url::parse(endpoint)
+        .map_err(|_| anyhow!("relay endpoint must be a valid https URL"))?;
+    let allowed = match (url.scheme(), url.host()) {
+        ("https", Some(_)) => true,
+        ("http", Some(url::Host::Domain(host))) => host.eq_ignore_ascii_case("localhost"),
+        ("http", Some(url::Host::Ipv4(address))) => address.is_loopback(),
+        ("http", Some(url::Host::Ipv6(address))) => address.is_loopback(),
+        _ => false,
+    };
+    if !allowed {
+        let _ = url.set_username("");
+        let _ = url.set_password(None);
+        url.set_query(None);
+        url.set_fragment(None);
+        return Err(anyhow!(
+            "relay endpoint {url} must use https; http is permitted only for a loopback host"
+        ));
+    }
+    Ok(())
 }
 
 /// Resolves the top-level `show_log_retention_days` key (ADR 0017, show log
