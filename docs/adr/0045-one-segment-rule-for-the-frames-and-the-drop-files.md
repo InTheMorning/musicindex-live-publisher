@@ -7,6 +7,7 @@
 - Changes: ADR 0038 §The Slot Text Writes The Frames and §Invariants (§What This Record Changes).
 - Changes: ADR 0041 §The Chapter List, §The Position Rule and §What The Producer Writes For An Episode File
   (§What This Record Changes).
+- Changed by: ADR 0050
 - Operator choice, 2026-11-27: the operator selected "times only" from three options. The other two options are in
   §Alternatives Considered. Rainbrook asked for this change, and makes no change to Rainbrook ADR 0030 for now.
 

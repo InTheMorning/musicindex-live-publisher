@@ -247,6 +247,8 @@ def musicindex_boundaries(text) =
     catch _ do
       []
     end
+  # ADR 0050 R-READ-6 limits the chapter list to 500 entries.
+  entries = if list.length(entries) > 500 then [] else entries end
   # An entry that is not an object, or a time that is not an integer from 0 to 2^62-1, gives null.
   def span(e) =
     x = null.get(default={start_ms=null(), end_ms=null()}, e)

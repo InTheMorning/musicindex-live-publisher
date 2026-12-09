@@ -5,6 +5,7 @@
 - Bar: crosses modules (the publisher, `liquidsoap-now-playing` and
   `now-playing-drop`). Without this record, an agent can add a new read with
   `std::fs::read` or `Response::json`, and the process has no bound again.
+- Changes: ADR 0045 §The Segment Rule (R-READ-6).
 - Class: durable. It describes how the workspace reads input. It does not
   describe one design.
 - Operator choice, 2026-12-09: the operator asked the main session to correct
@@ -13,7 +14,7 @@
 
 ## Context
 
-Security audit of 2026-12-09, publisher findings 3, 4, 7, 11 and 12. The
+Security audit of 2026-12-09, publisher findings 3, 4, 7, 9, 11 and 12. The
 notes are in `.idea/security-audit/`. That folder is not in version control.
 
 - The drop file reader, the display state reader, the token loader and the
@@ -93,6 +94,19 @@ type through the descriptor. The publisher refuses an existing show log
 directory that a group or other users can write. A refusal has the same result as an open
 error of the show log today.
 
+### R-READ-6: The Chapter List Has A Count Limit
+
+A `podcast chapters` JSON array with more than 500 entries gives no chapter
+segments. The slot text and the producer apply this limit before §The
+Segment Rule of ADR 0045. They count each entry of the array, also an entry
+that is not timed. The producer writes one error in the log for each `seq`,
+as for a chapter list that is not an array.
+
+The slot text function is quadratic in the number of entries. Without the
+limit, one file with a large chapter tag can stop the Liquidsoap process of
+the station. The two sides must apply the same limit, or the `playId` of
+the frames and of the drop files becomes different (ADR 0045 §Invariants).
+
 ## Consequences
 
 - An operator with a token file of mode `0640` or `0644` gets a stop at
@@ -111,6 +125,7 @@ error of the show log today.
 | R-READ-3 | Unit tests of `bounded-read` at the limit and one byte above it, for a file and for an HTTP body from a local test server. |
 | R-READ-4 | A watcher test with a drop file of mode `0666`, and a config test with a token file of mode `0644`. |
 | R-READ-5 | A show log test with a symbolic link at the daily path. The target file does not change. |
+| R-READ-6 | The shared cases of `liquidsoap-now-playing/tests/segment-boundaries.json` at 500 and 501 entries. The slot text side needs `scripts/check-slot-boundaries.sh` on a host with Liquidsoap (ADR 0045 §Verification). |
 
 ## Alternatives Considered
 

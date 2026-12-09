@@ -9,6 +9,7 @@ use crate::state::StateFile;
 
 /// Largest time value accepted by the segment rule (ADR 0045 §The Segment Rule).
 const MAX_TIME_MS: i64 = 4_611_686_018_427_387_903;
+const MAX_CHAPTER_ENTRIES: usize = 500;
 
 /// One valid payment chapter from the state file.
 #[derive(Debug, Clone)]
@@ -100,6 +101,14 @@ pub fn parse_chapters(state: &StateFile, bad_chapters_seq: &mut Option<i64>) -> 
         log_bad_chapters(state.seq, bad_chapters_seq, "chapters is not a JSON array");
         return ChapterList { spans: Vec::new() };
     };
+    if entries.len() > MAX_CHAPTER_ENTRIES {
+        log_bad_chapters(
+            state.seq,
+            bad_chapters_seq,
+            "chapters has more than 500 entries",
+        );
+        return ChapterList { spans: Vec::new() };
+    }
 
     let mut spans = Vec::new();
     for entry in entries {
@@ -306,6 +315,38 @@ mod tests {
         let mut bad = None;
         assert!(parse_chapters(&state("invalid"), &mut bad).is_empty());
         assert_eq!(bad, Some(1));
+    }
+
+    #[test]
+    fn over_limit_logs_once_per_sequence_and_has_no_spans() {
+        use std::sync::{Arc, Mutex};
+        use tracing_subscriber::{Layer, layer::SubscriberExt};
+
+        struct CountErrors(Arc<Mutex<usize>>);
+        impl<S: tracing::Subscriber> Layer<S> for CountErrors {
+            fn on_event(
+                &self,
+                event: &tracing::Event<'_>,
+                _: tracing_subscriber::layer::Context<'_, S>,
+            ) {
+                if *event.metadata().level() == tracing::Level::ERROR {
+                    *self.0.lock().unwrap() += 1;
+                }
+            }
+        }
+
+        let count = Arc::new(Mutex::new(0));
+        let subscriber = tracing_subscriber::registry().with(CountErrors(Arc::clone(&count)));
+        tracing::subscriber::with_default(subscriber, || {
+            let text = serde_json::to_string(&vec![serde_json::Value::Null; 501]).unwrap();
+            let state = state(&text);
+            let mut bad = None;
+            for _ in 0..2 {
+                assert!(!parse_chapters(&state, &mut bad).has_segments());
+            }
+            assert_eq!(bad, Some(state.seq));
+            assert_eq!(*count.lock().unwrap(), 1);
+        });
     }
 
     #[test]
