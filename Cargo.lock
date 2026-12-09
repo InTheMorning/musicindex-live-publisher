@@ -119,7 +119,12 @@ dependencies = [
 name = "bounded-read"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "libc",
+ "mime",
+ "reqwest",
+ "serde",
+ "serde_json",
  "tempfile",
 ]
 
@@ -1356,6 +1361,7 @@ name = "now-playing-drop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bounded-read",
  "display-keys",
  "image",
  "musicindex-value 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=e6d11118d33069c26c01368f7de71524988039c6)",

@@ -72,7 +72,7 @@ The limit of each input is a named constant at the caller:
 | Token file | 4 KiB |
 | `liquidsoap-now-playing` state file | 1 MiB |
 | `liquidsoap-now-playing` picture | The present `MAX_PICTURE_BYTES` |
-| Relay response body | 64 KiB |
+| Relay response body | 256 KiB. A metadata snapshot wraps a stored text of up to 64 KiB (relay ADR 0016 R-PAYLOAD-6). |
 | Route service response body | 1 MiB |
 
 An HTTP limit applies to the decoded body, while the crate reads it. It

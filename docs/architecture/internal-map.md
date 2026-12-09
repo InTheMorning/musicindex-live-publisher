@@ -46,9 +46,9 @@ The workspace has seven crates. `cargo test --workspace` tests all of them.
 | root (`src/`) | binary and library | `musicindex-live-publisher`. Reads the drop files and the display files, and sends to the relay. | `display-keys`, `bounded-read` |
 | `mixxx-now-playing` | binary and library | The Mixxx producer. | `now-playing-drop`, `display-keys` |
 | `liquidsoap-now-playing` | binary and library | The station producer (ADR 0041). | `now-playing-drop`, `display-keys`, `bounded-read` |
-| `now-playing-drop` | library | The parts that the two producers share. | `display-keys` |
+| `now-playing-drop` | library | The parts that the two producers share. | `display-keys`, `bounded-read` |
 | `display-keys` | library | Checks `pubDate` and the `funding` links (ADR 0042, ADR 0043). | none |
-| `bounded-read` | library | Opens a regular file with no link and reads it with a byte limit (ADR 0050). | none |
+| `bounded-read` | library | Reads a regular file with no link, and an HTTP response body, with a byte limit (ADR 0050). | none |
 | `station-import` | binary and library | Makes the song and episode files for the AzuraCast SFTP account (musicindex ADR 0092). | none. It uses `musicindex-lib`. |
 
 ## The Publisher

@@ -1330,3 +1330,20 @@ fn relay_target_debug_shows_listener_delay_secs_and_still_redacts_token() {
     assert!(rendered.contains("<redacted>"));
     assert!(!rendered.contains("secret-token"));
 }
+
+#[test]
+fn relay_publish_above_body_limit_returns_decode_error() -> Result<()> {
+    let mut reply = accepted(1);
+    reply.body.push_str(&" ".repeat(256 * 1024));
+    let server = StubServer::start(vec![reply])?;
+    let client = RelayClient::new(Duration::from_secs(2))?;
+    let error = client
+        .publish(&target(&server.endpoint), &payload("Song"))
+        .unwrap_err();
+    assert_eq!(error.to_string(), "parse relay publish success response");
+    assert_eq!(
+        error.downcast_ref::<std::io::Error>().unwrap().kind(),
+        std::io::ErrorKind::FileTooLarge
+    );
+    Ok(())
+}

@@ -1,9 +1,9 @@
-//! Bounded reads of regular files from other processes
+//! Bounded reads of regular files and HTTP response bodies
 //!
 //! Unix opens refuse symbolic links and use nonblocking descriptors.
 //! Metadata checks use the opened descriptor. Other platforms keep the file type and byte limit checks.
 //! Errors use `InvalidInput` for file types and `FileTooLarge` for byte limits.
-//! Other I/O errors keep their initial `ErrorKind`. Each error names the path.
+//! Other I/O errors keep their initial `ErrorKind`. Each error names the path or URL.
 
 use std::fs::{File, Metadata, OpenOptions};
 use std::io::{self, Read};
@@ -82,9 +82,166 @@ pub fn read_bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     read_opened(file, path, limit)
 }
 
+/// Reads an HTTP response body with a byte limit
+///
+/// The limit applies to decoded body bytes. The read does not use `Content-Length`.
+///
+/// # Errors
+/// Returns an error if the read fails or the body exceeds `limit`.
+/// Each error names the URL. An error for a body above the limit also names the limit.
+pub fn read_response(response: reqwest::blocking::Response, limit: u64) -> io::Result<Vec<u8>> {
+    let url = response.url().clone();
+    let mut bytes = Vec::new();
+    response
+        .take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|error| io::Error::new(error.kind(), format!("{url}: {error}")))?;
+    if bytes.len() as u64 > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            format!("{url} exceeds the limit of {limit} bytes"),
+        ));
+    }
+    Ok(bytes)
+}
+
+/// Parses JSON from an HTTP response body with a byte limit
+///
+/// # Errors
+/// Returns an error if the bounded read or JSON parse fails.
+pub fn response_json<T: serde::de::DeserializeOwned>(
+    response: reqwest::blocking::Response,
+    limit: u64,
+) -> io::Result<T> {
+    let url = response.url().clone();
+    let bytes = read_response(response, limit)?;
+    serde_json::from_slice(&bytes)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, format!("{url}: {error}")))
+}
+
+/// Decodes text from an HTTP response body with a byte limit
+///
+/// Uses the response charset, with UTF-8 as the default, as reqwest does.
+/// Byte order marks select the encoding. Invalid sequences get replacement characters.
+///
+/// # Errors
+/// Returns an error if the bounded read fails.
+pub fn response_text(response: reqwest::blocking::Response, limit: u64) -> io::Result<String> {
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<mime::Mime>().ok());
+    let charset = content_type
+        .as_ref()
+        .and_then(|mime| mime.get_param("charset"))
+        .map_or("utf-8", |charset| charset.as_str());
+    let encoding =
+        encoding_rs::Encoding::for_label(charset.as_bytes()).unwrap_or(encoding_rs::UTF_8);
+    let bytes = read_response(response, limit)?;
+    Ok(encoding.decode(&bytes).0.into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn http_response(body: &[u8], headers: &str) -> reqwest::blocking::Response {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        use std::time::Duration;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/body", listener.local_addr().unwrap());
+        let body = body.to_vec();
+        let headers = headers.to_owned();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                    break;
+                }
+            }
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\n{headers}\r\n"
+            )
+            .unwrap();
+            let _ = stream.write_all(&body);
+        });
+        reqwest::blocking::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(2))
+            .build()
+            .unwrap()
+            .get(url)
+            .send()
+            .unwrap()
+    }
+
+    #[test]
+    fn response_at_limit_returns_all_bytes() {
+        let response = http_response(b"1234", "Content-Length: 4\r\n");
+        assert_eq!(read_response(response, 4).unwrap(), b"1234");
+    }
+
+    #[test]
+    fn response_above_limit_returns_size_error() {
+        let response = http_response(b"12345", "Content-Length: 5\r\n");
+        let url = response.url().to_string();
+        let error = read_response(response, 4).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::FileTooLarge);
+        assert!(error.to_string().contains(&url));
+        assert!(error.to_string().contains("4 bytes"));
+    }
+
+    #[test]
+    fn chunked_response_above_limit_returns_size_error() {
+        let response = http_response(
+            b"3\r\n123\r\n2\r\n45\r\n0\r\n\r\n",
+            "Transfer-Encoding: chunked\r\n",
+        );
+        assert!(response.content_length().is_none());
+        let error = read_response(response, 4).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::FileTooLarge);
+    }
+
+    #[test]
+    fn response_json_parses_bounded_bytes_and_rejects_invalid_json() {
+        let response = http_response(b"[1]", "Content-Length: 3\r\n");
+        assert_eq!(response_json::<Vec<u8>>(response, 3).unwrap(), vec![1]);
+        let response = http_response(b"[1] ", "Content-Length: 4\r\n");
+        assert_eq!(
+            response_json::<Vec<u8>>(response, 3).unwrap_err().kind(),
+            io::ErrorKind::FileTooLarge
+        );
+        let response = http_response(b"bad", "Content-Length: 3\r\n");
+        assert_eq!(
+            response_json::<Vec<u8>>(response, 3).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
+    fn response_text_preserves_charset_bom_and_replacement() {
+        let response = http_response(
+            b"caf\xe9",
+            "Content-Type: text/plain; charset=windows-1252\r\nContent-Length: 4\r\n",
+        );
+        assert_eq!(response_text(response, 4).unwrap(), "café");
+        let response = http_response(b"\xef\xbb\xbfx\xff", "Content-Length: 5\r\n");
+        assert_eq!(response_text(response, 5).unwrap(), "x\u{fffd}");
+        let response = http_response(b"12345", "Content-Length: 5\r\n");
+        assert_eq!(
+            response_text(response, 4).unwrap_err().kind(),
+            io::ErrorKind::FileTooLarge
+        );
+    }
 
     #[test]
     fn file_at_limit_returns_all_bytes() -> io::Result<()> {

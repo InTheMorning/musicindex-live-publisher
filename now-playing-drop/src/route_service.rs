@@ -11,6 +11,8 @@ use serde_json::Value;
 
 use crate::PaymentRoute;
 
+const MAX_ROUTE_SERVICE_RESPONSE_BYTES: u64 = 1024 * 1024;
+
 /// The default MusicIndex route service endpoint.
 pub const DEFAULT_ROUTE_SERVICE: &str = "https://api.musicindex.org";
 
@@ -105,9 +107,11 @@ impl RouteServiceClient {
         if !status.is_success() {
             return Err(anyhow!("route service returned HTTP {status}"));
         }
-        let detail = response
-            .json::<DetailResponse>()
-            .context("decode route service response")?;
+        let detail = bounded_read::response_json::<DetailResponse>(
+            response,
+            MAX_ROUTE_SERVICE_RESPONSE_BYTES,
+        )
+        .context("decode route service response")?;
         // The routes keep their typed parse, so a bad route list is an error
         // and gets a retry. The links are parsed alone (ADR 0043 §The Source).
         let routes = detail
@@ -149,9 +153,9 @@ impl RouteServiceClient {
         if !response.status().is_success() {
             return Err(anyhow!("route service returned HTTP {}", response.status()));
         }
-        let detail = response
-            .json::<Value>()
-            .context("decode route service response")?;
+        let detail =
+            bounded_read::response_json::<Value>(response, MAX_ROUTE_SERVICE_RESPONSE_BYTES)
+                .context("decode route service response")?;
         Ok(parse_funding(
             detail.get("data").and_then(|data| data.get("source_links")),
         ))
@@ -215,6 +219,23 @@ fn sanitize_api_path_segment(value: &str) -> Result<String> {
 mod tests {
     use super::*;
     use crate::test_server::{Reply, TestServer};
+
+    #[test]
+    fn detail_above_body_limit_returns_decode_error() -> Result<()> {
+        let body = format!(
+            "{{\"data\":{{}}}}{}",
+            " ".repeat(MAX_ROUTE_SERVICE_RESPONSE_BYTES as usize)
+        );
+        let server = answer_server(200, &body)?;
+        let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(2))?;
+        let error = client.track_details("F", "I").unwrap_err();
+        assert_eq!(error.to_string(), "decode route service response");
+        assert_eq!(
+            error.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::FileTooLarge
+        );
+        Ok(())
+    }
 
     #[test]
     fn requests_pair_path_and_maps_empty_results() -> Result<()> {

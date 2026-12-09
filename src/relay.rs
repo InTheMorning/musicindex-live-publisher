@@ -23,6 +23,10 @@ use crate::{
     Pairing, ProducerState, PublishResult, PublisherConfig, PublisherTarget, ShowLog, ShowLogEntry,
 };
 
+/// The relay keeps a metadata text of up to 64 KiB, and a snapshot wraps that
+/// text (relay ADR 0016 R-PAYLOAD-6). This limit leaves room for the wrapper.
+const MAX_RELAY_RESPONSE_BYTES: u64 = 256 * 1024;
+
 /// Default per-request timeout for relay calls.
 pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// First retry delay after a retryable relay failure.
@@ -264,9 +268,9 @@ impl RelayClient {
         let status = response.status();
         match status {
             StatusCode::OK => {
-                let body: PublishResponse = response
-                    .json()
-                    .context("parse relay publish success response")?;
+                let body: PublishResponse =
+                    bounded_read::response_json(response, MAX_RELAY_RESPONSE_BYTES)
+                        .context("parse relay publish success response")?;
                 Ok(PublishOutcome::Accepted {
                     seq: body.seq,
                     keepalive_interval_secs: body.keepalive_interval_secs,
@@ -323,9 +327,9 @@ impl RelayClient {
         let status = response.status();
         match status {
             StatusCode::OK => {
-                let body: KeepaliveResponse = response
-                    .json()
-                    .context("parse relay keepalive success response")?;
+                let body: KeepaliveResponse =
+                    bounded_read::response_json(response, MAX_RELAY_RESPONSE_BYTES)
+                        .context("parse relay keepalive success response")?;
                 Ok(KeepaliveOutcome::Renewed {
                     keepalive_interval_secs: body.keepalive_interval_secs,
                 })
@@ -361,8 +365,7 @@ impl RelayClient {
         if status != StatusCode::OK {
             return Ok(MetadataRead::OtherStatus(status));
         }
-        response
-            .json::<MetadataSnapshot>()
+        bounded_read::response_json::<MetadataSnapshot>(response, MAX_RELAY_RESPONSE_BYTES)
             .context("parse relay metadata snapshot")
             .map(MetadataRead::Snapshot)
     }
@@ -442,15 +445,13 @@ impl RelayClient {
         let response = self.client.post(url).send().context("POST /v1/liveitems")?;
         let status = response.status();
         if !status.is_success() {
-            let body = response
-                .text()
+            let body = bounded_read::response_text(response, MAX_RELAY_RESPONSE_BYTES)
                 .unwrap_or_else(|error| format!("failed to read response body: {error}"));
             return Err(anyhow!(
                 "POST /v1/liveitems failed with HTTP {status}: {body}"
             ));
         }
-        response
-            .json()
+        bounded_read::response_json(response, MAX_RELAY_RESPONSE_BYTES)
             .context("parse relay live item provision response")
     }
 }
@@ -668,8 +669,7 @@ fn display_outcome(
         return DisplayOutcome::Retryable { reason };
     }
     if status == StatusCode::CONFLICT {
-        let code = response
-            .json::<Value>()
+        let code = bounded_read::response_json::<Value>(response, MAX_RELAY_RESPONSE_BYTES)
             .ok()
             .and_then(|body| body.get("error").and_then(Value::as_str).map(str::to_owned));
         return match code.as_deref() {
