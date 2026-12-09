@@ -21,6 +21,9 @@ For an APIC frame, the script prints the encoding, the MIME type, the picture ty
 the size and the SHA-256 of the image (publisher ADR 0047).
 
 The script uses only the Python standard library.
+
+The script accepts HTTP and HTTPS URLs. A playlist can hold at most 1 MiB.
+A segment can hold at most 16 MiB. The script follows at most one variant playlist.
 """
 
 from __future__ import annotations
@@ -28,26 +31,80 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import string
 import sys
 import urllib.request
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin, urlsplit
 
 TS_PACKET = 188
+MAX_PLAYLIST_BYTES = 1 * 1024 * 1024
+MAX_SEGMENT_BYTES = 16 * 1024 * 1024
 
 
-def fetch(url: str) -> bytes:
+class FetchRefused(Exception):
+    pass
+
+
+def check_url(url: str) -> None:
+    if urlsplit(url).scheme.lower() not in ("http", "https"):
+        raise FetchRefused(f"{url}: URL scheme is not HTTP or HTTPS")
+
+
+class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def http_error_302(self, req, fp, code, msg, headers):
+        location = headers.get("location") or headers.get("uri")
+        if not location:
+            return None
+        newurl = urljoin(req.full_url, quote(location, encoding="iso-8859-1", safe=string.punctuation))
+        check_url(newurl)
+        new = self.redirect_request(req, fp, code, msg, headers, newurl)
+        if new is None:
+            return None
+        visited = new.redirect_dict = getattr(req, "redirect_dict", {})
+        if visited.get(newurl, 0) >= self.max_repeats or len(visited) >= self.max_redirections:
+            raise urllib.error.HTTPError(req.full_url, code, self.inf_msg + msg, headers, fp)
+        visited[newurl] = visited.get(newurl, 0) + 1
+        fp.close()
+        return self.parent.open(new, timeout=req.timeout)
+
+    http_error_301 = http_error_302
+    http_error_303 = http_error_302
+    http_error_307 = http_error_302
+    http_error_308 = http_error_302
+
+
+def fetch(url: str, limit: int) -> bytes:
+    check_url(url)
     req = urllib.request.Request(url, headers={"User-Agent": "hls-id3-dump/1"})
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return resp.read()
+    opener = urllib.request.OpenerDirector()
+    for handler in (urllib.request.HTTPHandler(), urllib.request.HTTPSHandler(),
+                    urllib.request.HTTPDefaultErrorHandler(),
+                    urllib.request.HTTPErrorProcessor(), SafeRedirectHandler()):
+        opener.add_handler(handler)
+    with opener.open(req, timeout=20) as resp:
+        body = resp.read(limit + 1)
+        if len(body) > limit:
+            raise FetchRefused(f"{resp.geturl()}: body exceeds {limit} bytes")
+        return body
 
 
 def segment_urls(playlist_url: str) -> list[str]:
-    text = fetch(playlist_url).decode("utf-8", "replace")
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    if any(ln.startswith("#EXT-X-STREAM-INF") for ln in lines):
+    seen: set[str] = set()
+    while True:
+        if playlist_url in seen:
+            raise FetchRefused(f"{playlist_url}: playlist URL was already read")
+        seen.add(playlist_url)
+        text = fetch(playlist_url, MAX_PLAYLIST_BYTES).decode("utf-8", "replace")
+        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+        if not any(ln.startswith("#EXT-X-STREAM-INF") for ln in lines):
+            return [urljoin(playlist_url, ln) for ln in lines if not ln.startswith("#")]
         variant = next(ln for ln in lines if not ln.startswith("#"))
-        return segment_urls(urljoin(playlist_url, variant))
-    return [urljoin(playlist_url, ln) for ln in lines if not ln.startswith("#")]
+        variant_url = urljoin(playlist_url, variant)
+        if variant_url in seen:
+            raise FetchRefused(f"{variant_url}: playlist URL was already read")
+        if len(seen) >= 2:
+            raise FetchRefused(f"{variant_url}: variant playlist limit exceeded")
+        playlist_url = variant_url
 
 
 def ts_payloads(data: bytes):
@@ -241,7 +298,7 @@ def parse_id3(tag: bytes) -> dict:
     return {"version": f"2.{version}", "tag_size": size, "frames": frames}
 
 
-def main() -> int:
+def run() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("playlist", help="URL of the HLS media playlist")
     ap.add_argument("--expect-txxx", action="append", default=[], metavar="DESCRIPTION=VALUE")
@@ -254,7 +311,7 @@ def main() -> int:
     found_priv: set[tuple[str, str, str]] = set()
     errors = 0
     for url in segment_urls(args.playlist):
-        seg = fetch(url)
+        seg = fetch(url, MAX_SEGMENT_BYTES)
         pid = find_id3_pid(seg)
         if pid is None:
             print(json.dumps({"segment": url.rsplit("/", 1)[-1], "id3_pid": None}))
@@ -290,6 +347,14 @@ def main() -> int:
         print(f"{errors} ID3 packet(s) could not be parsed", file=sys.stderr)
         return 2
     return 1 if missing or missing_priv else 0
+
+
+def main() -> int:
+    try:
+        return run()
+    except FetchRefused as err:
+        print(err, file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
