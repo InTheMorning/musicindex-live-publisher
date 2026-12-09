@@ -194,6 +194,8 @@ Each packet below has an open item. Its status line gives the item.
 
   — the audit of 2026-09-04. The six findings are fixed. Some other items are open; §Status Of The Other Items gives each status
   — the audit of 2026-09-04. Findings 1 and 4 are open
+- [Security audit of 2026-12-09: findings for musicindex-lib](reviews/security-audit-2026-12-09-musicindex-lib-handoff.md)
+  — findings 5, 6 and the fetch part of 7. The lib session owns the corrections
 - [Display path review checklist](reviews/display-path-review-checklist.md)
 - [Live value reference shape review checklist](reviews/live-value-reference-shape-review-checklist.md) — open
 - [Relay applies the stream delay review checklist](reviews/relay-applies-stream-delay-review-checklist.md) — open
