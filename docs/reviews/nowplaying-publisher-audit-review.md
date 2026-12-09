@@ -237,8 +237,8 @@ with the code. The main session examined the items that have a mark.
 |---|---|---|
 | Unit `User=` gap and unit hardening | Fixed | User units with `RuntimeDirectoryMode=0700` in `systemd/musicindex-live-publisher@.service` |
 | No scheme check on the publisher endpoint | Fixed 2026-12-09 | `src/config.rs` `validate_relay_endpoint`; audit fix task 007 |
-| One malformed route tag stops the producer | Open (examined) | `mixxx-now-playing/src/render.rs` gives the JSON error with `?` |
-| `SQLITE_BUSY` retry with no limit | Open (examined) | `mixxx-now-playing/src/history.rs` `poll` sleeps and tries again |
+| One malformed route tag stops the producer | Fixed 2026-12-09 | `mixxx-now-playing/src/render.rs` gives a warning and no routes; audit fix task 008 |
+| `SQLITE_BUSY` retry with no limit | Fixed 2026-12-09 | `mixxx-now-playing/src/history.rs` `BUSY_RETRY_LIMIT` of 1 second; audit fix task 008 |
 | Route cache never expires | Open | `mixxx-now-playing/src/musicindex.rs`; the deploy runbook §Known Gaps also lists it |
 | Duplicate `event_id` across targets | Fixed 2026-12-09 | `src/config.rs` `resolve_config`; audit fix task 007 |
 | `image` is always null | Fixed | `mixxx-now-playing/tests/render.rs` |

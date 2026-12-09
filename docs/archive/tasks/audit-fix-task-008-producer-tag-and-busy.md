@@ -1,9 +1,9 @@
 # Audit Fix 008 — A Malformed Route Tag And A Busy History Database
 
-Status: Ready - 2026-12-06.
+Status: Done - 2026-12-09. The main session ran the gate. No other crate parses `Value Routes`.
 
 This task corrects two items of the
-[audit review](../reviews/nowplaying-publisher-audit-review.md)
+[audit review](../../reviews/nowplaying-publisher-audit-review.md)
 §Status Of The Other Items: "One malformed route tag stops the producer" and
 "`SQLITE_BUSY` retry with no limit".
 

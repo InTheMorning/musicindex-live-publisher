@@ -65,10 +65,18 @@ pub fn render_metadata_json_with_routes(
     let value_routes_json = (has_guid("Feed Guid") && has_guid("Track Guid"))
         .then(|| display.tags.musicindex_value("Value Routes"))
         .flatten();
-    let value_routes = value_routes_json
-        .map(serde_json::from_str::<Vec<PaymentRoute>>)
-        .transpose()?
-        .unwrap_or_default();
+    let (value_routes, routes_source) = match value_routes_json {
+        Some(json) => match serde_json::from_str::<Vec<PaymentRoute>>(json) {
+            Ok(routes) => (routes, Some(value_routes_source.as_str())),
+            Err(error) => {
+                let artist = display.artist;
+                let title = display.title;
+                tracing::warn!(artist, title, error = ?error.classify(), line = error.line(), column = error.column(), "invalid value routes");
+                (Vec::new(), None)
+            }
+        },
+        None => (Vec::new(), None),
+    };
 
     Ok(serde_json::to_string_pretty(&Version3DropFile {
         schema: "musicindex.nowplaying/3",
@@ -86,7 +94,7 @@ pub fn render_metadata_json_with_routes(
         album: display.album,
         play_id: display.play_id.map(|id| id.to_string()),
         value_routes,
-        value_routes_source: value_routes_json.map(|_| value_routes_source.as_str()),
+        value_routes_source: routes_source,
     })?)
 }
 

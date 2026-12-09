@@ -180,8 +180,6 @@ gives the state of each other area.
 
 Each packet below has an open item. Its status line gives the item.
 
-- [Audit fix task 008 — A malformed route tag and a busy history database](tasks/audit-fix-task-008-producer-tag-and-busy.md)
-  — not started
 - [Display path task 004 — The publisher display path](tasks/display-path-task-004-publisher.md)
 - [Liquidsoap task 003 — The publisher restores its block over a foreign dead block](tasks/liquidsoap-task-003-takeover-read-back.md)
 - [Producer template task 002 — The template unit and the packages](tasks/producer-template-task-002-template-unit-and-packaging.md)
@@ -249,6 +247,12 @@ Superseded decisions and their packets. Read them for research only.
   — Superseded by ADR 0041 on 2026-11-26
 - [HLS track metadata plan](archive/plans/hls-track-metadata.md)
   — the tagger packets of ADR 0009. Withdrawn by ADR 0046 on 2026-11-29
+- Security audit fixes of 2026-12-09: [task 008](archive/tasks/audit-fix-task-008-producer-tag-and-busy.md),
+  [task 009](archive/tasks/audit-fix-task-009-bounded-file-reads.md),
+  [task 010](archive/tasks/audit-fix-task-010-bounded-http-bodies.md),
+  [task 011](archive/tasks/audit-fix-task-011-chapter-count-limit.md)
+  and [task 012](archive/tasks/audit-fix-task-012-hls-dump-fetch-limits.md)
+  — done
 - [Studio client task 001 — Start and end a show through Studio](archive/tasks/studio-client-task-001-studio-client.md),
   [task 002](archive/tasks/studio-client-task-002-pairing-and-configuration.md)
   and [task 003](archive/tasks/studio-client-task-003-live-item-writes.md)

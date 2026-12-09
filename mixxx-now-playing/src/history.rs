@@ -2,7 +2,7 @@ use std::ffi::{CStr, CString};
 use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
 use rusqlite::ffi;
@@ -30,6 +30,7 @@ FROM (
 const DATA_VERSION_QUERY: &str = "PRAGMA data_version";
 
 const BUSY_RETRY_DELAY: Duration = Duration::from_millis(50);
+const BUSY_RETRY_LIMIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackRow {
@@ -50,9 +51,15 @@ pub struct HistoryWatcher {
     connection: ConnectionHandle,
     last_hist_id: Option<i64>,
     last_data_version: Option<i64>,
+    busy_retry_limit: Duration,
 }
 
 impl HistoryWatcher {
+    #[cfg(test)]
+    fn set_busy_retry_limit(&mut self, limit: Duration) {
+        self.busy_retry_limit = limit;
+    }
+
     pub fn open(db_path: &Path) -> Result<Self> {
         let connection = ConnectionHandle::open_read_only(db_path)?;
         connection
@@ -71,6 +78,7 @@ impl HistoryWatcher {
             connection,
             last_hist_id: None,
             last_data_version: None,
+            busy_retry_limit: BUSY_RETRY_LIMIT,
         })
     }
 
@@ -79,6 +87,7 @@ impl HistoryWatcher {
             return Ok(None);
         }
 
+        let mut busy_since = None;
         loop {
             match self.statement.step() {
                 ffi::SQLITE_ROW => {
@@ -96,10 +105,17 @@ impl HistoryWatcher {
                     return Ok(None);
                 }
                 ffi::SQLITE_BUSY | ffi::SQLITE_LOCKED => {
+                    let started = busy_since.get_or_insert_with(Instant::now);
                     self.statement
                         .reset_after_busy()
                         .context("reset busy history statement")?;
-                    thread::sleep(BUSY_RETRY_DELAY);
+                    let remaining = self.busy_retry_limit.saturating_sub(started.elapsed());
+                    if remaining.is_zero() {
+                        self.last_data_version = None;
+                        tracing::warn!("Mixxx history database is busy");
+                        return Ok(None);
+                    }
+                    thread::sleep(BUSY_RETRY_DELAY.min(remaining));
                 }
                 code => {
                     let message = self.connection.error_message();
@@ -342,4 +358,38 @@ fn percent_encode_path(path: &str) -> String {
         }
     }
     encoded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    #[test]
+    fn busy_history_retries_after_lock_without_database_change() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("history.sqlite");
+        let connection = Connection::open(&path)?;
+        connection.execute_batch(
+            "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER);
+             CREATE TABLE Playlists (id INTEGER PRIMARY KEY, hidden INTEGER);
+             CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, pl_datetime_added TEXT);
+             INSERT INTO track_locations VALUES (1, '/music/track.mp3');
+             INSERT INTO library VALUES (1, 'Artist', 'Title', NULL, 1);
+             INSERT INTO Playlists VALUES (1, 2);
+             INSERT INTO PlaylistTracks VALUES (1, 1, 1, '2026-01-01');",
+        )?;
+        let mut watcher = HistoryWatcher::open(&path)?;
+        watcher.set_busy_retry_limit(Duration::from_millis(20));
+        connection.execute_batch("BEGIN EXCLUSIVE")?;
+        let started = Instant::now();
+        assert_eq!(watcher.poll()?, None);
+        assert!(started.elapsed() < Duration::from_secs(1));
+        assert_eq!(watcher.last_data_version, None);
+        connection.execute_batch("ROLLBACK")?;
+        let row = watcher.poll()?.expect("history row should be emitted");
+        assert_eq!(row.path, Path::new("/music/track.mp3"));
+        Ok(())
+    }
 }

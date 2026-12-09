@@ -5,7 +5,7 @@ use lofty::config::WriteOptions;
 use lofty::prelude::*;
 use lofty::tag::{ItemValue, TagItem};
 use mixxx_now_playing::render::{TrackDisplay, render_metadata_json, render_metadata_text};
-use mixxx_now_playing::tags::read_tags;
+use mixxx_now_playing::tags::{TagText, TrackTags, read_tags};
 use tempfile::TempDir;
 
 fn fixture(name: &str) -> PathBuf {
@@ -139,5 +139,28 @@ fn render_drop_file_gives_null_image_when_the_tag_is_empty() -> Result<()> {
 
     assert_eq!(value["image"], serde_json::Value::Null);
 
+    Ok(())
+}
+
+#[test]
+fn render_malformed_routes_returns_empty_routes() -> Result<()> {
+    let tags = TrackTags {
+        musicindex: vec![
+            TagText::new("Feed Guid", "feed-guid"),
+            TagText::new("Track Guid", "track-guid"),
+            TagText::new("Value Routes", "{not json"),
+        ],
+        ..Default::default()
+    };
+    let rendered = render_metadata_json(TrackDisplay {
+        artist: "Artist",
+        title: "Title",
+        album: None,
+        play_id: None,
+        tags: &tags,
+    })?;
+    let value: serde_json::Value = serde_json::from_str(&rendered)?;
+    assert_eq!(value["value_routes"], serde_json::json!([]));
+    assert_eq!(value["value_routes_source"], serde_json::Value::Null);
     Ok(())
 }
