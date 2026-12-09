@@ -2672,3 +2672,19 @@ fn an_image_during_a_keepalive_retry_gives_the_second_send_after_it() -> Result<
     assert_eq!(sent[1].json()["image"], "https://img.example/a.jpg");
     Ok(())
 }
+
+#[test]
+fn oversized_display_file_is_refused() -> Result<()> {
+    let temp = TempDir::new()?;
+    write_display_json(
+        temp.path(),
+        json!({
+            "artist": "Artist",
+            "title": "x".repeat(1024 * 1024),
+            "song_line": "Artist - Title",
+            "play_id": "oversized-play"
+        }),
+    )?;
+    assert!(read_display_state(temp.path()).is_none());
+    Ok(())
+}

@@ -1427,7 +1427,7 @@ fn config_placeholder_event_id_is_error() -> Result<()> {
 
 #[cfg(unix)]
 #[test]
-fn config_permissive_token_file_still_loads() -> Result<()> {
+fn config_permissive_token_file_is_rejected() -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
     let temp = TempDir::new()?;
@@ -1436,9 +1436,10 @@ fn config_permissive_token_file_still_loads() -> Result<()> {
     fs::set_permissions(&token, fs::Permissions::from_mode(0o644))?;
     let config_path = write_config(temp.path(), &config_text(&watch_dir, &token, None))?;
 
-    let config = load_config(&config_path, ConfigOverrides::default())?;
-
-    assert_eq!(config.targets[0].token, "secret-token");
+    let error = load_config(&config_path, ConfigOverrides::default()).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains(&token.display().to_string()));
+    assert!(message.contains("chmod 0600"));
     Ok(())
 }
 
@@ -2399,5 +2400,40 @@ fn studio_leftovers_dry_run_warns_once_and_clean_start_does_not_warn() -> Result
         }
         assert_eq!(fs::read_to_string(&path)?, text);
     }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn config_symbolic_link_token_file_is_rejected() -> Result<()> {
+    let temp = TempDir::new()?;
+    let token = write_token(temp.path(), "default.token", "secret-token")?;
+    let link = temp.path().join("link.token");
+    std::os::unix::fs::symlink(&token, &link)?;
+    let config_path = write_config(
+        temp.path(),
+        &config_text(&temp.path().join("watch"), &link, None),
+    )?;
+    let error = load_config(&config_path, ConfigOverrides::default()).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains(&link.display().to_string()));
+    assert!(message.contains("chmod 0600"));
+    assert!(!message.contains("secret-token"));
+    Ok(())
+}
+
+#[test]
+fn config_oversized_token_file_is_rejected() -> Result<()> {
+    let temp = TempDir::new()?;
+    let token = write_token(temp.path(), "default.token", &"x".repeat(4097))?;
+    let config_path = write_config(
+        temp.path(),
+        &config_text(&temp.path().join("watch"), &token, None),
+    )?;
+    let error = load_config(&config_path, ConfigOverrides::default()).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains(&token.display().to_string()));
+    assert!(message.contains("chmod 0600"));
+    assert!(message.contains("4096"));
     Ok(())
 }

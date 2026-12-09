@@ -488,7 +488,7 @@ fn open_log_file(path: &Path) -> io::Result<File> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let file = options.open(path)?;
+    let (file, _) = bounded_read::open_regular_with_options(path, &options)?;
     // `OpenOptionsExt::mode` is reduced by the process umask, so this also
     // sets the mode directly to guarantee `0600` whatever the umask is.
     #[cfg(unix)]
@@ -500,9 +500,28 @@ fn open_log_file(path: &Path) -> io::Result<File> {
 }
 
 /// Creates `dir` with mode `0700` if it is absent. Leaves an existing
-/// directory's mode as it is.
+/// directory's mode as it is. Refuses a directory that other users can write.
 fn create_dir_if_absent(dir: &Path) -> io::Result<()> {
-    if dir.is_dir() {
+    if let Ok(metadata) = fs::metadata(dir) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if metadata.permissions().mode() & 0o022 != 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!(
+                        "show log directory {} permits writes by other users",
+                        dir.display()
+                    ),
+                ));
+            }
+        }
+        if !metadata.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotADirectory,
+                format!("{} is not a directory", dir.display()),
+            ));
+        }
         return Ok(());
     }
     fs::create_dir_all(dir)?;
@@ -548,6 +567,38 @@ mod tests {
         }
         names.sort();
         Ok(names)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn daily_symbolic_link_keeps_target_bytes_and_mode() -> Result<()> {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = tempfile::tempdir()?;
+        let target = dir.path().join("target");
+        fs::write(&target, b"original")?;
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o640))?;
+        let path = dir.path().join("showlog-2026-10-19.jsonl");
+        symlink(&target, &path)?;
+        let log = ShowLog::open(dir.path(), 365)?;
+        log.append(&ShowLogEntry::new(
+            ShowLogEntryKind::Track,
+            sample_time(),
+            "default",
+            "event",
+        ));
+        assert_eq!(fs::read(&target)?, b"original");
+        assert_eq!(fs::metadata(&target)?.permissions().mode() & 0o777, 0o640);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writable_show_log_directory_is_rejected() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir()?;
+        fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o722))?;
+        assert!(ShowLog::open(dir.path(), 365).is_err());
+        Ok(())
     }
 
     #[test]

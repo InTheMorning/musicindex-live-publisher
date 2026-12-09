@@ -411,9 +411,12 @@ only after the relay shows the dead block.
 
 - **Watch directory is writable by group or other users** — the publisher refuses to start on Unix.
   The error gives the path and the mode in octal. Set the directory mode to `0700`.
-- **Drop file owner is incorrect** — the publisher checks each drop file against the directory owner recorded at startup.
-  The warning gives the path, the owner UID and the expected UID. Operate the producer as the directory owner.
+- **Drop file owner or mode is not safe** — the publisher checks each drop file against the directory owner recorded at startup.
+  It also refuses a drop file that a group or other users can write (ADR 0050 R-READ-4).
+  The warning gives the path, the owner UID, the expected UID and the mode. Operate the producer as the directory owner.
   A rejected replacement gives the dead block for the target of the last accepted file at that path.
+- **Token file is refused** — the publisher refuses a token file that is a symbolic link, that a group or other users
+  can read or write, or that is larger than 4 KiB (ADR 0050 R-READ-4). The error gives the path. Use `chmod 0600` on it.
 - **`token_file "%d/<name>" requires CREDENTIALS_DIRECTORY`** — started outside
   a systemd unit that provides credentials. Use `~/.../tokens/<target>.token` or
   an absolute `token_file` for foreground runs.

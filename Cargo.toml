@@ -6,6 +6,7 @@ license = "AGPL-3.0-only"
 
 [dependencies]
 anyhow = "1"
+bounded-read = { path = "bounded-read" }
 display-keys = { path = "display-keys" }
 musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e6d11118d33069c26c01368f7de71524988039c6" }
 musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e6d11118d33069c26c01368f7de71524988039c6" }
@@ -64,6 +65,6 @@ assets = [
 ]
 
 [workspace]
-members = ["mixxx-now-playing", "now-playing-drop", "liquidsoap-now-playing", "station-import", "display-keys"]
-default-members = [".", "mixxx-now-playing", "now-playing-drop", "liquidsoap-now-playing", "station-import", "display-keys"]
+members = ["mixxx-now-playing", "now-playing-drop", "liquidsoap-now-playing", "station-import", "display-keys", "bounded-read"]
+default-members = [".", "mixxx-now-playing", "now-playing-drop", "liquidsoap-now-playing", "station-import", "display-keys", "bounded-read"]
 resolver = "3"

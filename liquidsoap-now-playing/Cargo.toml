@@ -6,6 +6,7 @@ license = "AGPL-3.0-only"
 
 [dependencies]
 anyhow = "1"
+bounded-read = { path = "../bounded-read" }
 directories = "6"
 display-keys = { path = "../display-keys" }
 now-playing-drop = { path = "../now-playing-drop" }

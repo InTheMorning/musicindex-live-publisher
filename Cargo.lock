@@ -116,6 +116,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bounded-read"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "tempfile",
+]
+
+[[package]]
 name = "brotli"
 version = "9.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1068,6 +1076,7 @@ name = "liquidsoap-now-playing"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bounded-read",
  "directories",
  "display-keys",
  "image",
@@ -1247,6 +1256,7 @@ name = "musicindex-live-publisher"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bounded-read",
  "display-keys",
  "musicindex-build-info",
  "musicindex-value 0.1.0 (git+https://github.com/InTheMorning/musicindex-lib?rev=e6d11118d33069c26c01368f7de71524988039c6)",

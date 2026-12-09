@@ -13,16 +13,19 @@
 //! unknown key with `400 invalid_display`.
 
 use std::fmt;
-use std::fs::File;
-use std::io::{self, Read};
+use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use bounded_read::read_bounded;
 use display_keys::FundingLink;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 const MAX_DISPLAY_BODY_BYTES: usize = 8_192;
+/// The largest `display.json` that the publisher reads (ADR 0050 R-READ-3).
+/// A larger state than the body limit is still sent, without funding.
+const MAX_DISPLAY_FILE_BYTES: u64 = 1024 * 1024;
 /// The key of the last warning for a body without `funding` (ADR 0043 §The Publisher). The key of the last
 /// warning is sufficient for one warning for each `play_id`, and the memory does not increase.
 static OVERSIZED_FUNDING_WARNING: OnceLock<Mutex<Option<String>>> = OnceLock::new();
@@ -343,8 +346,8 @@ fn wire_play_id(play_id: Option<&str>) -> Option<&str> {
 /// its type gives the display state with `artwork: null` and a warning.
 pub fn read_display_state(dir: &Path) -> Option<DisplayState> {
     let path = dir.join(DISPLAY_FILE_NAME);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
+    let bytes = match read_bounded(&path, MAX_DISPLAY_FILE_BYTES) {
+        Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             tracing::debug!(path = %path.display(), "no display.json in the display directory");
             return None;
@@ -354,7 +357,7 @@ pub fn read_display_state(dir: &Path) -> Option<DisplayState> {
             return None;
         }
     };
-    let value: Value = match serde_json::from_str(&text) {
+    let value: Value = match serde_json::from_slice(&bytes) {
         Ok(value) => value,
         Err(error) => {
             tracing::warn!(path = %path.display(), %error, "display.json is not JSON; ignoring it");
@@ -491,8 +494,8 @@ fn load_image(dir: &Path, sha256: &str, mime: &str) -> Option<ArtworkImage> {
     };
     let path = dir.join(format!("{sha256}.{}", mime.extension()));
     let bytes = match read_bounded(&path, MAX_IMAGE_BYTES) {
-        Ok(Some(bytes)) => bytes,
-        Ok(None) => {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::FileTooLarge => {
             tracing::warn!(
                 path = %path.display(),
                 limit = MAX_IMAGE_BYTES,
@@ -523,18 +526,6 @@ fn load_image(dir: &Path, sha256: &str, mime: &str) -> Option<ArtworkImage> {
         return None;
     }
     Some(image)
-}
-
-/// Reads at most `limit` bytes. Gives `None` for a larger file, with no
-/// further read.
-fn read_bounded(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
-    let file = File::open(path)?;
-    let mut bytes = Vec::new();
-    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
-    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limit {
-        return Ok(None);
-    }
-    Ok(Some(bytes))
 }
 
 fn is_sha256_hex(value: &str) -> bool {

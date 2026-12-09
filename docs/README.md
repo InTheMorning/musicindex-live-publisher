@@ -150,6 +150,10 @@ gives the state of each other area.
 - [ADR 0049: The publisher does no Studio work](adr/0049-the-publisher-does-no-studio-work.md)
   — Accepted. HitIt makes each Studio call. The publisher ignores old Studio
   settings and writes one warning. It supersedes ADR 0020
+- [ADR 0050: Each input from outside the process has a byte limit](adr/0050-each-outside-input-has-a-byte-limit.md)
+  — Proposed. The crate `bounded-read` reads each file that a different
+  process writes. It refuses a link, a FIFO and a device, and each read has a
+  byte limit. A token file must have mode `0600`
 
 ## Plans
 

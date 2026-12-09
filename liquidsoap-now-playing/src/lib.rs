@@ -22,6 +22,8 @@ use now_playing_drop::{
 
 use state::StateFile;
 
+const MAX_STATE_FILE_BYTES: u64 = 1024 * 1024;
+
 const FRESHNESS: Duration = Duration::from_secs(5);
 /// The longest song line that the relay accepts, in characters (ADR 0041 §The Publisher And The Relay).
 const MAX_SONG_LINE_CHARS: usize = 1_024;
@@ -154,7 +156,7 @@ impl Producer {
     ///
     /// Returns an error when the lock or output file cannot be changed.
     pub fn poll(&mut self, now: Instant) -> Result<()> {
-        let bytes = match fs::read(&self.state_path) {
+        let bytes = match bounded_read::read_bounded(&self.state_path, MAX_STATE_FILE_BYTES) {
             Ok(bytes) => bytes,
             Err(error) => {
                 self.set_condition(StateCondition::Missing, Some(&error));
@@ -369,17 +371,17 @@ impl Producer {
             return None;
         }
         let path = self.state_dir.join(name);
-        let metadata = match fs::metadata(&path) {
-            Ok(metadata) => metadata,
+        let (file, metadata) = match bounded_read::open_regular(&path) {
+            Ok(opened) => opened,
             Err(error) => {
-                tracing::debug!(path = %path.display(), %error, "cannot read picture metadata");
+                tracing::debug!(path = %path.display(), %error, "cannot open picture file");
                 return None;
             }
         };
         if metadata.len() > MAX_PICTURE_BYTES as u64 {
             return None;
         }
-        match fs::read(&path) {
+        match bounded_read::read_opened(file, &path, MAX_PICTURE_BYTES as u64) {
             Ok(bytes) => embedded_artwork(Some(&bytes)),
             Err(error) => {
                 tracing::debug!(path = %path.display(), %error, "cannot read picture file");
@@ -741,6 +743,55 @@ mod tests {
     fn poll_pair(producer: &mut Producer, now: Instant) -> Result<()> {
         producer.poll(now)?;
         producer.poll(now + Duration::from_millis(500))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn picture_symbolic_link_does_not_read_large_target() -> Result<()> {
+        let temp = TempDir::new()?;
+        let state_path = temp.path().join("state.json");
+        let producer = Producer::new(&state_path, settings(&temp.path().join("drop")));
+        let target = temp.path().join("large");
+        fs::File::create(&target)?.set_len(MAX_PICTURE_BYTES as u64 + 1)?;
+        std::os::unix::fs::symlink(&target, temp.path().join("picture-4"))?;
+        let parsed: StateFile =
+            serde_json::from_str(&patched(1.0, &serde_json::json!({"picture": "picture-4"}))?)?;
+        assert!(producer.read_picture(&parsed).is_none());
+        fs::write(&target, encoded_picture(image::ImageFormat::Jpeg)?)?;
+        assert!(producer.read_picture(&parsed).is_none());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn state_fifo_poll_returns_before_timeout_and_removes_drop_file() -> Result<()> {
+        let temp = TempDir::new()?;
+        let state_path = temp.path().join("state.json");
+        fs::write(&state_path, state(0.0, false, ""))?;
+        let mut producer = Producer::new(&state_path, settings(&temp.path().join("drop")));
+        let now = Instant::now();
+        producer.poll(now)?;
+        fs::write(&state_path, state(1.0, false, ""))?;
+        poll_pair(&mut producer, now + Duration::from_millis(500))?;
+        assert!(producer.drop_path.exists());
+        fs::remove_file(&state_path)?;
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&state_path)
+                .status()?
+                .success()
+        );
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = producer.poll(now + Duration::from_secs(2));
+            send.send((result, producer.drop_path.exists(), producer.condition))
+                .unwrap();
+        });
+        let (result, exists, condition) = receive.recv_timeout(Duration::from_secs(2))?;
+        result?;
+        assert!(!exists);
+        assert_eq!(condition, Some(StateCondition::Missing));
+        Ok(())
     }
 
     #[test]

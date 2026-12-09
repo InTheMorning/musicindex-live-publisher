@@ -927,13 +927,8 @@ fn round_listener_delay_secs(stream_delay: Duration) -> u64 {
 }
 
 fn validate_token_file_readable(path: &Path) -> Result<()> {
-    let metadata =
-        fs::metadata(path).with_context(|| format!("inspect token file {}", path.display()))?;
-    if !metadata.is_file() {
-        return Err(anyhow!("token file {} is not a file", path.display()));
-    }
-    fs::File::open(path)
-        .with_context(|| format!("read token file {}", path.display()))
+    bounded_read::open_regular(path)
+        .with_context(|| format!("inspect token file {}", path.display()))
         .map(|_| ())
 }
 
@@ -1390,10 +1385,28 @@ fn reject_removed_fallback_table(target_name: &str, fallback: Option<&toml::Valu
     Ok(())
 }
 
+const MAX_TOKEN_FILE_BYTES: u64 = 4 * 1024;
+
 fn load_token_file(path: &Path) -> Result<String> {
-    warn_if_token_file_permissive(path);
-    let token = fs::read_to_string(path)
-        .with_context(|| format!("read token file {}", path.display()))?
+    let fix = || {
+        format!(
+            "read token file {}. Use chmod 0600 on the token file",
+            path.display()
+        )
+    };
+    let (file, metadata) = bounded_read::open_regular(path).with_context(fix)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o077 != 0 {
+            return Err(anyhow!(fix()));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = metadata;
+    let bytes = bounded_read::read_opened(file, path, MAX_TOKEN_FILE_BYTES).with_context(fix)?;
+    let token = String::from_utf8(bytes)
+        .with_context(fix)?
         .trim_end_matches(char::is_whitespace)
         .to_owned();
 
@@ -1403,34 +1416,6 @@ fn load_token_file(path: &Path) -> Result<String> {
 
     Ok(token)
 }
-
-#[cfg(unix)]
-fn warn_if_token_file_permissive(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-
-    match fs::metadata(path) {
-        Ok(metadata) => {
-            let mode = metadata.permissions().mode() & 0o777;
-            if mode & 0o077 != 0 {
-                tracing::warn!(
-                    path = %path.display(),
-                    mode = format_args!("{mode:03o}"),
-                    "token file permissions are more permissive than 0600"
-                );
-            }
-        }
-        Err(error) => {
-            tracing::warn!(
-                path = %path.display(),
-                %error,
-                "could not inspect token file permissions"
-            );
-        }
-    }
-}
-
-#[cfg(not(unix))]
-fn warn_if_token_file_permissive(_path: &Path) {}
 
 #[cfg(test)]
 mod tests {

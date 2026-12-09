@@ -383,6 +383,7 @@ Validation rules:
 - `dead_block_image`, when present, must be an `http` or `https` URL with a
   host, and must not exceed 2,048 characters.
 - Empty token files are rejected.
+- The publisher refuses symbolic links and token files that a group or other users can read or write (ADR 0050 R-READ-4).
 - `stream_delay_secs` must be finite, must not be negative, and must not exceed
   300.
 

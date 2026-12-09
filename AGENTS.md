@@ -5,7 +5,7 @@ service that reads now-playing drop files and sends live value payloads to a
 MusicIndex relay. `mixxx-now-playing` is a producer that reports the track that
 Mixxx plays. `liquidsoap-now-playing` is the producer of an AzuraCast station.
 `station-import` makes the song and episode files of a station.
-`docs/architecture/internal-map.md` shows the six crates.
+`docs/architecture/internal-map.md` shows the seven crates.
 
 Read `docs/architecture/broadcast-chain-boundaries.md` before a change that
 crosses a repository boundary.
@@ -126,6 +126,7 @@ Each check needs a person or a device.
   commit `da54cb7`). The build is not on the phone. The check with a library
   song is open.
 - `station-import --format mp3`: the station check.
+- ADR 0050 is Proposed. It waits for the acceptance of the operator.
 
 ### Open Points
 
@@ -160,7 +161,7 @@ Each check needs a person or a device.
 ```bash
 cargo build --release              # Production build
 cargo build                        # Debug build
-cargo test --workspace             # All tests in the six crates
+cargo test --workspace             # All tests in the seven crates
 cargo test --test golden           # One integration test file
 cargo fmt --all -- --check         # Check formatting
 cargo fmt --all                    # Auto-format
@@ -177,7 +178,7 @@ request. Change a command here and in the workflow in the same commit.
 `--bar-from 0019` to the guard. The guard requires a `- Bar:` line in each
 current ADR from number 0019. On CI the runner has no `~/.agents`, and the test passes without the guard.
 
-The workspace holds the publisher at the root and five member crates. Always
+The workspace holds the publisher at the root and six member crates. Always
 pass `--workspace` so a change in one crate cannot break a different crate
 without a failure.
 

@@ -2,7 +2,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -14,6 +13,8 @@ use crate::{
     DeadBlockSettings, DropFile, LiveValuePayload, LogFacts, ProducerState, dead_payload, parse,
     payload_from_dropfile,
 };
+
+const MAX_DROP_FILE_BYTES: u64 = 1024 * 1024;
 
 /// A configured publish target needed by the watcher.
 #[derive(Debug, Clone, PartialEq)]
@@ -225,28 +226,31 @@ impl DropWatcher {
     }
 
     fn payload_for_upsert(&mut self, path: &Path) -> Result<Option<LiveValuePayload>> {
-        let mut file =
-            fs::File::open(path).with_context(|| format!("open drop file {}", path.display()))?;
+        let (file, metadata) = bounded_read::open_regular(path)
+            .with_context(|| format!("open drop file {}", path.display()))?;
         #[cfg(unix)]
-        if let Some(expected_owner) = self.expected_owner {
+        {
             use std::os::unix::fs::MetadataExt;
 
-            let owner = file
-                .metadata()
-                .with_context(|| format!("inspect drop file {}", path.display()))?
-                .uid();
-            if owner != expected_owner {
+            let owner = metadata.uid();
+            if self
+                .expected_owner
+                .is_some_and(|expected| owner != expected)
+                || metadata.mode() & 0o022 != 0
+            {
                 tracing::warn!(
                     path = %path.display(),
                     owner_uid = owner,
-                    expected_uid = expected_owner,
-                    "drop file owner does not match. Publishing the dead block"
+                    expected_uid = ?self.expected_owner,
+                    mode = format_args!("{:03o}", metadata.mode() & 0o777),
+                    "drop file owner or mode is not safe. Publishing the dead block"
                 );
                 return Ok(self.dead_for_path(path, SystemTime::now()));
             }
         }
-        let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)
+        #[cfg(not(unix))]
+        let _ = metadata;
+        let bytes = bounded_read::read_opened(file, path, MAX_DROP_FILE_BYTES)
             .with_context(|| format!("read drop file {}", path.display()))?;
         // The read time of the drop file (ADR 0017 §The Time Source): taken
         // right after the read, not after the payload is built or

@@ -870,3 +870,51 @@ fn watcher_a_remove_after_a_rewrite_gives_the_dead_block() -> Result<()> {
     assert_eq!(last["title"], "No V4V track playing");
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn watcher_writable_drop_file_publishes_dead_block_with_or_without_expected_owner() -> Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    for check_owner in [true, false] {
+        let temp = TempDir::new()?;
+        let path = temp.path().join("nowplaying.json");
+        write(&path, dropfile("First Track"))?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        let mut watcher = DropWatcher::new(target());
+        if check_owner {
+            watcher.set_expected_owner(Some(fs::metadata(&path)?.uid()));
+        }
+        let track = one_payload(watcher.process_event(upsert(&path))?)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o666))?;
+        let dead = one_payload(watcher.process_event(upsert(&path))?)?;
+        assert_eq!(dead["title"], "No V4V track playing");
+        assert_eq!(
+            dead["value"]["destinations"][0]["address"],
+            "no-v4v-track@example.invalid"
+        );
+        assert_ne!(dead["blockGuid"], track["blockGuid"]);
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn watcher_fifo_replacement_returns_error_before_timeout() -> Result<()> {
+    let temp = TempDir::new()?;
+    let path = temp.path().join("nowplaying.json");
+    write(&path, dropfile("First Track"))?;
+    let mut watcher = DropWatcher::new(target());
+    assert_eq!(watcher.process_event(upsert(&path))?.len(), 1);
+    fs::remove_file(&path)?;
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()?
+            .success()
+    );
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || send.send(watcher.process_event(upsert(&path))).unwrap());
+    assert!(receive.recv_timeout(Duration::from_secs(2))?.is_err());
+    Ok(())
+}
