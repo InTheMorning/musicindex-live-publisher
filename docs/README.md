@@ -180,6 +180,8 @@ gives the state of each other area.
 
 Each packet below has an open item. Its status line gives the item.
 
+- [Lib pin task 001 — Adopt the fetch and tag limits of musicindex-lib](tasks/lib-pin-task-001-fetch-and-tags-limits.md)
+  — waits for the push of musicindex-lib `7834471`
 - [Display path task 004 — The publisher display path](tasks/display-path-task-004-publisher.md)
 - [Liquidsoap task 003 — The publisher restores its block over a foreign dead block](tasks/liquidsoap-task-003-takeover-read-back.md)
 - [Producer template task 002 — The template unit and the packages](tasks/producer-template-task-002-template-unit-and-packaging.md)
