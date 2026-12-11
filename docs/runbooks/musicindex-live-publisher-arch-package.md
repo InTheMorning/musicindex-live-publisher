@@ -278,6 +278,13 @@ systemctl --user restart mixxx-now-playing@mixxx.service
 
 ```bash
 systemctl --user disable --now mixxx-now-playing@mixxx.service
+```
+
+Make sure that the relay shows the dead block. Use the relay check in
+[Rollback](musicindex-live-publisher-deploy.md#rollback).
+Then stop the publisher and remove the package:
+
+```bash
 systemctl --user disable --now musicindex-live-publisher@mixxx.service
 sudo pacman -R musicindex-live-publisher-git
 ```

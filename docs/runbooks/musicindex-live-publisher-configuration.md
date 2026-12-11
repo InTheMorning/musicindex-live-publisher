@@ -2,8 +2,9 @@
 
 ## Purpose
 
-List the configuration files, service flags, producer flags, and TOML fields
-used by the Mixxx now-playing to MusicIndex live value pipeline.
+This runbook gives the configuration and options for four binaries:
+`musicindex-live-publisher`, `mixxx-now-playing`, `liquidsoap-now-playing`
+and `station-import`.
 
 ## Runtime Files
 
@@ -93,6 +94,9 @@ Optional target fields:
   are negative, not finite, or above 300 are rejected at startup with the
   target name in the error.
 
+- `icecast_burst_bytes` and `stream_bitrate_kbps`: use these fields together
+  to calculate the delay. See [Stream Delay](#stream-delay).
+
 - `dead_block_title`: the title of the dead block of this target, for example
   `"HeyCitizen Test Stream"` (ADR 0029). Defaults to `"No V4V track playing"`.
   The publisher trims the value. An empty value or a value of more than 256
@@ -156,23 +160,27 @@ display_dir = "/run/user/1000/musicindex-live-publisher/mixxx/display"
 - A display error gives a warning. It does not stop the publisher. It does
   not change a payload.
 
-A track change costs at most three relay requests for the target: the
-payload, the image upload and the display publish. A URL artwork or a `null`
-state needs no upload. These requests share the per-event publish rate limit
-of the relay.
+The first send of a track uses a payload, an image upload and a display
+publish. A URL artwork or a `null` state needs no upload. A later change to
+`display.json` causes one more display publish, for example a late funding
+answer (ADR 0043). These requests share the per-event publish rate limit of
+the relay.
 
 The display file `display.json` uses the schema `musicindex.display/3`. ADR
-0039 owns two fields of each track, added in version 2, and ADR 0013 added one
-field in version 3:
+0039 owns two fields of each track, added in version 2. ADR 0013, ADR 0042
+and ADR 0043 added fields in version 3:
 
 - `song_line`: the first line of `now-playing.txt` for this track, with the same
   format rules.
 - `play_id`: the ID of the Mixxx history row of this play. It is the same
   as `play_id` in the drop file `musicindex.nowplaying/3` of this play. A
-  track that is not V4V is not payable (ADR 0014). Its display `play_id`
-  stays `null`, also when its drop file has a `play_id`.
+  track that is not V4V is not payable (ADR 0014). Its track in `display.json`
+  has the `play_id` of its drop file. Its display state has no `value`, because the
+  dead block has no `play_id`.
 - `album`: the album of the Mixxx history row, for each track. It is `null`
   when Mixxx has no album or an empty album.
+- `pub_date`: the publication day of an episode, or `null` (ADR 0042).
+- `funding`: the funding links of the track, or `null` (ADR 0043).
 
 Earlier versions are not supported.
 
@@ -250,14 +258,15 @@ display requests. With `--event-id` and `--token-file`, the same option writes
 
 Destination fields, for a `value_routes` entry in the drop file:
 
-- `name`: recipient label.
-- `type`: recipient route type. Use `node` for a Lightning node pubkey
+- `recipient_name`: recipient label.
+- `route_type`: recipient route type. Use `node` for a Lightning node pubkey
   `valueRecipient`.
-- `address`: protocol-specific payment destination. For `type = "node"`, use
-  the Lightning node pubkey.
-- `split`: decimal string, for example `"100"` or `"49.51"`.
-- `customKey`: optional custom record key.
-- `customValue`: optional custom record value.
+- `address`: protocol-specific payment destination. For `route_type` `node`,
+  use the Lightning node pubkey.
+- `split`: JSON number, for example `100` or `49.51`. The publisher writes
+  a decimal string in the payload.
+- `custom_key`: optional custom record key.
+- `custom_value`: optional custom record value.
 - `fee`: optional boolean.
 
 ## LNURL And Lightning Address Compatibility
@@ -383,11 +392,21 @@ Validation rules:
 - `dead_block_image`, when present, must be an `http` or `https` URL with a
   host, and must not exceed 2,048 characters.
 - Empty token files are rejected.
-- The publisher refuses symbolic links and token files that a group or other users can read or write (ADR 0050 R-READ-4).
+- The publisher refuses a symbolic link or a token file that is not a regular
+  file. It refuses a token file with any permission bit for group or other
+  users (ADR 0050 R-READ-4).
+- A token file must not exceed 4,096 bytes (4 KiB).
+- A drop file and `display.json` must each not exceed 1,048,576 bytes (1 MiB).
+- The publisher refuses a drop file with write permission for group or other
+  users (ADR 0050).
 - `stream_delay_secs` must be finite, must not be negative, and must not exceed
   300.
 
 ## Stream Delay
+
+Set `icecast_burst_bytes` and `stream_bitrate_kbps` together as positive
+integers (ADR 0037). Do not use them with `stream_delay_secs`. The calculated
+delay must not exceed 300 seconds.
 
 `stream_delay_secs` is the delay that a podcast app gets on Socket.IO
 (`musicindex-live-relay` ADR 0004). The relay applies the delay. The
@@ -452,8 +471,9 @@ $XDG_RUNTIME_DIR/musicindex-live-publisher/mixxx/nowplaying
 ```
 
 Run only one Mixxx producer, `mixxx-now-playing@mixxx.service`. Mixxx has one
-active desktop history source. If a future non-Mixxx producer needs its own pipeline, use a separate
-publisher instance with its own config and drop directory:
+active desktop history source. Each producer gets its own publisher instance,
+configuration and drop directory. For example, `liquidsoap-now-playing` uses
+a separate instance:
 
 ```text
 ~/.config/musicindex-live-publisher/<instance>/config.toml
@@ -462,8 +482,7 @@ $XDG_RUNTIME_DIR/musicindex-live-publisher/<instance>/nowplaying
 ```
 
 The package installs `musicindex-live-publisher@.service` for this instance
-layout. The future producer must write its drop file into that instance's watch
-directory.
+layout. Each producer writes its drop file into its instance watch directory.
 
 Each drop directory has one producer (ADR 0016). The producer waits at most
 2 seconds for its lock, `.producer.lock`, in the drop directory. If a
@@ -648,7 +667,8 @@ stream delays and display directories. It does not print token content.
 `target remove` removes the target stanza only. It does not remove the token
 file and does not contact the relay.
 
-`config show --json` prints `watch_dir`, `endpoint`, and the target array. Each
+`config show --json` prints `watch_dir`, `endpoint`, `show_log_retention_days`,
+`show_log`, and the target array. Each
 target contains `name`, `event_id`, `token_file`, `stream_delay_secs`, and
 `display_dir`. The value of `display_dir` is `null` when the target has no
 display directory. It does not print token content.
@@ -689,6 +709,10 @@ mixxx-now-playing [OPTIONS]
 
 Options:
 
+- `--instance <name>`: read the paths and target from the instance configuration.
+  Do not use it with `--txt-file`, `--id3-file`, `--target` or `--display-dir`.
+- `--display-dir <path>`: turn on display output in this directory. Do not use
+  it with `--instance`.
 - `--db-file <path>`: Mixxx SQLite history database. Default:
   `~/.mixxx/mixxxdb.sqlite`.
 - `--txt-file <path>`: now-playing text output for OBS. Default:
@@ -722,6 +746,36 @@ Options:
   See [MIDI Connector](#midi-connector).
 - `--no-connector`: do not use the MIDI connector. The producer uses the
   history-only mode of ADR 0029 with `--expiry-max`.
+
+## Station Producer CLI
+
+```bash
+liquidsoap-now-playing --instance NAME --state-file PATH [--route-service URL]
+```
+
+- `--instance <name>`: required publisher instance name.
+- `--state-file <path>`: required Liquidsoap state file path.
+- `--route-service <url>`: route service URL. Default: `https://api.musicindex.org`.
+
+The producer reads `target.name` and `target.display_dir` from the publisher
+configuration of the instance. The configuration requires exactly one target.
+
+## Station Import CLI
+
+For the procedure, see [Import Songs And Episodes](liquidsoap-now-playing-azuracast.md#import-songs-and-episodes).
+
+- `--out <dir>`: required output directory.
+- `--songs <url-or-path>`: song feed URL or path.
+- `--episode-feed <url>`: episode feed URL. Use it with `--episode`.
+- `--episode <selector>`: select an episode. Give this option for each selection.
+- `--format <keep|mp3>`: output format. Default: `keep`.
+- `--mp3-bitrate <kbps>`: MP3 bit rate from 32 to 320 kbit/s. Default: 256.
+  This option requires `--format mp3`.
+- `--dry-run`: examine the inputs and write only the manifest.
+- `--musicindex-url <url>`: MusicIndex API URL. Default: `https://api.musicindex.org`.
+- `--help`, `-h`: show usage.
+
+Give `--songs` or `--episode-feed`, or both.
 
 ## MIDI Connector
 
@@ -930,8 +984,9 @@ the table names, a listener boost goes to the dead block.
 To make each new play a new block:
 
 1. Use the connector mode. See [MIDI Connector](#midi-connector).
-2. In Mixxx, set "Track duplicate distance" to 0. Mixxx then writes a history
-   row at each new load and at each change of the playing deck.
+2. Do the steps of [Mixxx History Setup](#mixxx-history-setup). Mixxx then
+   writes a history row at each new load and at each change of the playing
+   deck.
 
 Mixxx examines its list of recent tracks before it applies a new value of
 the setting. After the change to 0, each track that is on that list is
@@ -957,7 +1012,8 @@ row:
 
 | Drop file | Meaning |
 |---|---|
-| Present, with routes | A payable track plays. |
+| Present, with routes and both feed GUID and track GUID | A payable track plays (ADR 0024). |
+| Present, with routes but without a feed GUID or a track GUID | A track that is not payable plays (ADR 0024). |
 | Present, with an empty `value_routes` | A track plays that is not payable, for example a non-V4V track, or a V4V track with no readable routes. |
 | Absent | No track plays. |
 
@@ -990,8 +1046,9 @@ Current schema (ADR 0014):
 }
 ```
 
-A track that is not payable gets this shape. Its `image`, `feed_guid` and
-`track_guid` are `null`:
+This is one example of a track that is not payable. Its `image`, `feed_guid`
+and `track_guid` are `null`. A track that is not payable can also have an
+image, a GUID or routes:
 
 ```json
 {

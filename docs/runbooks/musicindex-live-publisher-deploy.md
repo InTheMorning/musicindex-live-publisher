@@ -43,7 +43,9 @@ After you install the binaries, run the setup helper. It provisions the
 MusicIndex live item and writes the one-time broadcaster token and the config.
 It then starts the packaged units `musicindex-live-publisher@mixxx.service` and
 `mixxx-now-playing@mixxx.service`. The helper writes no unit file. The
-publisher uses a fixed dead block for idle or non-V4V playback (ADR 0029). No setup flag changes it:
+publisher uses a fixed dead block for idle or non-V4V playback (ADR 0029). No setup flag changes it.
+
+The helper requires the V4V MIDI card. See [MIDI Connector](musicindex-live-publisher-configuration.md#midi-connector).
 
 ```bash
 setup-mixxx-musicindex
@@ -76,6 +78,8 @@ sudo install -m 0755 target/release/mixxx-now-playing \
   /usr/bin/mixxx-now-playing
 sudo install -m 0755 target/release/musicindex-live-publisher \
   /usr/bin/musicindex-live-publisher
+sudo install -m 0755 scripts/setup-mixxx-musicindex.sh \
+  /usr/bin/setup-mixxx-musicindex
 ```
 
 ## Provision A Live Item
@@ -114,7 +118,7 @@ content. A caller that needs the token reads the token file.
 `~/.config/musicindex-live-publisher/mixxx/config.toml`:
 
 ```toml
-# watch_dir is supplied by the unit as --watch-dir, so it is not set here.
+# The unit gives --watch-dir with the same path, and that value applies.
 watch_dir = "/run/user/1000/musicindex-live-publisher/mixxx/nowplaying"
 endpoint = "https://api.musicindex.org"
 
@@ -135,9 +139,10 @@ Keep one token file per target under
 reads these files as the same desktop user and the provision command writes
 them with mode `0600`.
 
-Splits are **decimal strings**, not numbers: `"100"`, `"49.51"`. A track's
-`value_routes` entry needs `name`, `type`, `address`, and `split`, and the
-publisher skips a malformed drop file.
+A drop file `value_routes` entry uses `recipient_name`, `route_type`, `address`,
+and `split`. The `split` is a JSON number. The publisher writes it as a
+decimal string in the payload, for example `"100"` or `"49.51"`.
+When an unusable drop file replaces a valid file, the publisher sends the dead block (ADR 0029).
 
 See [configuration options](musicindex-live-publisher-configuration.md) for the
 full publisher and producer option reference.
@@ -159,12 +164,13 @@ musicindex-live-publisher config show \
 The output shows target names, event IDs, token file paths, and stream
 delays. It does not show token content.
 
-## Future Player Instances
+## Other Producer Instances
 
 Run only one Mixxx producer. Mixxx has one active desktop history
 source. Mixxx uses the `musicindex-live-publisher@mixxx.service` publisher
-instance. If a future non-Mixxx producer needs a separate pipeline, run a
-separate publisher instance instead:
+instance. The `liquidsoap-now-playing` producer can use a separate publisher
+instance. See the [AzuraCast host runbook](liquidsoap-now-playing-azuracast.md).
+For another producer, start a separate publisher instance:
 
 ```bash
 install -d -m 0700 ~/.config/musicindex-live-publisher/other-player/tokens
@@ -173,7 +179,7 @@ systemctl --user enable --now musicindex-live-publisher@other-player.service
 
 That instance reads
 `~/.config/musicindex-live-publisher/<instance>/config.toml` and watches
-`$XDG_RUNTIME_DIR/musicindex-live-publisher/<instance>/nowplaying`. The future
+`$XDG_RUNTIME_DIR/musicindex-live-publisher/<instance>/nowplaying`. The
 producer must write its drop file there.
 
 ## Install The Units
@@ -431,7 +437,8 @@ only after the relay shows the dead block.
   `event_id`, then republish your RSS live value block.
 - **Drop files appear but nothing publishes** — confirm `target` in the drop file
   matches a `[[target]]` `name`. A mismatch is logged as
-  `skipping drop file for unknown target`.
+  `drop file for unknown target; publishing the dead block`. The publisher
+  sends the dead block for the target of the last accepted file at that path.
 - **Producer restarts every 10 seconds** — expected when Mixxx is not running.
   The producer exits cleanly and `Restart=always` retries until Mixxx appears.
 - **`config must define at least one target`** — the config file has no
@@ -445,5 +452,5 @@ only after the relay shows the dead block.
 Tracked in the [audit review](../reviews/nowplaying-publisher-audit-review.md).
 Fixes 001 to 005 are applied. Open at deployment time:
 
-- Value routes fetched from the MusicIndex API are cached for the life of the
-  process; restart the publisher to pick up changed splits.
+- The Mixxx producer keeps route results from the MusicIndex API in its cache.
+  Restart the Mixxx producer to use changed splits.

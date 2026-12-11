@@ -1,51 +1,49 @@
 # MusicIndex Live Publisher
 
-This repository contains two Rust binaries:
+This repository contains four Rust binaries. They tell a MusicIndex live relay
+which track plays now, so that a listener app can pay the artist of that track.
 
-- `musicindex-live-publisher` watches a local now-playing drop directory and publishes
-  `musicindex.nowplaying/3` JSON files to a MusicIndex live relay.
-  It transforms them into direct Podcasting 2.0 live value payloads.
-- `mixxx-now-playing` watches the Mixxx history database, writes icecast-friendly
-  text output (for use with eg. Butt), and writes a publisher drop file for each
-  track that plays, V4V or not (ADR 0014).
+- `musicindex-live-publisher` is a headless service. It reads the
+  `musicindex.nowplaying/3` drop files of a producer and sends Podcasting 2.0
+  live value payloads to a MusicIndex live relay.
+- `mixxx-now-playing` is the producer for Mixxx. It reads the Mixxx history
+  database and writes the song line for `butt`. It also writes a drop file for
+  each track that plays, V4V or not (ADR 0014).
+- `liquidsoap-now-playing` is the producer for an AzuraCast or Liquidsoap
+  station (ADR 0041). It reads the `state.json` file that the station slot
+  text writes.
+- `station-import` makes the song and episode files of a station, with their
+  MusicIndex tags.
 
-The publisher is a headless service. Producers write drop files by
-temp-file-plus-rename. A drop file that exists means a track plays. A producer
-removes the file when no track plays. A file that exists with an empty
-`value_routes` means that the track is not payable, for example a non-V4V
-track. For an absent file, and for a track that is not payable, the service
-publishes the dead block (ADR 0005). So a boost stops going to the last
-track.
+A **drop file** is the JSON file that a producer writes for the publisher.
+This is a project term. ADR 0002 and ADR 0014 own its contract.
 
-The dead block is a constant. No configuration changes it.
+A producer writes each drop file to a temporary file, then renames it. A drop
+file that exists means that a track plays. The producer removes the file when
+no track plays. An empty `value_routes` means that the track is not payable,
+for example a track that is not V4V. For a missing file and for a track that
+is not payable, the publisher sends the dead block. Thus a boost does not go
+to the artist of the last track.
 
-## Repository Layout
+The **dead block** is the payload that pays nobody. This is a project term.
+A payment to its one destination fails (ADR 0029, ADR 0033).
+Each target can set the title and the image of the dead block. No setting
+changes its model or its destination.
 
-```text
-.
-|-- mixxx-now-playing/       # Mixxx producer crate
-|-- src/                     # publisher crate source
-|-- systemd/                 # user service units for both binaries
-|-- packaging/arch/          # local Arch package
-`-- docs/                    # ADRs, plans, runbooks, tasks, reviews
-```
+## Which Document To Read
 
-## Related Projects
+| You want to | Read |
+|---|---|
+| Publish the tracks of a Mixxx DJ set from an Arch computer | [Arch package runbook](docs/runbooks/musicindex-live-publisher-arch-package.md) |
+| Install from source, rehearse against a local relay, or replace a revoked token | [Deployment runbook](docs/runbooks/musicindex-live-publisher-deploy.md) |
+| Prepare an AzuraCast or Liquidsoap station | [Producer tutorial](docs/runbooks/musicindex-producer-tutorial.md), then the [AzuraCast host runbook](docs/runbooks/liquidsoap-now-playing-azuracast.md) |
+| Make the song and episode files of a station | [AzuraCast host runbook, section "Import Songs And Episodes"](docs/runbooks/liquidsoap-now-playing-azuracast.md#import-songs-and-episodes) |
+| Find a configuration key, a command or a flag | [Configuration runbook](docs/runbooks/musicindex-live-publisher-configuration.md) |
+| Let a live DJ take over the event of a station | [Producer tutorial, section "DJ Takeover"](docs/runbooks/musicindex-producer-tutorial.md#dj-takeover) |
+| Change the code | `AGENTS.md`, then [the documentation index](docs/README.md) |
 
-This service is one part of a chain that four repositories build separately.
-
-| Component | Repository | Role |
-|---|---|---|
-| HitIt | `HitIt` | Writes the MusicIndex tags this chain reads. Registers live items. Starts and stops these services. Shows status. |
-| `musicindex-live-relay` | `musicindex-live-relay` | Receives the payloads this service sends and passes them to listener apps. |
-
-This repository has no build dependency on either one. The contracts are the
-drop file, the relay HTTP API, the audio file tags, and the systemd units.
-
-See `docs/architecture/broadcast-chain-boundaries.md` for each boundary, and
-`HitIt/docs/architecture/broadcast-chain.md` for the full chain.
-
-HitIt sends no payloads. This service is the only sender.
+The ADRs in `docs/adr/` own each rule. The runbooks and this README are
+advisory. They give the rules again and name the ADR that owns each rule.
 
 ## How One Play Reaches A Listener
 
@@ -159,8 +157,9 @@ sequenceDiagram
 - After a lease end, a keepalive gets `409`. The publisher then sends the last
   payload again, and the display worker sends the last display state again
   (`src/relay.rs`).
-- A target with no `display_dir` sends no display state and no picture. Its
-  payload does not wait.
+- A target with no `display_dir` sends no display state and uploads no
+  picture. Its payload does not wait. The payload can carry the image URL of
+  the drop file (ADR 0034).
 
 ### The Value Block Of Each Producer State
 
@@ -225,22 +224,22 @@ flowchart TD
 
 ## Configuration
 
-Default config path:
-
-```text
-/etc/musicindex-live-publisher/config.toml
-```
-
-The packaged setup flow runs Mixxx through the `mixxx` publisher instance. The
-normal permanent config path is:
+The publisher reads one TOML file for each instance. An **instance** is one
+publisher and one producer that run together for one show or one station
+(ADR 0016). The packaged Mixxx setup uses the instance `mixxx`. Its
+configuration file is:
 
 ```text
 ~/.config/musicindex-live-publisher/mixxx/config.toml
 ```
 
-Example for `musicindex-live-publisher@mixxx.service`:
+Without `--config`, the publisher reads
+`/etc/musicindex-live-publisher/config.toml`.
+
+This is an example for `musicindex-live-publisher@mixxx.service`:
 
 ```toml
+# The unit gives --watch-dir with the same path, and that value applies.
 watch_dir = "/run/user/1000/musicindex-live-publisher/mixxx/nowplaying"
 endpoint = "https://api.musicindex.org"
 
@@ -248,84 +247,89 @@ endpoint = "https://api.musicindex.org"
 name = "default"
 event_id = "replace-with-provisioned-event-guid"
 token_file = "~/.config/musicindex-live-publisher/mixxx/tokens/default.token"
-
-# The publisher uses a fixed dead block while idle or non-V4V (ADR 0005).
-# No configuration changes it.
 ```
 
-Fields:
+Top-level keys:
 
-- `watch_dir`: directory watched for now-playing JSON files.
-- `endpoint`: relay base URL.
-- `target.name`: producer-facing target name. `mixxx-now-playing` defaults to
-  `default`.
-- `target.event_id`: live item event GUID provisioned at the relay. Replace
-  the example placeholder before starting the service.
-- `target.token_file`: broadcaster token path. Keep one private token file per
-  target, usually under
+- `watch_dir`: the directory where the producer writes its drop files.
+- `endpoint`: the base URL of the relay.
+- `show_log`: turns the show log on or off for this instance (ADR 0017). The
+  default is `true`.
+- `show_log_retention_days`: the retention of the show log, in days
+  (ADR 0017). The default is `365`. The value must be `1` or more.
+
+Keys of each `[[target]]`:
+
+- `name`: the target name that the producer writes in its drop file.
+  `mixxx-now-playing` uses `default`.
+- `event_id`: the GUID of the live item that the relay provisioned. Replace
+  the example value before you start the service.
+- `token_file`: the path of the broadcaster token. Keep one private token
+  file for each target, usually in
   `~/.config/musicindex-live-publisher/<instance>/tokens/`.
-- `target.stream_delay_secs`: the delay, in seconds, that a podcast app gets
-  on Socket.IO (`musicindex-live-relay` ADR 0004). The relay applies this
-  delay. The publisher sends it with each publish and does not wait (ADR
-  0011). Defaults to `0`. See the configuration runbook for how to measure
-  it.
-- `show_log_retention_days`: the retention of the show log, in days (ADR
-  0017). Defaults to `365`. The value must be `1` or more.
-- `show_log`: turns the show log on or off for this instance (ADR 0017).
-  Defaults to `true`. With `false`, the publisher writes no log, also with
-  `--state-dir`.
+- `stream_delay_secs`: the delay, in seconds, of the Socket.IO timeline of a
+  podcast app (relay ADR 0004). The publisher sends the delay with each
+  publish, and the relay applies it (ADR 0011). The default is `0`.
+- `icecast_burst_bytes` and `stream_bitrate_kbps`: the publisher calculates
+  the delay from these two values. Use them or `stream_delay_secs` (ADR 0037).
+- `display_dir`: the directory of `display.json`. With this key, the
+  publisher sends the display state and the picture of each track (ADR 0008).
+- `dead_block_title` and `dead_block_image`: the title and the image of the
+  dead block of this target (ADR 0029).
 
-When no payable block plays, the publisher publishes the dead block (ADR
-0029). The dead block pays the fixed `lnaddress` recipient
-`no-v4v-track@example.invalid`, and a payment to it fails (ADR 0033). No
-configuration changes it.
+The [configuration runbook](docs/runbooks/musicindex-live-publisher-configuration.md)
+gives each key with its validation, how to measure the stream delay, and
+each producer setting.
 
 ## Show Log
 
-ADR 0017 owns the show log contract. With `--state-dir`, the publisher
-writes an append-only log of the show to
+ADR 0017 owns the show log contract. With `--state-dir`, the publisher writes
+an append-only log of the show to
 `<state_dir>/showlog/showlog-YYYY-MM-DD.jsonl`, one file for each UTC day.
 The packaged unit sets `--state-dir` and a systemd `StateDirectory`.
 
-The top-level key `show_log` turns the log off for one instance. The
-default is `true`. With `false`, the publisher writes no log, also with
+The key `show_log = false` turns the log off for one instance, also with
 `--state-dir`. The files that exist stay until the operator removes them.
 
-The log holds the artist and title of each track that the operator played.
-A reader keeps the log for `show_log_retention_days` days, 365 by default.
-The log has three kinds of entry:
+The log holds the artist and the title of each track that the operator
+played. A reader keeps the log for `show_log_retention_days` days. The log
+has three kinds of entry:
 
 - `track`: one entry each time the publisher tries to publish a track,
   payable or not.
-- `clear`: one entry each time the publisher tries to publish with no
-  track.
-- `display`: one entry for each display update that the publisher sends.
+- `clear`: one entry each time the publisher tries to publish with no track.
+- `display`: one entry for each display state that the publisher sends.
 
-See the configuration runbook for the full log location and the entry
-schema.
+ADR 0017 gives the schema of each entry. The configuration runbook gives the
+location of the log for each instance.
 
 ## Provisioning
 
-For Mixxx, use the setup helper. It provisions MusicIndex and starts the
-services. The publisher uses a fixed dead block for idle or non-V4V playback
-(ADR 0005). No setup flag changes it:
+For Mixxx, use the setup helper. It provisions the live item at MusicIndex,
+writes the configuration and starts the services:
 
 ```bash
 setup-mixxx-musicindex
 ```
 
-In Mixxx, set Preferences, then Library, "Track duplicate distance" to 0.
-Without it, a track that plays again within six tracks pays nobody. See
+The helper requires the V4V MIDI card of ADR 0006. The card exists after the
+package install and a reboot. Add `--display` to write `display_dir` into the
+configuration. See the
+[configuration runbook, section "MIDI Connector"](docs/runbooks/musicindex-live-publisher-configuration.md#midi-connector).
+
+In Mixxx, open Preferences, then Library, and set "Track duplicate distance"
+to 0. Without this setting, a track that plays again in the next six tracks pays
+nobody. See
 [Mixxx History Setup](docs/runbooks/musicindex-live-publisher-configuration.md#mixxx-history-setup).
 
 The helper writes no unit file. The package installs the template units
-`musicindex-live-publisher@.service` and `mixxx-now-playing@.service`, and the
-helper enables and starts them for the instance `mixxx` (ADR 0021). A computer
-that has the units of an earlier helper needs one migration. See the package
-runbook, section "Upgrade".
+`musicindex-live-publisher@.service` and `mixxx-now-playing@.service`. The
+helper enables and starts them for the instance `mixxx` (ADR 0021). A
+computer that has the units of an earlier helper needs one migration. See the
+package runbook, section "Upgrade".
 
-Manual provisioning still works. Create a live item and write the one-time
-broadcaster token:
+You can also provision manually. This command makes a live item and writes
+the one-time broadcaster token to the token file:
 
 ```bash
 musicindex-live-publisher provision \
@@ -334,12 +338,12 @@ musicindex-live-publisher provision \
   --token-file ~/.config/musicindex-live-publisher/mixxx/tokens/default.token
 ```
 
-The command prints the `[[target]]` stanza to paste into the config.
-Use `--json` when another program calls this command. The JSON object contains
-the token file path and never the token.
+The command prints the `[[target]]` stanza for the configuration file. Use
+`--json` when a different application calls this command. The JSON object
+contains the path of the token file. It never contains the token (ADR 0004).
 
-You can also update the target list with the publisher CLI. These commands keep
-the token as a file path. They do not print token content.
+These commands change and show the target list. They keep the token as a file
+path and never print the token:
 
 ```bash
 musicindex-live-publisher target add \
@@ -363,45 +367,53 @@ musicindex-live-publisher config show \
 musicindex-live-publisher --version
 ```
 
-Use `--replace` with `target add` to replace an existing target stanza.
-`config show --json` reports the loaded config, target names, event IDs, token
-file paths, and stream delays. It never prints token content.
+Use `--replace` with `target add` to replace a target stanza that exists.
+`config show --json` gives the loaded configuration, the target names, the
+event IDs, the paths of the token files and the stream delays. It never
+prints a token.
 
-For additional events, repeat provisioning with another `--target` value and
-another token file, then add another `[[target]]` stanza. If a token is lost,
-provision a new live item, replace that target stanza, and advertise the new
-`event_id` wherever listeners discover the live value block.
+For one more event, provision again with a different `--target` value and a
+different token file. Then add one more `[[target]]` stanza. If you lose a
+token, provision a new live item and replace the stanza of that target. Then
+publish the new `event_id` where listeners find the live value block.
 
 ## Arch Package
 
-For an Arch install, use the packaged `PKGBUILD`. It builds the newest
-commit of `master` from GitHub:
+On Arch Linux, use the `PKGBUILD` of this repository. It builds the newest
+commit of `master` from GitHub, not your working tree:
 
 ```bash
 cd packaging/arch
 makepkg -Csi
 ```
 
-See `docs/runbooks/musicindex-live-publisher-arch-package.md` for package
-build, install, upgrade, and removal steps. See
-`docs/runbooks/musicindex-live-publisher-configuration.md` for every
-publisher and producer configuration option.
+The package installs the publisher, the Mixxx producer, the setup helper,
+the units and the MIDI card files. It does not install
+`liquidsoap-now-playing` or `station-import`. A station gets these two
+binaries from the bundle of `scripts/make-station-bundle.sh`.
+
+The [Arch package runbook](docs/runbooks/musicindex-live-publisher-arch-package.md)
+gives the build, install, upgrade and removal steps.
 
 ## Systemd
 
 The package installs two template units. Each instance has the units
 `musicindex-live-publisher@<instance>.service` and
-`mixxx-now-playing@<instance>.service`. The instance reads its config from
-`~/.config/musicindex-live-publisher/<instance>/config.toml`. The publisher
-unit uses `PrivateTmp=true`, so producers must write to
-`$XDG_RUNTIME_DIR/musicindex-live-publisher/<instance>/nowplaying`, not `/tmp`.
+`mixxx-now-playing@<instance>.service`. The instance reads its configuration
+from `~/.config/musicindex-live-publisher/<instance>/config.toml`. The
+publisher unit uses `PrivateTmp=true`. Thus a producer must write to
+`$XDG_RUNTIME_DIR/musicindex-live-publisher/<instance>/nowplaying`, not to
+`/tmp`.
 
-Only one Mixxx producer runs at a time. A second one exits with status 3, and
-systemd does not start it again (ADR 0021 §One Mixxx Producer At A Time). To
-change the instance, stop the producer of the first instance, then start the
-producer of the second instance.
+A station uses the template unit `liquidsoap-now-playing@<instance>.service`.
+It does not use the Mixxx producer (ADR 0041).
 
-Run foreground validation before enabling:
+Only one Mixxx producer runs at a time. A second producer exits with status 3,
+and systemd does not start it again (ADR 0021 §One Mixxx Producer At A Time).
+To change the instance, stop the producer of the first instance. Then start
+the producer of the second instance.
+
+Do a dry run in the foreground before you enable the units:
 
 ```bash
 musicindex-live-publisher \
@@ -411,17 +423,17 @@ musicindex-live-publisher \
   --verbose
 ```
 
-See the deployment runbook for full install and verification steps:
-`docs/runbooks/musicindex-live-publisher-deploy.md`.
+The [deployment runbook](docs/runbooks/musicindex-live-publisher-deploy.md)
+gives the full install and verification steps.
 
 ## Payload Shape
 
-The publisher sends a direct live value payload for each V4V track. This is
-an example:
+The publisher sends a direct live value payload for each payable track. This
+is an example:
 
 ```json
 {
-  "title": "Makin' Beans",
+  "title": "Able and The Wolf - Makin' Beans",
   "image": "https://example.com/album-art.jpg",
   "description": "",
   "type": "music",
@@ -448,14 +460,52 @@ an example:
 }
 ```
 
-ADR 0010 owns `line`, `author` and `podcastName`:
-
+- `title` is "artist - title" (ADR 0029). The display state keeps the song
+  as its `title`.
+- `split` is a decimal string, never a number.
 - `line` is `[album, artist]`, the form that the model server sends. When the
-  drop file has no album, `line` is `[title, artist]`.
-- `author` is the artist.
-- `podcastName` is the album. When the drop file has no album, the payload
-  has no `podcastName`.
-- The payload has no `link`.
+  drop file has no album, `line` is `[title, artist]` (ADR 0010).
+- `author` is the artist (ADR 0010).
+- `podcastName` is the album. When the drop file has no album, the payload has
+  no `podcastName` (ADR 0010).
+- The payload has no `link` (ADR 0010).
 
-The dead block has none of these three fields. Its JSON did not change
-(ADR 0005).
+The dead block has no `line`, `author` or `podcastName`. ADR 0029 and
+ADR 0033 own its shape.
+
+## Repository Layout
+
+```text
+.
+|-- src/                     # the publisher crate
+|-- mixxx-now-playing/       # the Mixxx producer crate
+|-- liquidsoap-now-playing/  # the station producer crate
+|-- station-import/          # the crate that makes the station files
+|-- now-playing-drop/        # the drop file types that the producers share
+|-- display-keys/            # the keys of display.json
+|-- bounded-read/            # the byte limits of ADR 0050
+|-- liquidsoap/              # the reference slot text of a station
+|-- mixxx/                   # the Mixxx controller mapping
+|-- scripts/                 # the setup helper and the check scripts
+|-- systemd/                 # the user units
+|-- packaging/               # the Arch package and the MIDI card files
+`-- docs/                    # ADRs, plans, runbooks, tasks and reviews
+```
+
+`docs/architecture/internal-map.md` gives the threads, the files and the flow
+of one publish.
+
+## Related Projects
+
+| Component | Repository | Role |
+|---|---|---|
+| HitIt | `HitIt` | Writes the MusicIndex tags that this chain reads. Registers live items. Starts and stops these services. Shows the status. Sends no payloads. |
+| `musicindex-live-relay` | `musicindex-live-relay` | Receives the payloads of this service and gives them to listener apps. |
+| Studio | `musicindex-studio` | The only writer of a feed. The publisher makes no Studio call (ADR 0049). |
+
+This repository has no build dependency on these projects. The contracts are
+the drop file, the relay HTTP API, the tags of the audio files and the systemd
+units. This service is the only sender of payloads.
+
+`docs/architecture/broadcast-chain-boundaries.md` gives each boundary.
+`HitIt/docs/architecture/broadcast-chain.md` gives the full chain.

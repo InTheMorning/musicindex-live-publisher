@@ -9,7 +9,7 @@ The producer tells the MusicIndex pipeline which track plays. The pipeline then 
 This tutorial is advisory. The publisher ADRs and the relay ADRs own the rules of the pipeline.
 The track events note (musicindex-research: `research_notes/azuracast/track-events-for-a-producer.md`) gives the source of each fact here.
 
-Publisher ADR 0041 §The State File Contract owns the format `musicindex-liquidsoap-state/1` of `state.json`. Publisher ADR 0023 owns the DJ takeover. Publisher ADR 0024 makes the two GUIDs a condition of payment.
+Publisher ADR 0041 §The State File Contract owns formats `musicindex-liquidsoap-state/1` and `musicindex-liquidsoap-state/2` of `state.json`. The reference slot text writes format 2. Publisher ADR 0023 owns the DJ takeover. Publisher ADR 0024 makes the two GUIDs a condition of payment.
 The operator accepted the three ADRs on 2026-11-21 (commit `cdeb182` in `musicindex-live-publisher`).
 
 The reference slot text is `liquidsoap/musicindex-state.liq` in `musicindex-live-publisher`. The publisher runbook `docs/runbooks/liquidsoap-now-playing-azuracast.md` gives the install of the producer and the publisher.
@@ -20,7 +20,7 @@ Read this section before you start.
 
 | Part | Status |
 | --- | --- |
-| The TXXX frame in the HLS stream | The segment frame `musicindex.hls/2` of publisher ADR 0038 was tested on the HeyCitizen test station on 2026-11-26 with a test slot text ([test station log](test-station-log.md), step 51). The reference slot text with this frame is not installed on the station now. |
+| The TXXX frame in the HLS stream | The slot text with the segment frame `musicindex.hls/2` operates on the HeyCitizen test station ([test station log](test-station-log.md), step 72). Publisher ADR 0038 owns the frame. |
 | The rule that a payable track needs the two GUIDs | Implemented in publisher commit `68adce4` for each producer. Not released. |
 | The state file (`state.json`, in a bind mount, with all keys, a live flag and a heartbeat) | Tested on the HeyCitizen test station on 2026-11-22 |
 | The bind mount through `docker-compose.override.yml` | Tested on the HeyCitizen test station on 2026-11-22, also after a reboot |
@@ -49,7 +49,7 @@ A player that reads HLS timed ID3 can pair the segment with its display state by
 - AzuraCast with Liquidsoap 2.4.6. The tests used only that version. AzuraCast 0.24.1 is the code that the research examined.
 - Root access to the host, for the bind mount.
 - Access to the AzuraCast web interface with the permission to edit the Liquidsoap configuration.
-- Media files with the MusicIndex tags. HitIt writes these tags (`src/audio_tags.rs` in the HitIt repository). Liquidsoap reads them as `musicindex track guid`, `musicindex feed guid`, `musicindex value routes`, `musicindex image`, `musicindex description` and `musicindex contributors`.
+- Media files with the MusicIndex tags. HitIt writes these tags (`src/audio_tags.rs` in the HitIt repository). The slot text reads `podcast item guid`, `podcast feed guid`, `podcast value routes`, `podcast image`, `podcast description`, `podcast contributors` and `podcast chapters`.
 - A time with a small number of listeners. Two steps stop the stream for some seconds.
 - Sufficient memory. On a host with 2 GiB, examine `ps -C docker-proxy --no-headers | wc -l`. The AzuraCast `docker-compose.yml` publishes 150 ports, and the Docker userland proxy starts one process for each port and each IP version. On the test host, these processes used 960 MiB. To stop them, put `{ "userland-proxy": false }` in `/etc/docker/daemon.json` and restart Docker. Docker then forwards the ports with firewall rules.
 
@@ -149,7 +149,7 @@ That box is the Pre-Broadcast slot. It comes before `ffmpeg.encode.audio`.
 Do not use the box after `azuracast.apply_crossfade`. That box is before the live DJ input, so DJ audio does not go through it.
 
 Put the reference slot text in the Pre-Broadcast slot. Replace `INSTANCE` on the line with `musicindex_dir`.
-Before you save the slot text, follow [Check A New Slot Text Before The Restart](liquidsoap-now-playing-azuracast.md#check-a-new-slot-text-before-the-restart).
+Before you save the slot text, follow the folder check and the segment check (ADR 0045) of [Check A New Slot Text Before The Restart](liquidsoap-now-playing-azuracast.md#check-a-new-slot-text-before-the-restart).
 
 The reference slot text is `liquidsoap/musicindex-state.liq` in the repository `musicindex-live-publisher` (commit `6c1e14a`). Publisher ADR 0041 §The State File Contract owns it.
 The Debian package installs it as `/usr/share/doc/musicindex-live-publisher/liquidsoap/musicindex-state.liq`.
@@ -249,7 +249,7 @@ Why: the DJ plays tracks that the station does not know. The DJ sends the value 
 ### Why Two Senders Do Not Work Together
 
 - The relay accepts each publish that has the token of the event. The newest publish replaces the snapshot (relay ADR 0002).
-- While a producer holds its lock, its publisher sends a block and keepalives. If the publisher finds no drop file, the block is the dead block, which pays nobody (publisher ADR 0005).
+- While a producer holds its lock, its publisher sends a block and keepalives. If the publisher finds no drop file, the block is the dead block, which pays nobody (publisher ADR 0029 and ADR 0033).
 - Thus a station publisher that continues during the DJ set replaces the value of the DJ.
 - Publisher ADR 0016 finds a second writer for one event only on one host. A DJ on a different host is not found.
 

@@ -47,12 +47,27 @@ of `state.json` fails. The script of step 2 finds these two faults.
 
    The last line `Slot text state folder is ready` and exit 0 are correct. For each other result, correct the fault
    that the message gives, and do this step again.
-3. Paste the text in the box and click **Save Changes**. If AzuraCast shows an error, it kept the incorrect text. Put
-   the old slot text back in the box, click **Save Changes** again, and do not restart.
-4. Remove the copy:
+3. Run the segment check of ADR 0045 in the AzuraCast container. First copy `scripts/check-slot-boundaries.sh` and
+   `liquidsoap-now-playing/tests/segment-boundaries.json` from the repository to `/root` on the host. Then, as root on
+   the host:
 
    ```sh
-   rm /root/slot-new.liq
+   docker cp /root/check-slot-boundaries.sh azuracast:/tmp/check-slot-boundaries.sh
+   docker cp /root/segment-boundaries.json azuracast:/tmp/segment-boundaries.json
+   docker cp /root/slot-new.liq azuracast:/tmp/slot-new.liq
+   docker exec azuracast sh /tmp/check-slot-boundaries.sh /tmp/slot-new.liq /tmp/segment-boundaries.json
+   ```
+
+   The last line `RESULT N cases, 0 failed` and exit 0 are correct. For each other result, correct the slot text
+   and do this step again. Record the result in the [station log](test-station-log.md) (ADR 0045, ADR 0050
+   R-READ-6).
+4. Paste the text in the box and click **Save Changes**. If AzuraCast shows an error, it kept the incorrect text. Put
+   the old slot text back in the box, click **Save Changes** again, and do not restart.
+5. Remove the copies:
+
+   ```sh
+   rm /root/slot-new.liq /root/check-slot-boundaries.sh /root/segment-boundaries.json
+   docker exec azuracast rm /tmp/slot-new.liq /tmp/check-slot-boundaries.sh /tmp/segment-boundaries.json
    ```
 
 ## Prerequisites
@@ -356,7 +371,8 @@ Then write the files:
 station-import --out station-import-output --songs https://example.org/music.xml --episode-feed https://example.org/podcast.xml --episode episode-guid-1 --episode 7
 ```
 
-Each file gets the image URL of its feed in `TXXX:Podcast Image` (musicindex ADR 0096 R-IMAGE-3). The station
+When an image URL is available, the import writes it in `TXXX:Podcast Image` if the file has no frame with a value
+(musicindex ADR 0096 R-IMAGE-3). The station
 producer shows that image. A downloaded file that has this frame keeps its value. An item with no image URL gets no
 frame. A file that you imported before this change has no frame. Import it again to get the frame.
 

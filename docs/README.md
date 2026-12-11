@@ -251,6 +251,8 @@ Superseded decisions and their packets. Read them for research only.
   — Superseded by ADR 0041 on 2026-11-26
 - [HLS track metadata plan](archive/plans/hls-track-metadata.md)
   — the tagger packets of ADR 0009. Withdrawn by ADR 0046 on 2026-11-29
+- User documentation corrections of 2026-12-11: [task 001](archive/tasks/user-docs-task-001-configuration-runbook.md)
+  and [task 002](archive/tasks/user-docs-task-002-runbooks.md)
 - Security audit fixes of 2026-12-09: [task 008](archive/tasks/audit-fix-task-008-producer-tag-and-busy.md),
   [task 009](archive/tasks/audit-fix-task-009-bounded-file-reads.md),
   [task 010](archive/tasks/audit-fix-task-010-bounded-http-bodies.md),
