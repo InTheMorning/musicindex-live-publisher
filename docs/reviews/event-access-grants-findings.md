@@ -202,7 +202,7 @@ log step 76). The read changed nothing on the server.
 ## Relay ADR 0017
 
 The relay session wrote relay ADR 0017 with the status `Proposed`
-(musicindex-live-relay commit `eae4a29`,
+(musicindex-live-relay commits `eae4a29` and `8ee469a`,
 `docs/adr/0017-grants-for-each-event.md`). The main session compared it with
 ADR 0051 on 2026-12-14 and found no conflict.
 
@@ -222,9 +222,14 @@ These relay choices change the publisher implementation:
 6. `429 grant_rate_limited` and `500 store_unavailable` can occur. After a
    revoke with `500`, the grant stays valid. The command must say that the
    revoke failed.
-7. A limit that stays: if the relay restarts before the end block reaches
-   a listener, the DJ block can stay in a client. Each sender has this
-   limit now (relay ADR 0001).
+7. Relay commit `8ee469a` changed §R-GRANT-6. The state file keeps the ID
+   of the grant that sent the last block. At startup, the relay serves the
+   end block of that grant for one lease period. The first block of a grant
+   can thus get `500 store_unavailable`. The publisher already treats each
+   `5xx` of a publish as a failure to try again (`src/relay.rs` line 290),
+   and a `409` of a keepalive as an expired lease (line 337). No change is
+   necessary. A block of the primary token keeps the restart limit of relay
+   ADR 0001.
 
 ## Next Step
 
