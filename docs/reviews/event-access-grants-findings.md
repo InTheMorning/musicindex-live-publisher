@@ -1,7 +1,7 @@
 # Event Access For A Handoff: Findings
 
-Status: Open. Review next, before other new work. The operator asked for
-this review on 2026-12-13.
+Status: Open. ADR 0051 (`Proposed`) records the grants. The time slots wait
+for the answers of voidzero (§Operator Direction Of 2026-12-14).
 
 This document is advisory. It states no rule. It records a defect of the
 token model at a DJ handoff and a proposal. A new ADR in this repository
@@ -178,8 +178,31 @@ log step 76). The read changed nothing on the server.
   refuses this DJ at no time. Options B and C need the operator to set
   `enforce_schedule` and the slots first.
 
+## Operator Direction Of 2026-12-14
+
+- AzuraCast stays optional. A station can operate with Liquidsoap only.
+  Thus options B and C, as the note gives them, cannot be the rule.
+- The grants go ahead now with no time slots. ADR 0051 records them with
+  the status `Proposed`.
+- The selection of a grant from a time slot waits. The operator wants the
+  details of the system of voidzero.stream first. That station uses
+  Liquidsoap, and its DJs connect with `butt` in time slots. The operator
+  does not know how it gives a credential to a DJ.
+
+### Questions For voidzero
+
+1. How does a DJ get a credential? Does each DJ get a different credential,
+   or do all DJs use one password?
+2. Where are the time slots kept, and who changes them?
+3. How does Liquidsoap examine a login? Does it use the `auth` function of
+   `input.harbor`?
+4. What occurs at the end of a slot? Does the system disconnect the DJ?
+5. Can a different program read which DJ is on air, or read the slots?
+
 ## Next Step
 
-1. The operator reviews this document and selects option A, B or C.
-2. The main session writes the ADR of this repository with the status
-   `Proposed` and sends the relay request to the orchestrator.
+1. The operator reviews ADR 0051.
+2. The main session sends R-GRANT-1 to R-GRANT-3 to the orchestrator as a
+   relay request.
+3. The operator asks voidzero the questions above. A subsequent ADR selects
+   the source of the time slots.

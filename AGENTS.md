@@ -131,10 +131,12 @@ Each check needs a person or a device.
 
 ### Open Points
 
-- Review next, before other new work:
-  `docs/reviews/event-access-grants-findings.md`. At a handoff, a DJ gets
+- ADR 0051 (`Proposed`) needs the operator review. At a handoff, a DJ gets
   the primary token of the station event (ADR 0023), and the station cannot
-  remove that access. The correction needs a relay change.
+  remove that access. ADR 0051 gives the DJ a grant that the station can
+  revoke. It needs a relay change. The selection of a grant from a time
+  slot waits for the answers of voidzero
+  (`docs/reviews/event-access-grants-findings.md`).
 
 - The HitIt request of the reserved event safety plan is open. Until HitIt
   does it, the interim rules for the operator in
