@@ -194,6 +194,9 @@ Each packet below has an open item. Its status line gives the item.
 
 ## Reviews
 
+- [Event access for a handoff: findings](reviews/event-access-grants-findings.md)
+  — open. Review next, before other new work. A DJ gets the primary token
+  of the station event, and the station cannot remove that access
   — the audit of 2026-09-04. The six findings are fixed. Some other items are open; §Status Of The Other Items gives each status
   — the audit of 2026-09-04. Findings 1 and 4 are open
 - [Security audit of 2026-12-09: findings for musicindex-lib](reviews/security-audit-2026-12-09-musicindex-lib-handoff.md)

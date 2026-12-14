@@ -131,6 +131,11 @@ Each check needs a person or a device.
 
 ### Open Points
 
+- Review next, before other new work:
+  `docs/reviews/event-access-grants-findings.md`. At a handoff, a DJ gets
+  the primary token of the station event (ADR 0023), and the station cannot
+  remove that access. The correction needs a relay change.
+
 - The HitIt request of the reserved event safety plan is open. Until HitIt
   does it, the interim rules for the operator in
   `docs/plans/reserved-event-safety.md` apply.

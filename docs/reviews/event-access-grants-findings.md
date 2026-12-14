@@ -1,0 +1,104 @@
+# Event Access For A Handoff: Findings
+
+Status: Open. Review next, before other new work. The operator asked for
+this review on 2026-12-13.
+
+This document is advisory. It states no rule. It records a defect of the
+token model at a DJ handoff and a proposal. A new ADR in this repository
+and a relay ADR own each rule that comes from it.
+
+## Summary
+
+The publisher of a station gets one token for its event. It cannot give
+access to a different producer, and it cannot remove that access. At a
+handoff, the DJ gets a copy of the primary token of the event. After the set,
+the DJ keeps that access for all time.
+
+## Findings
+
+### Finding 1: The Relay Has One Token For Each Event
+
+- The relay keeps one `token_hash` for each reserved event (relay
+  ADR 0001 §Reserved Items Are Durable).
+- The relay gives the token one time. It has no route to rotate the token,
+  to add a second token or to revoke a token.
+- Relay ADR 0001 §Follow-Up Work: "Today a lost token still means a new
+  item."
+
+### Finding 2: The DJ Gets The Primary Token Of The Station Event
+
+- ADR 0023 §The DJ Side Stays Manual: "The DJ publisher needs the token of
+  the station event."
+- `docs/runbooks/musicindex-producer-tutorial.md` line 269 tells the
+  operator to copy the token file of the station event to the DJ computer.
+- `docs/architecture/user-journeys.md` line 76, journey of the live DJ,
+  step 1, uses the same token.
+
+### Finding 3: The Station Cannot Remove The Access Of A DJ
+
+- After a handoff, the DJ can publish to the station event at any time. The
+  DJ can then send payable blocks for station audio.
+- The only correction is a new event. A new event gets a new `event_id`,
+  so each feed that names the earlier event stops.
+- Inference: a lost DJ computer or a DJ who is no longer trusted is a risk
+  to payments with no limit in time.
+
+### Finding 4: This Repository Cannot Correct The Flaw Alone
+
+- ADR 0004 §Non-Goals: "No token rotation."
+- Each correction needs a relay change, because the relay checks each
+  token.
+
+## Proposal
+
+### Relay: Grants For Each Event
+
+A **grant** is a token that the token of an event issues. It gives access
+to that event only. This is a project term.
+
+- `POST /v1/liveitems/{event_id}/grants` needs the token of the event. The
+  relay returns the grant token one time. It keeps the hash of the grant
+  token, a label and an optional end time.
+- `GET /v1/liveitems/{event_id}/grants` lists the grants with no token.
+- `DELETE /v1/liveitems/{event_id}/grants/{grant_id}` revokes one grant.
+- A grant token can publish and send a keepalive. It cannot issue, list or
+  revoke a grant.
+
+### Publisher: Grant Commands
+
+- The control surface of ADR 0004 gets `grant issue`, `grant list` and
+  `grant revoke`. HitIt calls these commands, as it calls `target add`.
+- `grant issue` writes the grant token to a file with mode `0600`. It does
+  not print the token (AGENTS.md §5).
+- The operator sends that file to the DJ. The DJ adds it with `target add`.
+- ADR 0023 changes: the DJ gets a grant, not the token of the event. The
+  rules of the read-back stay the same.
+
+## Points For The Review
+
+1. **A revoke during a DJ set.** After a revoke, the last DJ block stays as
+   the snapshot. ADR 0023 restores the station block only over a dead block.
+   Thus the last DJ track stays payable after the revoke.
+
+   Proposal: when the relay revokes the grant that sent the current
+   snapshot, it puts the dead block in its place. The station publisher then
+   restores its block in one keepalive interval with the rule of ADR 0023.
+2. **An end time.** Proposal: an optional `--expires` value, for example
+   `4h` for one set. After that time the relay refuses the grant, also if
+   nobody revokes it.
+3. **The supply of the grant to the DJ.** Proposal: a file that the
+   operator copies. This agrees with ADR 0004. A claim code is easier for a
+   DJ, but the relay then needs one more route.
+4. **The owner of the issue.** The proposal puts the issue in the
+   publisher, because the publisher holds the token of the event. HitIt has
+   the admin credential of the relay. The review must make sure that HitIt
+   does not issue grants with that credential.
+5. **The bar for a decision record.** The change crosses the publisher,
+   the relay and HitIt. It needs a new ADR in this repository and a relay
+   ADR. Each relay change goes to the orchestrator as a handoff.
+
+## Next Step
+
+The operator reviews this document. Then the main session writes the ADR
+of this repository with the status `Proposed` and sends the relay request
+to the orchestrator.
