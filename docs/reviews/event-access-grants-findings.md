@@ -199,10 +199,40 @@ log step 76). The read changed nothing on the server.
 4. What occurs at the end of a slot? Does the system disconnect the DJ?
 5. Can a different program read which DJ is on air, or read the slots?
 
+## Relay ADR 0017
+
+The relay session wrote relay ADR 0017 with the status `Proposed`
+(musicindex-live-relay commit `eae4a29`,
+`docs/adr/0017-grants-for-each-event.md`). The main session compared it with
+ADR 0051 on 2026-12-14 and found no conflict.
+
+These relay choices change the publisher implementation:
+
+1. Only a reserved event has grants. An ephemeral event gets `409
+   event_not_reserved`.
+2. `--expires` sends a duration in seconds (`expires_in_secs`), from 60 to
+   31,622,400.
+3. The relay keeps no ended grant. A revoke of an ended grant gets `404
+   grant_not_found`. The command must use the error code to tell it from
+   `event_not_found`.
+4. The end block has a limit of 8 KiB. The relay does not examine if it
+   pays nobody. `grant issue` must make sure of that.
+5. The relay keeps no image for the end block. `grant issue` must refuse a
+   `dead_block_image` that is an image of the relay for the event.
+6. `429 grant_rate_limited` and `500 store_unavailable` can occur. After a
+   revoke with `500`, the grant stays valid. The command must say that the
+   revoke failed.
+7. A limit that stays: if the relay restarts before the end block reaches
+   a listener, the DJ block can stay in a client. Each sender has this
+   limit now (relay ADR 0001).
+
 ## Next Step
 
 1. Done on 2026-12-14: the operator accepted ADR 0051.
-2. The main session sends R-GRANT-1 to R-GRANT-3 to the orchestrator as a
-   relay request.
-3. The operator asks voidzero the questions above. A subsequent ADR selects
+2. Done on 2026-12-14: the orchestrator sent the relay request. Relay
+   ADR 0017 is `Proposed`.
+3. The operator reviews relay ADR 0017.
+4. After that acceptance, the main session writes the implementation tasks,
+   and the orchestrator sends the HitIt request for R-GRANT-4.
+5. The operator asks voidzero the questions above. A subsequent ADR selects
    the source of the time slots.
