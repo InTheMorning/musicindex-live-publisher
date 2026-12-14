@@ -160,19 +160,26 @@ Inference of the note, not tested:
 - Options B and C apply only to a DJ account with `enforce_schedule`. The
   station publisher cannot map a `source` login to a grant.
 
-### Open Points For The Publisher Session
+### Test Station Values
 
-These points need a read of the test station container.
+The publisher session read these values on 2026-12-14 at 17:56 UTC (station
+log step 76). The read changed nothing on the server.
 
-- Read the AzuraCast version and the Liquidsoap version. Make sure that they
-  agree with the versions of the note.
-- Read the value of `disconnect_deactivate_streamer`.
-- Find out if the DJ accounts have `enforce_schedule` set to `true`.
+- AzuraCast is 0.24.1 at commit `2a52da3`. This agrees with the note.
+- Liquidsoap is 2.4.6, not the `main` checkout of the note. The note says
+  that `time.predicate` of 2.4.x reads only the first predicate of a string.
+  This applies to option D only.
+- Station 1 has `enable_streamers` = 1 and
+  `disconnect_deactivate_streamer` = 0. Thus, after a disconnect at the
+  slot end, AzuraCast does not set the DJ account to inactive. With
+  `enforce_schedule`, the login check continues to refuse the DJ out of the slot.
+- The station has one DJ account. It is active, it has
+  `enforce_schedule` = 0, and it has no schedule items. Thus AzuraCast
+  refuses this DJ at no time. Options B and C need the operator to set
+  `enforce_schedule` and the slots first.
 
 ## Next Step
 
-1. The publisher session reads the open points of §Research Result from the
-   test station.
-2. The operator reviews this document and selects option A, B or C.
-3. The main session writes the ADR of this repository with the status
+1. The operator reviews this document and selects option A, B or C.
+2. The main session writes the ADR of this repository with the status
    `Proposed` and sends the relay request to the orchestrator.
