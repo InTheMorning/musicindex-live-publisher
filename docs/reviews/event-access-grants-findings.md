@@ -108,17 +108,71 @@ evidence for each answer, and mark each inference as an inference.
 2. Find out if Liquidsoap, or a different part of the station, can select
    the applicable grant from a time slot. An example is a DJ who can publish
    only from 20:00 to 22:00 on Friday.
-3. Examine AzuraCast. Inference, not examined in this repository: AzuraCast
-   has DJ accounts with a schedule, and it can refuse a DJ out of the
-   scheduled time. If this is correct, the station knows which DJ is
-   applicable at a given time. A grant can then follow that schedule, and the
-   operator does not keep a second schedule.
+3. Examine AzuraCast. Find out if AzuraCast has DJ accounts with a
+   schedule, and if it can refuse a DJ out of the scheduled time.
 4. For each result, write which part holds the schedule, which part
    refuses access, and what the publisher and the relay must do.
 
+## Research Result
+
+The orchestrator session did the research on 2026-12-14. The note is
+`research_notes/azuracast/dj-access-and-schedules.md` in musicindex-research,
+commit `c5271fa`. It examined AzuraCast 0.24.1 at commit `2a52da3` and
+Liquidsoap `main` at commit `c222ba2`. The note gives the evidence for each
+answer.
+
+1. Liquidsoap has no design that is equivalent to a grant. The harbor input
+   has one fixed password or one `auth` function that it calls at each
+   login. It has no token list, no revoke and no end time.
+2. Yes, in two parts. Liquidsoap has time predicates, for example
+   `{5w and 20h-22h}`. AzuraCast keeps a schedule for each DJ account in its
+   database.
+3. Correct. A DJ account ("streamer") has the flag `enforce_schedule`. With
+   that flag, AzuraCast refuses the login out of the slot. A task that runs
+   each minute disconnects a DJ after the end of the slot. The login of the
+   user `source` with the station source password has no schedule check.
+4. Each of these controls applies to the audio of the DJ only. AzuraCast
+   does not know the relay token of the DJ. Thus the grants of §Proposal
+   stay necessary.
+
+The main session examined these claims in the AzuraCast source:
+`DjAuthCommand.php` allows a login only with a correct password and
+`canStreamerStreamNow`. `Scheduler.php` returns `true` for each time when
+`enforce_schedule` is `false`.
+
+### The Options Of The Note
+
+| Option | Who holds the schedule | What the relay needs |
+| --- | --- | --- |
+| A. A grant with an end time (§Proposal) | The operator, in a second location | Grant routes and an end time |
+| B. Grants that follow the AzuraCast schedule | AzuraCast. The station publisher reads it with an API key. | Grant routes, a start time, an end time and a route to change them |
+| C. Grants that follow the live state of AzuraCast | AzuraCast, through its login check | Grant routes and an armed flag that only the event token can set |
+| D. Liquidsoap time predicates | The Liquidsoap script | Nothing. This option controls audio only, so it does not correct the defect. |
+
+Inference of the note, not tested:
+
+- Options A, B and C all need the grant routes. The relay request for
+  grants is thus the same first step for each option.
+- In option C, the station publisher arms the grant of the DJ at
+  `live_connect` and disarms it at `live_disconnect`. The station
+  publisher needs no AzuraCast credential. The end of access can be late by a
+  maximum of one minute after the slot end.
+- Options B and C apply only to a DJ account with `enforce_schedule`. The
+  station publisher cannot map a `source` login to a grant.
+
+### Open Points For The Publisher Session
+
+These points need a read of the test station container.
+
+- Read the AzuraCast version and the Liquidsoap version. Make sure that they
+  agree with the versions of the note.
+- Read the value of `disconnect_deactivate_streamer`.
+- Find out if the DJ accounts have `enforce_schedule` set to `true`.
+
 ## Next Step
 
-First, an agent does the research of §Research Before The ADR. Then the operator reviews
-this document. Then the main session writes the ADR
-of this repository with the status `Proposed` and sends the relay request
-to the orchestrator.
+1. The publisher session reads the open points of §Research Result from the
+   test station.
+2. The operator reviews this document and selects option A, B or C.
+3. The main session writes the ADR of this repository with the status
+   `Proposed` and sends the relay request to the orchestrator.
