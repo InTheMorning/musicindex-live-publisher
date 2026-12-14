@@ -157,8 +157,9 @@ Each check needs a person or a device.
 ### Not Started
 
 - ADR 0051, grants that the token of an event issues, has no
-  implementation. It needs a relay ADR first. Until then, a DJ publisher
-  uses a copy of the token of the station event (ADR 0023).
+  implementation. Grant task 001 is open. Relay ADR 0017 is accepted, and
+  the relay has no implementation. Until the relay gives grants, a DJ
+  publisher uses a copy of the token of the station event (ADR 0023).
 - ADR 0015, live segments from HitIt, has no implementation. It needs a
   HitIt ADR first.
 - A track identity source that is earlier than the Mixxx history row needs a
