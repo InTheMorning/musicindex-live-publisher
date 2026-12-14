@@ -75,8 +75,11 @@ task packet.
   HitIt optional dependencies.
 
 The publisher has the commands `grant issue`, `grant list` and `grant revoke`
-(ADR 0051). The relay has no grant routes. Until the relay gives grants, a DJ
-publisher uses a copy of the token of the station event (ADR 0023).
+(ADR 0051). The grant routes are in musicindex-live-relay commit `83ca1bc`,
+which is not deployed. A revoke on that relay does not serve the end block.
+Relay task 003 adds it. The station check of ADR 0051 §Verification waits for
+relay task 003 and the deploy. Until the relay gives grants, a DJ publisher
+uses a copy of the token of the station event (ADR 0023).
 
 ### Deploy Order
 
