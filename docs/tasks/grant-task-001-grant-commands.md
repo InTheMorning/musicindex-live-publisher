@@ -17,8 +17,13 @@ Operator choices, recorded by the main session on 2026-12-14:
 - `--expires` takes a whole number with an optional unit `s`, `m`, `h` or
   `d`. A number with no unit is seconds. The command sends the result in
   seconds as `expires_in_secs`.
-- The parent directory of the grant token file is necessary. It has no
-  group or other permission bits. The command does not make the directory.
+- Changed on 2026-12-15 after a HitIt question: when the parent directory
+  of `--out` is missing, `grant issue` makes it, and each directory that it
+  makes has mode `0700`. An existing parent directory with group or other
+  permission bits stops the command. HitIt does not change files on the
+  publisher host (HitIt ADR 0113), so the publisher makes the directory.
+- Changed on 2026-12-15: `--out` expands a leading `~/` from `HOME`, with
+  the rule that the `token_file` key uses (`src/config.rs` near line 1357).
 
 ## Goal
 
@@ -102,7 +107,7 @@ The text output without `--json` gives the same facts on lines of the form
 | 0 | Success. | Yes |
 | 1 | Each other failure, for example a bad flag or a relay status that this table does not name. | Possibly |
 | 3 | The target is not in the configuration (existing `EXIT_TARGET_NOT_FOUND`). | No |
-| 4 | Issue only: the `--out` path exists, or its parent directory is missing or has group or other permission bits. | No |
+| 4 | Issue only: the `--out` path exists, or its existing parent directory has group or other permission bits, or the command cannot make the parent directory. | No |
 | 5 | `403 grant_cannot_manage`: the token of the target is a grant. The message says that only the primary token of the event can manage grants. | Yes |
 | 6 | Revoke only: `404 grant_not_found`. The grant does not exist or ended. | Yes |
 | 7 | `409 event_not_reserved`: only a reserved event has grants. | Yes |
@@ -123,7 +128,8 @@ code.
    `RelayTarget` does (AGENTS.md §5).
 2. **The token file.** Before the relay request, `grant issue` calls
    `ensure_token_path_is_free` and examines the parent directory (exit
-   code 4). After the relay answers, it calls `write_token_file` of
+   code 4). It makes a missing parent directory with mode `0700` before
+   the relay request. After the relay answers, it calls `write_token_file` of
    `src/relay.rs`. If that write fails, the error names the `grant_id`, so
    that the operator can revoke the grant.
 3. **The end block (R-GRANT-3).** `grant issue` builds the end block with
@@ -196,8 +202,10 @@ proves each item:
 4. After a `201`, the token file has the token, mode `0600`, and the JSON
    output has the keys of §JSON Output. The stdout and the stderr do not
    contain the token.
-5. An existing `--out` path, a missing parent directory and a parent
-   directory with mode `0755` each give exit code 4 and send no request.
+5. An existing `--out` path and a parent directory with mode `0755` each
+   give exit code 4 and send no request. A missing parent directory is
+   made with mode `0700`, and the issue continues. `--out ~/g/a.token`
+   writes `$HOME/g/a.token`.
 6. A `dead_block_image` under `{endpoint}/v1/liveitems/{event_id}/artwork/`
    gives exit code 1 and sends no request.
 7. `grant list` sends `GET` and prints the grants. It ignores a key that it
