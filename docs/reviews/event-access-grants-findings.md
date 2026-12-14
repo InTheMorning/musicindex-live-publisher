@@ -97,8 +97,28 @@ to that event only. This is a project term.
    the relay and HitIt. It needs a new ADR in this repository and a relay
    ADR. Each relay change goes to the orchestrator as a handoff.
 
+## Research Before The ADR
+
+The proposal above can change after this research. Give the
+evidence for each answer, and mark each inference as an inference.
+
+1. Find out if Liquidsoap has a design for access to a live input
+   that is equivalent to a grant. Examine its harbor input and its
+   authentication function.
+2. Find out if Liquidsoap, or a different part of the station, can select
+   the applicable grant from a time slot. An example is a DJ who can publish
+   only from 20:00 to 22:00 on Friday.
+3. Examine AzuraCast. Inference, not examined in this repository: AzuraCast
+   has DJ accounts with a schedule, and it can refuse a DJ out of the
+   scheduled time. If this is correct, the station knows which DJ is
+   applicable at a given time. A grant can then follow that schedule, and the
+   operator does not keep a second schedule.
+4. For each result, write which part holds the schedule, which part
+   refuses access, and what the publisher and the relay must do.
+
 ## Next Step
 
-The operator reviews this document. Then the main session writes the ADR
+First, an agent does the research of §Research Before The ADR. Then the operator reviews
+this document. Then the main session writes the ADR
 of this repository with the status `Proposed` and sends the relay request
 to the orchestrator.
