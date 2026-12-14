@@ -16,8 +16,8 @@ pub use config::{
     ConfigEditError, ConfigOverrides, DEFAULT_CONFIG_PATH, DEFAULT_SHOW_LOG,
     DEFAULT_SHOW_LOG_RETENTION_DAYS, PublisherConfig, PublisherTarget, RedactedPublisherConfig,
     RedactedPublisherTarget, TargetConfigEdit, TargetConfigSummary, add_target_to_config,
-    check_event_ownership, list_config_targets, list_config_targets_from_str, load_config,
-    load_config_bytes, remove_target_from_config, show_config, show_config_from_str,
+    check_event_ownership, expand_home_path, list_config_targets, list_config_targets_from_str,
+    load_config, load_config_bytes, remove_target_from_config, show_config, show_config_from_str,
     validate_relay_endpoint,
 };
 pub use display::{

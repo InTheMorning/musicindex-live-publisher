@@ -74,6 +74,10 @@ task packet.
   working tree. It provides `musicindex-live-publisher`, the name in the
   HitIt optional dependencies.
 
+The publisher has the commands `grant issue`, `grant list` and `grant revoke`
+(ADR 0051). The relay has no grant routes. Until the relay gives grants, a DJ
+publisher uses a copy of the token of the station event (ADR 0023).
+
 ### Deploy Order
 
 - Deploy the relay of `musicindex-live-relay` ADR 0004, ADR 0005 and
@@ -156,10 +160,6 @@ Each check needs a person or a device.
 
 ### Not Started
 
-- ADR 0051, grants that the token of an event issues, has no
-  implementation. Grant task 001 is open. Relay ADR 0017 is accepted, and
-  the relay has no implementation. Until the relay gives grants, a DJ
-  publisher uses a copy of the token of the station event (ADR 0023).
 - ADR 0015, live segments from HitIt, has no implementation. It needs a
   HitIt ADR first.
 - A track identity source that is earlier than the Mixxx history row needs a

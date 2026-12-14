@@ -371,7 +371,7 @@ pub(crate) fn dead_payload_with_log(
 /// Returns whether `value` is a dead block: only the dead block address, or no
 /// destination. A publisher of the ADR 0031 version can leave a dead block with
 /// no destination on the relay (ADR 0033).
-pub(crate) fn is_dead_block(value: &LiveValue) -> bool {
+pub fn is_dead_block(value: &LiveValue) -> bool {
     value
         .destinations
         .iter()

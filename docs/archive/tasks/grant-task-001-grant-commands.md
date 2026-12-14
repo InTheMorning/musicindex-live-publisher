@@ -1,6 +1,6 @@
 # Grant Task 001 — The Commands `grant issue`, `grant list` And `grant revoke`
 
-Status: Open - 2026-12-14.
+Status: Implemented - 2026-12-14.
 
 ADR 0051 owns the rules: R-GRANT-3 (the end block) and R-GRANT-4 (the
 commands). Relay ADR 0017 owns the wire form
@@ -24,6 +24,12 @@ Operator choices, recorded by the main session on 2026-12-14:
   publisher host (HitIt ADR 0113), so the publisher makes the directory.
 - Changed on 2026-12-15: `--out` expands a leading `~/` from `HOME`, with
   the rule that the `token_file` key uses (`src/config.rs` near line 1357).
+
+## Implementation
+
+The commands, relay client methods and stubbed relay tests are implemented.
+The configuration runbook describes the commands, output and exit codes.
+The relay deployment and station check are not in this task.
 
 ## Goal
 

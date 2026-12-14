@@ -1336,6 +1336,22 @@ fn toml_string(value: &str) -> String {
     toml::Value::String(value.to_owned()).to_string()
 }
 
+/// Expands a leading `~` or `~/` in `path` from `home_directory`. A path
+/// with no such prefix stays the same. `key` names the setting or the flag
+/// in the error message.
+pub fn expand_home_path(path: &Path, home_directory: Option<&Path>, key: &str) -> Result<PathBuf> {
+    let Some(raw) = path.to_str() else {
+        return Ok(path.to_path_buf());
+    };
+    if raw == "~" || raw.starts_with("~/") {
+        let home_directory =
+            home_directory.ok_or_else(|| anyhow!("{key} {raw:?} requires HOME"))?;
+        let rest = raw.strip_prefix("~/").unwrap_or_default();
+        return Ok(home_directory.join(rest));
+    }
+    Ok(path.to_path_buf())
+}
+
 fn resolve_token_file_path(
     token_file: &Path,
     credentials_directory: Option<&Path>,
@@ -1354,14 +1370,7 @@ fn resolve_token_file_path(
         return Ok(credentials_directory.join(rest));
     }
 
-    if raw == "~" || raw.starts_with("~/") {
-        let home_directory =
-            home_directory.ok_or_else(|| anyhow!("token_file {raw:?} requires HOME"))?;
-        let rest = raw.strip_prefix("~/").unwrap_or_default();
-        return Ok(home_directory.join(rest));
-    }
-
-    Ok(token_file.to_path_buf())
+    expand_home_path(token_file, home_directory, "token_file")
 }
 
 /// Rejects a target stanza that still holds the removed `[target.fallback]`

@@ -183,8 +183,6 @@ gives the state of each other area.
 
 Each packet below has an open item. Its status line gives the item.
 
-- [Grant task 001 — The commands `grant issue`, `grant list` and `grant revoke`](tasks/grant-task-001-grant-commands.md)
-  — ADR 0051. Open
 - [Lib pin task 001 — Adopt the fetch and tag limits of musicindex-lib](tasks/lib-pin-task-001-fetch-and-tags-limits.md)
   — waits for the push of musicindex-lib `7834471`
 - [Display path task 004 — The publisher display path](tasks/display-path-task-004-publisher.md)
@@ -229,6 +227,8 @@ Each packet below has an open item. Its status line gives the item.
 
 Superseded decisions and their packets. Read them for research only.
 
+- [Grant task 001 — The commands `grant issue`, `grant list` and `grant revoke`](archive/tasks/grant-task-001-grant-commands.md)
+  — ADR 0051. Implemented on 2026-12-14
 - [ADR 0003: Show log contract](archive/adr/0003-show-log-contract.md)
   — Superseded by ADR 0017 on 2026-10-19
 - [ADR 0005: Producer liveness, the dead block and the relay lease](archive/adr/0005-producer-liveness-and-dead-block.md)

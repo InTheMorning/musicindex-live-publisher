@@ -27,9 +27,11 @@ const EXIT_TARGET_NOT_FOUND: i32 = 3;
 
 fn main() -> Result<()> {
     let args: Vec<OsString> = std::env::args_os().collect();
+    let grant_json =
+        args.get(1).is_some_and(|arg| arg == "grant") && args.iter().any(|arg| arg == "--json");
     let cli = match Cli::parse(args) {
         Ok(cli) => cli,
-        Err(error) => return handle_command_error(error, false),
+        Err(error) => return handle_command_error(error, grant_json),
     };
     init_tracing(cli.verbose)?;
     let json_errors = cli.command.wants_json_errors();
@@ -50,6 +52,7 @@ fn run_cli(cli: Cli) -> Result<()> {
             json,
         } => return provision(&endpoint, &token_file, &target, json),
         Command::Target(command) => return run_target_command(command),
+        Command::Grant(command) => return run_grant_command(command),
         Command::Config(command) => return run_config_command(command),
         Command::Version => {
             // musicindex ADR 0083 R-VERSION-2.
@@ -482,6 +485,7 @@ enum Command {
         json: bool,
     },
     Target(TargetCommand),
+    Grant(GrantCommand),
     Config(ConfigCommand),
     Version,
 }
@@ -490,9 +494,261 @@ impl Command {
     fn wants_json_errors(&self) -> bool {
         match self {
             Self::Provision { json, .. } => *json,
+            Self::Grant(command) => command.json,
             Self::Target(TargetCommand::List(command)) => command.json,
             Self::Config(ConfigCommand::Show(command)) => command.json,
             Self::Run | Self::Target(_) | Self::Version => false,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct GrantCommand {
+    config: PathBuf,
+    target: String,
+    json: bool,
+    action: GrantAction,
+}
+
+#[derive(Debug)]
+enum GrantAction {
+    Issue {
+        label: String,
+        out: PathBuf,
+        expires: Option<u64>,
+    },
+    List,
+    Revoke {
+        grant_id: String,
+    },
+}
+
+fn parse_grant(mut args: impl Iterator<Item = OsString>) -> Result<Command> {
+    let action = next_string(&mut args, "grant subcommand")?;
+    if !matches!(action.as_str(), "issue" | "list" | "revoke") {
+        return Err(anyhow!("Unknown grant subcommand."));
+    }
+    let (mut config, mut target, mut label, mut out, mut expires, mut grant_id) =
+        (None, None, None, None, None, None);
+    let mut json = false;
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--config") => config = Some(next_path(&mut args, "--config")?),
+            Some("--target") => target = Some(next_string(&mut args, "--target")?),
+            Some("--json") => json = true,
+            Some("--label") if action == "issue" => {
+                label = Some(next_string(&mut args, "--label")?)
+            }
+            Some("--out") if action == "issue" => out = Some(next_path(&mut args, "--out")?),
+            Some("--expires") if action == "issue" => {
+                expires = Some(parse_grant_duration(&next_string(&mut args, "--expires")?)?)
+            }
+            Some("--grant") if action == "revoke" => {
+                grant_id = Some(next_string(&mut args, "--grant")?)
+            }
+            _ => return Err(anyhow!("Unknown grant argument.")),
+        }
+    }
+    let action = match action.as_str() {
+        "issue" => GrantAction::Issue {
+            label: label.ok_or_else(|| anyhow!("grant issue requires --label"))?,
+            out: out.ok_or_else(|| anyhow!("grant issue requires --out"))?,
+            expires,
+        },
+        "revoke" => GrantAction::Revoke {
+            grant_id: grant_id.ok_or_else(|| anyhow!("grant revoke requires --grant"))?,
+        },
+        _ => GrantAction::List,
+    };
+    Ok(Command::Grant(GrantCommand {
+        config: config.ok_or_else(|| anyhow!("grant requires --config"))?,
+        target: target.ok_or_else(|| anyhow!("grant requires --target"))?,
+        json,
+        action,
+    }))
+}
+
+fn parse_grant_duration(text: &str) -> Result<u64> {
+    let (digits, multiplier) = match text.as_bytes().last() {
+        Some(b's') => (&text[..text.len() - 1], 1),
+        Some(b'm') => (&text[..text.len() - 1], 60),
+        Some(b'h') => (&text[..text.len() - 1], 3600),
+        Some(b'd') => (&text[..text.len() - 1], 86400),
+        _ => (text, 1),
+    };
+    let seconds = if !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        digits
+            .parse::<u64>()
+            .ok()
+            .and_then(|value| value.checked_mul(multiplier))
+    } else {
+        None
+    };
+    seconds
+        .filter(|value| (60..=31_622_400).contains(value))
+        .ok_or_else(|| {
+            anyhow!(
+                "--expires requires 60 to 31622400 seconds, with an optional unit s, m, h or d."
+            )
+        })
+}
+
+fn check_grant_token_path(out: &Path) -> Result<()> {
+    let check = || -> Result<()> {
+        ensure_token_path_is_free(out)?;
+        let parent = out
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        if !parent.exists() {
+            make_private_directory(parent)?;
+        }
+        let metadata = std::fs::metadata(parent).context("Check the token parent directory.")?;
+        if !metadata.is_dir() {
+            return Err(anyhow!("The token parent path is not a directory."));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if metadata.permissions().mode() & 0o077 != 0 {
+                return Err(anyhow!(
+                    "The token parent directory has group or other permission bits."
+                ));
+            }
+        }
+        Ok(())
+    };
+    check().map_err(|error| {
+        musicindex_live_publisher::relay::GrantError {
+            exit_code: 4,
+            relay_error: None,
+            message: format!("{error:#}"),
+        }
+        .into()
+    })
+}
+
+/// Makes `path` and each missing directory above it. Each directory that
+/// this function makes has mode `0700` (grant task 001, change of 2026-12-15).
+fn make_private_directory(path: &Path) -> Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder
+        .create(path)
+        .with_context(|| format!("Make the token parent directory {}.", path.display()))
+}
+
+fn run_grant_command(mut command: GrantCommand) -> Result<()> {
+    use musicindex_live_publisher::livevalue::is_dead_block;
+    use musicindex_live_publisher::{RelayTarget, dead_payload};
+
+    // Check the target name before the configuration loader reads token files.
+    if !list_config_targets(&command.config)?
+        .iter()
+        .any(|target| target.name == command.target)
+    {
+        return Err(ConfigEditError::TargetNotFound(command.target).into());
+    }
+    if let GrantAction::Issue { out, .. } = &mut command.action {
+        *out = musicindex_live_publisher::expand_home_path(
+            out,
+            std::env::var_os("HOME").as_ref().map(Path::new),
+            "--out",
+        )
+        .map_err(|error| musicindex_live_publisher::relay::GrantError {
+            exit_code: 4,
+            relay_error: None,
+            message: format!("{error:#}"),
+        })?;
+        check_grant_token_path(out)?;
+    }
+    let config = load_config(&command.config, ConfigOverrides::default())?;
+    let target = config
+        .targets
+        .iter()
+        .find(|target| target.name == command.target)
+        .ok_or_else(|| ConfigEditError::TargetNotFound(command.target.clone()))?;
+    let relay_target = RelayTarget::from_config(&config.endpoint, target);
+    let client = RelayClient::new(musicindex_live_publisher::DEFAULT_REQUEST_TIMEOUT)?;
+    let mut output = match command.action {
+        GrantAction::Issue {
+            label,
+            out,
+            expires,
+        } => {
+            let end_block = dead_payload(
+                &target.event_id,
+                &uuid::Uuid::new_v4().to_string(),
+                &target.dead_block,
+            );
+            if !is_dead_block(&end_block.value) {
+                return Err(anyhow!("The end block is not a dead block."));
+            }
+            if serde_json::to_vec(&end_block)?.len() > 8192 {
+                return Err(anyhow!("The end block exceeds 8192 bytes."));
+            }
+            if let Some(image) = &end_block.image {
+                let image = reqwest::Url::parse(image)?;
+                let endpoint = reqwest::Url::parse(&config.endpoint)?;
+                if image.origin() == endpoint.origin()
+                    && image
+                        .path()
+                        .starts_with(&format!("/v1/liveitems/{}/artwork/", target.event_id))
+                {
+                    return Err(anyhow!(
+                        "The end block cannot use relay artwork of this event."
+                    ));
+                }
+            }
+            let response = client.issue_grant(&relay_target, &label, &end_block, expires)?;
+            write_token_file(&out, response.token.as_str()).with_context(|| {
+                format!(
+                    "The token file was not written. Revoke grant_id {} if necessary.",
+                    response.grant.grant_id
+                )
+            })?;
+            let mut value = serde_json::to_value(&response.grant)?;
+            value["event_id"] = response.event_id.into();
+            value["token_file"] = out.display().to_string().into();
+            value
+        }
+        GrantAction::List => serde_json::to_value(client.list_grants(&relay_target)?)?,
+        GrantAction::Revoke { grant_id } => {
+            serde_json::to_value(client.revoke_grant(&relay_target, &grant_id)?)?
+        }
+    };
+    output["target"] = command.target.into();
+    if command.json {
+        println!("{}", serde_json::to_string_pretty(&output)?);
+    } else {
+        print_grant_fields(&output);
+    }
+    Ok(())
+}
+
+fn print_grant_fields(value: &serde_json::Value) {
+    if let Some(fields) = value.as_object() {
+        for (key, value) in fields {
+            if key == "grants" {
+                if let Some(grants) = value.as_array() {
+                    for grant in grants {
+                        print_grant_fields(grant);
+                    }
+                }
+            } else {
+                println!(
+                    "{key}={}",
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| value.to_string())
+                );
+            }
         }
     }
 }
@@ -567,6 +823,13 @@ impl Cli {
             .is_some_and(|value| value == OsStr::new("target"))
         {
             cli.command = parse_target(remaining.into_iter().skip(1))?;
+            return Ok(cli);
+        }
+        if remaining
+            .first()
+            .is_some_and(|value| value == OsStr::new("grant"))
+        {
+            cli.command = parse_grant(remaining.into_iter().skip(1))?;
             return Ok(cli);
         }
         if remaining
@@ -873,7 +1136,13 @@ fn run_config_command(command: ConfigCommand) -> Result<()> {
 fn handle_command_error(error: anyhow::Error, json: bool) -> Result<()> {
     let exit_code = command_exit_code(&error).unwrap_or(1);
     if json {
-        let output = serde_json::json!({ "error": format!("{error:#}") });
+        let mut output = serde_json::json!({ "error": format!("{error:#}") });
+        if let Some(code) = error
+            .downcast_ref::<musicindex_live_publisher::relay::GrantError>()
+            .and_then(|error| error.relay_error.as_ref())
+        {
+            output["relay_error"] = code.clone().into();
+        }
         println!("{output}");
         std::process::exit(exit_code);
     }
@@ -885,6 +1154,9 @@ fn handle_command_error(error: anyhow::Error, json: bool) -> Result<()> {
 }
 
 fn command_exit_code(error: &anyhow::Error) -> Option<i32> {
+    if let Some(error) = error.downcast_ref::<musicindex_live_publisher::relay::GrantError>() {
+        return Some(error.exit_code);
+    }
     error
         .downcast_ref::<ConfigEditError>()
         .map(|error| match error {
@@ -1350,21 +1622,21 @@ fn provision(endpoint: &str, token_file: &Path, target: &str, json: bool) -> Res
     Ok(())
 }
 
-/// Stops `provision` before the relay request when the token path is in use.
+/// Stops the command before the relay request when the token path is in use.
 ///
 /// `symlink_metadata` does not follow a symbolic link, so a dangling link also
 /// counts as an existing path.
 fn ensure_token_path_is_free(token_file: &Path) -> Result<()> {
     match std::fs::symlink_metadata(token_file) {
         Ok(_) => Err(anyhow!(
-            "token file {} already exists; provision sent no relay request. \
+            "Token file {} already exists. The command sent no relay request. \
              Move the old token file to a different path first",
             token_file.display()
         )),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error).with_context(|| {
             format!(
-                "check token file {}; provision sent no relay request",
+                "Check token file {}. The command sent no relay request",
                 token_file.display()
             )
         }),

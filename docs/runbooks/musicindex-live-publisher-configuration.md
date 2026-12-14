@@ -676,6 +676,103 @@ display directory. It does not print token content.
 When a JSON command fails after parsing its flags, stdout contains one object
 with an `error` field. The exit code stays the same as the non-JSON command.
 
+### Grant Commands
+
+The primary token of a reserved event can issue, list and revoke grants (ADR 0051).
+The relay needs the routes of relay ADR 0017.
+These commands read the target configuration and its token file.
+They do not change the configuration or start a service.
+
+```text
+musicindex-live-publisher grant issue --config PATH --target NAME --label TEXT --out PATH [--expires DURATION] [--json]
+musicindex-live-publisher grant list --config PATH --target NAME [--json]
+musicindex-live-publisher grant revoke --config PATH --target NAME --grant GRANT_ID [--json]
+```
+
+A leading `~/` in `--out` starts at `HOME`.
+When the parent directory of `--out` is missing, the command makes it with mode `0700`.
+The command refuses an existing output path, and an existing parent directory with group or other permission bits.
+The command writes the token file with mode `0600` and does not replace a file.
+No command prints a token.
+If the write fails after issue, the error gives the grant ID for a revoke.
+
+`--expires` takes an integer and an optional unit `s`, `m`, `h` or `d`.
+A number with no unit is seconds.
+The range is 60 to 31,622,400 seconds.
+For example, `--expires 4h` sends `expires_in_secs` as `14400`.
+Without `--expires`, the grant has no end time.
+The command sends the label as written.
+
+The issue request carries the dead block of the target as its end block.
+The end block has a new UUID v4 and at most 8192 bytes of compact JSON.
+Its image cannot use the relay artwork path of this event.
+
+With `--json`, issue prints this JSON:
+
+```json
+{
+  "target": "default",
+  "event_id": "AbCdEfGhIjKlMnOpQrStUv",
+  "grant_id": "WxYz0123456789AbCdEfGh",
+  "label": "DJ Sam, Friday",
+  "issued_at": "2026-12-14T18:00:00Z",
+  "expires_at": "2026-12-14T22:00:00Z",
+  "token_file": "/home/dj/grant.token"
+}
+```
+
+List prints this JSON:
+
+```json
+{
+  "target": "default",
+  "event_id": "AbCdEfGhIjKlMnOpQrStUv",
+  "grants": [
+    {
+      "grant_id": "WxYz0123456789AbCdEfGh",
+      "label": "DJ Sam, Friday",
+      "issued_at": "2026-12-14T18:00:00Z",
+      "expires_at": "2026-12-14T22:00:00Z"
+    }
+  ]
+}
+```
+
+`expires_at` is `null` when the grant has no end time.
+Revoke prints this JSON:
+
+```json
+{
+  "target": "default",
+  "event_id": "AbCdEfGhIjKlMnOpQrStUv",
+  "grant_id": "WxYz0123456789AbCdEfGh",
+  "revoked": true,
+  "end_block_served": true
+}
+```
+
+Without `--json`, each command prints the same facts as `key=value` lines.
+List prints one set of grant fields for each grant.
+On an error, JSON output has an `error` field.
+It also has `relay_error` when the relay supplies an error code.
+
+| Exit code | Cause | Relay request sent |
+|---|---|---|
+| 0 | Success. | Yes |
+| 1 | Each other error, such as invalid flags or an invalid end block. | Possibly |
+| 3 | The target is not in the configuration. | No |
+| 4 | Issue only. The output path exists, the existing parent directory has group or other permission bits, or the command cannot make the parent directory. | No |
+| 5 | `403 grant_cannot_manage`. Only the primary token of the event can manage grants. | Yes |
+| 6 | Revoke only. `404 grant_not_found`. The grant is missing or ended. | Yes |
+| 7 | `409 event_not_reserved`. Only a reserved event has grants. | Yes |
+| 8 | Issue only. `409 grant_limit_reached`. | Yes |
+| 9 | `429 grant_rate_limited`, a `5xx` status or a network error. | Yes |
+| 10 | Each `401`, `403 invalid_token`, or `404 event_not_found`. The token or the event is not correct. | Yes |
+
+For exit code 9, the result is not known.
+Start `grant list` before the next change.
+After an uncertain revoke, the grant can continue to give access.
+
 ## Producer TOML
 
 `mixxx-now-playing` reads optional HitIt settings from:

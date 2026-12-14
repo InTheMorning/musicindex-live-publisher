@@ -14,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, anyhow};
 use reqwest::StatusCode;
 use reqwest::blocking::Client;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::livevalue::{dead_payload_with_log, is_dead_block};
@@ -191,6 +191,86 @@ enum MetadataRead {
     OtherStatus(StatusCode),
 }
 
+/// A grant token whose debug output hides its value.
+#[derive(Deserialize)]
+pub struct GrantToken(String);
+
+impl fmt::Debug for GrantToken {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("<redacted>")
+    }
+}
+
+impl GrantToken {
+    /// Returns the token for the token file writer.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Public facts about one grant.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct GrantInfo {
+    pub grant_id: String,
+    pub label: String,
+    pub issued_at: String,
+    pub expires_at: Option<String>,
+}
+
+/// The issue response with its one-time token.
+#[derive(Debug, Deserialize)]
+pub struct IssuedGrant {
+    pub event_id: String,
+    pub token: GrantToken,
+    #[serde(flatten)]
+    pub grant: GrantInfo,
+}
+
+/// The grants that have not ended.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct GrantList {
+    pub event_id: String,
+    pub grants: Vec<GrantInfo>,
+}
+
+/// The result of a grant revoke request.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct RevokedGrant {
+    pub event_id: String,
+    pub grant_id: String,
+    pub revoked: bool,
+    pub end_block_served: bool,
+}
+
+/// A grant command failure with its stable exit code.
+#[derive(Debug)]
+pub struct GrantError {
+    pub exit_code: i32,
+    pub relay_error: Option<String>,
+    pub message: String,
+}
+
+impl fmt::Display for GrantError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for GrantError {}
+
+fn unknown_grant_result(revoke: bool) -> GrantError {
+    let warning = if revoke {
+        " The grant can still be valid."
+    } else {
+        ""
+    };
+    GrantError {
+        exit_code: 9,
+        relay_error: None,
+        message: format!("The result is not known. Run grant list.{warning}"),
+    }
+}
+
 /// Blocking HTTP client for the MusicIndex relay.
 #[derive(Debug, Clone)]
 pub struct RelayClient {
@@ -209,6 +289,113 @@ impl RelayClient {
             .build()
             .context("build relay HTTP client")?;
         Ok(Self { client })
+    }
+
+    /// Issues a grant and returns its one-time token.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when validation, the request or the response fails.
+    pub fn issue_grant(
+        &self,
+        target: &RelayTarget,
+        label: &str,
+        end_block: &LiveValuePayload,
+        expires_in_secs: Option<u64>,
+    ) -> Result<IssuedGrant> {
+        let mut body = serde_json::json!({ "label": label, "end_block": end_block });
+        if let Some(seconds) = expires_in_secs {
+            body["expires_in_secs"] = seconds.into();
+        }
+        self.grant_request(target, reqwest::Method::POST, None, Some(&body))
+    }
+
+    /// Lists the grants that have not ended.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when validation, the request or the response fails.
+    pub fn list_grants(&self, target: &RelayTarget) -> Result<GrantList> {
+        self.grant_request(target, reqwest::Method::GET, None, None)
+    }
+
+    /// Revokes one grant.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when validation, the request or the response fails.
+    pub fn revoke_grant(&self, target: &RelayTarget, grant_id: &str) -> Result<RevokedGrant> {
+        self.grant_request(target, reqwest::Method::DELETE, Some(grant_id), None)
+    }
+
+    fn grant_request<T: serde::de::DeserializeOwned>(
+        &self,
+        target: &RelayTarget,
+        method: reqwest::Method,
+        grant_id: Option<&str>,
+        body: Option<&Value>,
+    ) -> Result<T> {
+        crate::validate_relay_endpoint(&target.endpoint)?;
+        validate_bearer_token(&target.token)?;
+        let mut segments = vec!["v1", "liveitems", &target.event_id, "grants"];
+        if let Some(id) = grant_id {
+            segments.push(id);
+        }
+        let url = build_url(&target.endpoint, &segments)?;
+        let revoke = method == reqwest::Method::DELETE;
+        let issue = method == reqwest::Method::POST;
+        let mut request = self.client.request(method, url).bearer_auth(&target.token);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        let response = request.send().map_err(|_| unknown_grant_result(revoke))?;
+        let status = response.status();
+        let expected = if issue {
+            StatusCode::CREATED
+        } else {
+            StatusCode::OK
+        };
+        if status == expected {
+            // Parser errors can contain response fields, including the token.
+            return bounded_read::response_json(response, MAX_RELAY_RESPONSE_BYTES).map_err(
+                |error| {
+                    let mut failure = unknown_grant_result(revoke);
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::InvalidData | std::io::ErrorKind::FileTooLarge
+                    ) {
+                        failure.exit_code = 1;
+                    }
+                    anyhow::Error::from(failure)
+                },
+            );
+        }
+        let code = relay_error_code(response);
+        let (exit_code, message) = match (status.as_u16(), code.as_deref()) {
+            (403, Some("grant_cannot_manage")) => {
+                (5, "Only the primary token of the event can manage grants.")
+            }
+            (404, Some("grant_not_found")) if revoke => (6, "The grant does not exist or ended."),
+            (409, Some("event_not_reserved")) => (7, "Only a reserved event has grants."),
+            (409, Some("grant_limit_reached")) if issue => {
+                (8, "The event has reached its grant limit.")
+            }
+            (401, _) | (403, Some("invalid_token")) | (404, Some("event_not_found")) => {
+                (10, "The token or the event is not correct.")
+            }
+            (429, Some("grant_rate_limited")) | (500..=599, _) => {
+                let mut error = unknown_grant_result(revoke);
+                error.relay_error = code;
+                return Err(error.into());
+            }
+            _ => (1, "The relay refused the grant request."),
+        };
+        Err(GrantError {
+            exit_code,
+            relay_error: code,
+            message: message.to_owned(),
+        }
+        .into())
     }
 
     /// Publishes one direct live value payload to the relay.
@@ -644,6 +831,13 @@ fn second_send_applies(last: &LiveValuePayload, play_id: &str, sent_for: Option<
         && sent_for != Some(play_id)
 }
 
+/// Reads the relay error code with a response byte limit.
+fn relay_error_code(response: reqwest::blocking::Response) -> Option<String> {
+    bounded_read::response_json::<Value>(response, MAX_RELAY_RESPONSE_BYTES)
+        .ok()
+        .and_then(|body| body.get("error").and_then(Value::as_str).map(str::to_owned))
+}
+
 /// Maps one display answer to its outcome.
 fn display_outcome(
     response: std::result::Result<reqwest::blocking::Response, reqwest::Error>,
@@ -669,9 +863,7 @@ fn display_outcome(
         return DisplayOutcome::Retryable { reason };
     }
     if status == StatusCode::CONFLICT {
-        let code = bounded_read::response_json::<Value>(response, MAX_RELAY_RESPONSE_BYTES)
-            .ok()
-            .and_then(|body| body.get("error").and_then(Value::as_str).map(str::to_owned));
+        let code = relay_error_code(response);
         return match code.as_deref() {
             Some("artwork_missing") => DisplayOutcome::ArtworkMissing,
             Some("event_not_reserved") => DisplayOutcome::Disabled {
@@ -2238,4 +2430,18 @@ fn build_url(endpoint: &str, path_segments: &[&str]) -> Result<reqwest::Url> {
         }
     }
     Ok(url)
+}
+
+#[cfg(test)]
+mod grant_tests {
+    #[test]
+    fn grant_debug_hides_token() {
+        let response: super::IssuedGrant = serde_json::from_value(serde_json::json!({
+            "event_id": "event", "grant_id": "grant", "token": "private-grant-secret",
+            "label": "DJ", "issued_at": "2026-12-14T18:00:00Z", "expires_at": null
+        }))
+        .unwrap();
+        assert!(!format!("{:?}", response.token).contains("private-grant-secret"));
+        assert!(!format!("{response:?}").contains("private-grant-secret"));
+    }
 }
