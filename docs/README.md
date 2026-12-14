@@ -200,8 +200,8 @@ Each packet below has an open item. Its status line gives the item.
 - [Event access for a handoff: findings](reviews/event-access-grants-findings.md)
   — open. ADR 0051 records the grants. The time slots wait for the answers
   of voidzero
+- [Now-playing / live publisher audit review](reviews/nowplaying-publisher-audit-review.md)
   — the audit of 2026-09-04. The six findings are fixed. Some other items are open; §Status Of The Other Items gives each status
-  — the audit of 2026-09-04. Findings 1 and 4 are open
 - [Security audit of 2026-12-09: findings for musicindex-lib](reviews/security-audit-2026-12-09-musicindex-lib-handoff.md)
   — findings 5, 6 and the fetch part of 7. The lib session owns the corrections
 - [Display path review checklist](reviews/display-path-review-checklist.md)
