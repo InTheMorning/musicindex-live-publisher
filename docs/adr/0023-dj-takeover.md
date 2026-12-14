@@ -7,6 +7,7 @@
   change.
 - Operator requirement, 2026-11-21: when a live DJ connects, the DJ takes over the MusicIndex event. The station
   producer stops for the DJ set. The orchestrator session relayed the requirement.
+- Changed by: ADR 0051, 2026-12-14. The DJ publisher gets a grant, not the token of the station event.
 
 ## Context
 
@@ -65,7 +66,8 @@ The result:
 ### The DJ Side Stays Manual
 
 - The DJ starts the DJ producer when the DJ audio is connected, and stops it at the end of the set.
-- The DJ publisher needs the token of the station event. Treat that copy as irreplaceable (AGENTS.md §5).
+- The DJ publisher uses a grant of the station event (ADR 0051 R-GRANT-5). Treat the grant token file as irreplaceable
+  (AGENTS.md §5). Until the relay gives grants, the DJ publisher uses a copy of the token of the station event.
 
 ### No Relay Change
 

@@ -1,12 +1,12 @@
 # ADR 0051: The Token Of An Event Issues Grants
 
-- Status: Proposed on 2026-12-14.
+- Status: Accepted on 2026-12-14 by the operator.
 - Date: 2026-12-14
 - Bar: crosses repositories. The relay must add the grant routes, and HitIt
   calls the grant commands. The relay token model is difficult to change
   later. Without this record, an agent can give the primary token of an
   event to a DJ again, as ADR 0023 tells the operator now.
-- Changes, when accepted: ADR 0023 §The DJ Side Stays Manual, second item.
+- Changes: ADR 0023 §The DJ Side Stays Manual, second item.
   The DJ publisher gets a grant, not the primary token of the event.
 - Class: situational. It describes the access model of one relay design.
 - Operator choice, 2026-12-14: write the ADR for grants now. AzuraCast stays
@@ -147,11 +147,12 @@ Each command follows ADR 0004 §Invariants and AGENTS.md §5:
 - **Rotation of the primary token.** ADR 0004 §Non-Goals stays. A grant is
   not a rotation.
 
-## Before Acceptance
+## Before Implementation
 
 1. The relay session reads R-GRANT-1 to R-GRANT-3 and writes a relay ADR,
    or tells which function it cannot give.
-2. The operator reviews this ADR and the relay ADR.
+2. The operator reviews the relay ADR.
+3. The orchestrator sends the HitIt request for the grant commands.
 
 ## Verification
 

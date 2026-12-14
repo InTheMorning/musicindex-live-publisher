@@ -155,8 +155,8 @@ gives the state of each other area.
   process writes. It refuses a link, a FIFO and a device, and each read has a
   byte limit. A token file must have mode `0600`
 - [ADR 0051: The token of an event issues grants](adr/0051-the-event-token-issues-grants.md)
-  — Proposed. A DJ gets a grant that the station can revoke, not the
-  primary token of the station event
+  — Accepted. A DJ gets a grant that the station can revoke, not the
+  primary token of the station event. The relay ADR is open
 
 ## Plans
 

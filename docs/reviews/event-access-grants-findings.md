@@ -1,6 +1,6 @@
 # Event Access For A Handoff: Findings
 
-Status: Open. ADR 0051 (`Proposed`) records the grants. The time slots wait
+Status: Open. ADR 0051 (`Accepted` on 2026-12-14) records the grants. The time slots wait
 for the answers of voidzero (§Operator Direction Of 2026-12-14).
 
 This document is advisory. It states no rule. It records a defect of the
@@ -201,7 +201,7 @@ log step 76). The read changed nothing on the server.
 
 ## Next Step
 
-1. The operator reviews ADR 0051.
+1. Done on 2026-12-14: the operator accepted ADR 0051.
 2. The main session sends R-GRANT-1 to R-GRANT-3 to the orchestrator as a
    relay request.
 3. The operator asks voidzero the questions above. A subsequent ADR selects
