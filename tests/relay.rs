@@ -351,7 +351,11 @@ fn relay_integration_round_trips_remote_value_against_local_relay() -> Result<()
 #[test]
 fn relay_worker_stops_after_fatal_so_the_process_cannot_publish_silently() -> Result<()> {
     // 401 is fatal: the token is bad and no amount of retrying fixes it.
-    let server = StubServer::start(vec![response(401)])?;
+    // A relay error code with other characters stays out of the log.
+    let server = StubServer::start(vec![StubResponse {
+        status: 401,
+        body: json!({"error": "bad\ncode"}).to_string(),
+    }])?;
     let publisher = RelayPublisher::start_with_backoff(
         &config(&server.endpoint),
         Duration::from_millis(5),
@@ -375,6 +379,15 @@ fn relay_worker_stops_after_fatal_so_the_process_cannot_publish_silently() -> Re
     let error = last.expect_err("publishing after a fatal outcome must fail");
     assert!(
         error.to_string().contains("stopped"),
+        "unexpected error: {error}"
+    );
+    let error = publisher
+        .check_health()
+        .expect_err("the fatal state must stay");
+    assert!(
+        error
+            .to_string()
+            .ends_with("relay returned HTTP 401 Unauthorized"),
         "unexpected error: {error}"
     );
     Ok(())
@@ -910,7 +923,10 @@ fn relay_keepalive_403_sets_fatal_state() -> Result<()> {
     let server = StubServer::start(vec![
         accepted_with_interval(1, 1),
         metadata(relay_payload(&payload("Track"))?),
-        response(403),
+        StubResponse {
+            status: 403,
+            body: json!({"error": "invalid_token"}).to_string(),
+        },
     ])?;
     let publisher = RelayPublisher::start_with_backoff(
         &config(&server.endpoint),
@@ -932,7 +948,13 @@ fn relay_keepalive_403_sets_fatal_state() -> Result<()> {
         thread::sleep(Duration::from_millis(20));
     }
 
-    assert!(result.is_err(), "check_health should report the 403");
+    let error = result.expect_err("check_health should report the 403");
+    assert!(
+        error
+            .to_string()
+            .ends_with("relay returned HTTP 403 Forbidden invalid_token"),
+        "unexpected error: {error}"
+    );
     Ok(())
 }
 

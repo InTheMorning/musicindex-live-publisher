@@ -465,7 +465,7 @@ impl RelayClient {
             }
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => {
                 Ok(PublishOutcome::Fatal {
-                    reason: format!("relay returned HTTP {status}"),
+                    reason: fatal_reason(format!("relay returned HTTP {status}"), response),
                 })
             }
             StatusCode::PAYLOAD_TOO_LARGE => Ok(PublishOutcome::Dropped {
@@ -478,7 +478,7 @@ impl RelayClient {
                 reason: format!("relay returned HTTP {status}"),
             }),
             status => Ok(PublishOutcome::Fatal {
-                reason: format!("relay returned unexpected HTTP {status}"),
+                reason: fatal_reason(format!("relay returned unexpected HTTP {status}"), response),
             }),
         }
     }
@@ -524,7 +524,7 @@ impl RelayClient {
             StatusCode::CONFLICT => Ok(KeepaliveOutcome::LeaseExpired),
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => {
                 Ok(KeepaliveOutcome::Fatal {
-                    reason: format!("relay returned HTTP {status}"),
+                    reason: fatal_reason(format!("relay returned HTTP {status}"), response),
                 })
             }
             StatusCode::TOO_MANY_REQUESTS => Ok(KeepaliveOutcome::Retryable {
@@ -534,7 +534,7 @@ impl RelayClient {
                 reason: format!("relay returned HTTP {status}"),
             }),
             status => Ok(KeepaliveOutcome::Fatal {
-                reason: format!("relay returned unexpected HTTP {status}"),
+                reason: fatal_reason(format!("relay returned unexpected HTTP {status}"), response),
             }),
         }
     }
@@ -836,6 +836,26 @@ fn relay_error_code(response: reqwest::blocking::Response) -> Option<String> {
     bounded_read::response_json::<Value>(response, MAX_RELAY_RESPONSE_BYTES)
         .ok()
         .and_then(|body| body.get("error").and_then(Value::as_str).map(str::to_owned))
+}
+
+/// Adds the relay error code, for example `invalid_token`, to the reason of a
+/// fatal answer. The log then tells a revoked or ended grant (`invalid_token`)
+/// from a removed event (`event_not_found`). The body comes from the network,
+/// so only a code of at most 64 ASCII lowercase letters, digits and `_` goes
+/// into the reason.
+fn fatal_reason(reason: String, response: reqwest::blocking::Response) -> String {
+    match relay_error_code(response) {
+        Some(code)
+            if !code.is_empty()
+                && code.len() <= 64
+                && code.bytes().all(|byte| {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'
+                }) =>
+        {
+            format!("{reason} {code}")
+        }
+        _ => reason,
+    }
 }
 
 /// Maps one display answer to its outcome.
