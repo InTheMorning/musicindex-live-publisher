@@ -183,7 +183,7 @@ install -d -m 0700 ~/.config/musicindex-live-publisher/INSTANCE/tokens
 chmod 0600 ~/.config/musicindex-live-publisher/INSTANCE/tokens/default.token
 ```
 
-The DJ computer needs its own copy of the token file for the DJ publisher (ADR 0023).
+Do not copy this token to a DJ computer. The DJ publisher uses a grant of the station event (ADR 0051). `musicindex-producer-tutorial.md` §Before The Set: Prepare The DJ Computer gives the steps.
 
 ## Write The Configuration
 

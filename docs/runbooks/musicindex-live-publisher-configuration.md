@@ -679,7 +679,7 @@ with an `error` field. The exit code stays the same as the non-JSON command.
 ### Grant Commands
 
 The primary token of a reserved event can issue, list and revoke grants (ADR 0051).
-The relay needs the routes of relay ADR 0017.
+The relay needs the routes of relay ADR 0017. The relay on api.musicindex.org has them since 2026-12-15.
 These commands read the target configuration and its token file.
 They do not change the configuration or start a service.
 

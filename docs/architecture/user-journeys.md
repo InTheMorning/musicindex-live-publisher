@@ -73,10 +73,11 @@ ADR 0023 owns this journey.
 
 | Step | The operator does | Result |
 |---|---|---|
-| 1 | Sets up the DJ computer with the token of the station event: `setup-mixxx-musicindex --event-id … --token-file … --no-start`. | The script writes the configuration and starts no unit. |
+| 1 | The station operator issues a grant with `grant issue` and sends the grant token file to the DJ (ADR 0051). The DJ sets up the DJ computer with it: `setup-mixxx-musicindex --event-id … --token-file … --no-start`. | The script writes the configuration and starts no unit. |
 | 2 | Connects the DJ audio to AzuraCast. | The state gets `live = true`. The station producer removes its drop file and releases its lock. The station publisher sends the dead block. |
 | 3 | Starts the DJ units with `systemctl --user start`. | The DJ block replaces the dead block. A dead block of the station that arrives after it stays at most one keepalive interval. |
 | 4 | Ends the set: stops the DJ producer, examines the relay, stops and disables the DJ publisher, and disconnects. | The station state gets `live = false`. The station producer takes the lock again and writes the track that plays. |
+| 5 | The station operator revokes the grant with `grant revoke`. | The relay refuses the grant token. A DJ publisher that still runs stops, and its unit becomes `failed`. |
 
 Risk: the DJ producer can run after the set. Its payable block can then
 replace the dead block of a station track that is not V4V. The listener then pays the DJ

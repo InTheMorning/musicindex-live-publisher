@@ -319,6 +319,8 @@ If a step shows a different result, record the step and the result. Do not send 
 The publisher log shows `fatal relay publish failure; stopping publisher` with HTTP `401` or `403`. After five
 starts, the unit is `failed`.
 
+A DJ publisher that uses a grant (ADR 0051) gets HTTP `403` when the station operator revokes the grant, or when the grant gets to its end time. This is the usual end of a DJ set, not a fault. Do not use the sequence below. Stop the DJ units, and ask the station operator for a new grant for the next set.
+
 This sequence applies to an event that `provision` made. For a reserved event, a new token needs the admin credential
 of the relay (relay ADR 0001). Get the token from the relay operator.
 

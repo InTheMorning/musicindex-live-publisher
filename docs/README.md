@@ -156,7 +156,8 @@ gives the state of each other area.
   byte limit. A token file must have mode `0600`
 - [ADR 0051: The token of an event issues grants](adr/0051-the-event-token-issues-grants.md)
   — Accepted. A DJ gets a grant that the station can revoke, not the
-  primary token of the station event. The relay ADR is open
+  primary token of the station event. Implemented with relay ADR 0017. The
+  check with a DJ who streams audio is open
 
 ## Plans
 

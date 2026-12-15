@@ -26,6 +26,7 @@ Read this section before you start.
 | The bind mount through `docker-compose.override.yml` | Tested on the HeyCitizen test station on 2026-11-22, also after a reboot |
 | The producer `liquidsoap-now-playing` that reads `state.json` | Implemented in publisher commits `e809d75` and `b808fd5`. Not released. Manual checks 1 to 3 of the publisher plan passed on the test station. Check 4, the DJ takeover, is open. |
 | An automatic DJ takeover | Accepted in publisher ADR 0023. The test station runs it (publisher `147db9e`, station log step 66). Check 4 is open. See [DJ Takeover](#dj-takeover). |
+| A grant for the DJ | Publisher ADR 0051 and relay ADR 0017. The relay on api.musicindex.org has grants since 2026-12-15. Tested on the HeyCitizen test station with a simulated DJ publisher (station log steps 77 to 82). The check with a DJ who streams audio to the station is open. |
 | Jingle mode | Tested on the HeyCitizen test station on 2026-11-22. A jingle pays nobody. See [Jingle Mode](#jingle-mode). |
 
 Do not use this tutorial on a station with listeners until each part has the status "Tested".
@@ -261,16 +262,28 @@ Publisher ADR 0023 owns the takeover. This section restates it. The relay does n
 - At each keepalive, a publisher with a held lock and a payable last block reads the relay snapshot. If the snapshot is a dead block with a different `blockGuid`, the publisher sends its last block again. A different payable block gives only a warning.
 - Thus the sequence of the two sides has no effect on the result. An incorrect value is only a dead block, and it stays for one keepalive interval or less (30 seconds by default).
 - The DJ side stays manual. A DJ producer that runs after the set can make the DJ track payable during station audio (ADR 0023 §Risks). The procedure below prevents this.
+- The DJ publisher uses a grant of the station event, not the token of the station (ADR 0051). When the station operator revokes the grant, or the grant gets to its end time, the relay replaces a DJ block with the end block. The end block is the dead block of the station target, so the station publisher sends its block again in one keepalive interval or less. The DJ publisher gets HTTP `403` and stops, and systemd marks its unit `failed`.
 
 The test station runs the two parts (publisher `147db9e`, station log step 66). Check 4 of the publisher plan, the DJ takeover on the test station, is open.
 
 ### Before The Set: Prepare The DJ Computer
 
-The DJ computer needs its own copy of the token file of the station event (ADR 0023). Copy it as in §Put The Token File On The Host of `liquidsoap-now-playing-azuracast.md`.
+The DJ computer needs a grant token file of the station event (ADR 0051). Do not give the DJ the token of the station. The station can revoke a grant, and a grant cannot issue or revoke grants.
+
+1. On the station host, as the account of the station publisher, the station operator issues a grant. Use the configuration of the station instance. Set an end time some time after the end of the set, so that the grant ends also if nobody revokes it:
+
+   ```sh
+   musicindex-live-publisher grant issue --config ~/.config/musicindex-live-publisher/INSTANCE/config.toml --target default --label "DJ NAME, DATE" --expires 4h --out ~/dj-grants/DJ_NAME.token
+   ```
+
+   The output gives the `grant_id` and the `expires_at`. The command makes the folder `~/dj-grants` with mode `0700` when it does not exist, and writes the token file with mode `0600`. The relay keeps no copy of the token. If the file is lost, revoke the grant and issue a new one.
+
+2. Send the token file to the DJ through a private path, for example `scp`. Then remove it from the station host.
+3. The DJ puts the file in `~/.config/musicindex-live-publisher/mixxx/tokens/default.token`, with mode `0600` in a folder with mode `0700`, as in §Put The Token File On The Host of `liquidsoap-now-playing-azuracast.md`.
 
 This procedure uses the instance `mixxx` of the DJ computer. If that instance has an event of its own, do not use this procedure. The setup command refuses to replace that event.
 
-1. Write the configuration, and start no unit:
+4. Write the configuration, and start no unit:
 
    ```sh
    setup-mixxx-musicindex --event-id EVENT_ID --token-file ~/.config/musicindex-live-publisher/mixxx/tokens/default.token --no-start
@@ -330,6 +343,18 @@ Do these steps in this sequence. The DJ units must not run after the set.
 
 5. The DJ disconnects the audio. The state gets `live = false`. The station producer takes its lock again, and the station publisher sends the block of the track that plays.
 6. Read the newest block on the relay again, with the command of step 2. In 30 seconds or less, it shows the routes of the station track. A jingle or a track that is not V4V shows `no-v4v-track@example.invalid`.
+7. On the station host, the station operator revokes the grant of the DJ. Find the `grant_id` with `grant list`:
+
+   ```sh
+   musicindex-live-publisher grant list --config ~/.config/musicindex-live-publisher/INSTANCE/config.toml --target default
+   musicindex-live-publisher grant revoke --config ~/.config/musicindex-live-publisher/INSTANCE/config.toml --target default --grant GRANT_ID
+   ```
+
+   The revoke gives `revoked=true`. The grant then is not in `grant list`.
+
+### Stop A DJ During The Set
+
+The station operator can stop a DJ at any time with step 7 of §End The Set. The relay replaces the DJ block with the end block, and the DJ publisher stops. The station producer releases its lock while the DJ audio is connected, so the listeners pay nobody until the DJ audio stops. To stop the DJ audio, disconnect the DJ in AzuraCast.
 
 ## Remove The Changes
 

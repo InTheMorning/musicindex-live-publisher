@@ -377,6 +377,31 @@ different token file. Then add one more `[[target]]` stanza. If you lose a
 token, provision a new live item and replace the stanza of that target. Then
 publish the new `event_id` where listeners find the live value block.
 
+### Give A Guest DJ Access
+
+Do not give a guest DJ the token of your event. Issue a grant (ADR 0051).
+The relay must have relay ADR 0017. api.musicindex.org has it.
+
+```bash
+musicindex-live-publisher grant issue --config ~/.config/musicindex-live-publisher/mixxx/config.toml --target default --label "DJ Sam, Friday" --expires 4h --out ~/dj-grants/sam.token
+```
+
+Send the token file to the DJ through a private path. The DJ uses it as a
+usual token file. At the end of the set, revoke the grant:
+
+```bash
+musicindex-live-publisher grant list --config ~/.config/musicindex-live-publisher/mixxx/config.toml --target default
+musicindex-live-publisher grant revoke --config ~/.config/musicindex-live-publisher/mixxx/config.toml --target default --grant GRANT_ID
+```
+
+At a revoke or at the end time, the relay replaces a block of the DJ with
+the dead block of your target. The publisher of the DJ then stops. Only a
+reserved event has grants. The
+[configuration runbook](docs/runbooks/musicindex-live-publisher-configuration.md)
+gives each flag, the JSON output and the exit codes. The
+[producer tutorial](docs/runbooks/musicindex-producer-tutorial.md) gives the
+steps for a station with a live DJ.
+
 ## Arch Package
 
 On Arch Linux, use the `PKGBUILD` of this repository. It builds the newest
