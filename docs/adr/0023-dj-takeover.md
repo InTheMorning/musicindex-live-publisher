@@ -67,7 +67,7 @@ The result:
 
 - The DJ starts the DJ producer when the DJ audio is connected, and stops it at the end of the set.
 - The DJ publisher uses a grant of the station event (ADR 0051 R-GRANT-5). Treat the grant token file as irreplaceable
-  (AGENTS.md §5). Until the relay gives grants, the DJ publisher uses a copy of the token of the station event.
+  (AGENTS.md §5).
 
 ### No Relay Change
 

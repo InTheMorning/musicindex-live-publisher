@@ -5,7 +5,7 @@
 - Bar: crosses repositories. The relay must add the grant routes, and HitIt
   calls the grant commands. The relay token model is difficult to change
   later. Without this record, an agent can give the primary token of an
-  event to a DJ again, as ADR 0023 tells the operator now.
+  event to a DJ again, as ADR 0023 told the operator before this record.
 - Changes: ADR 0023 §The DJ Side Stays Manual, second item.
   The DJ publisher gets a grant, not the primary token of the event.
 - Class: situational. It describes the access model of one relay design.
@@ -154,6 +154,10 @@ Each command follows ADR 0004 §Invariants and AGENTS.md §5:
 2. The operator reviews the relay ADR.
 3. The orchestrator sends the HitIt request for the grant commands.
 
+Each step is done. The operator accepted relay ADR 0017 on 2026-12-14. The
+publisher implements R-GRANT-4 in commit `978ec5a`, and the relay of
+`6e268c0` runs on api.musicindex.org since 2026-12-15.
+
 ## Verification
 
 Mechanical, unit tests with a stubbed relay:
@@ -176,6 +180,11 @@ Manual, on the test station with a DJ publisher:
    one keepalive interval.
 4. Issue a grant with an end time of a few minutes. After the end time, the
    result is the same as in step 2.
+
+Result, 2026-12-15: the mechanical items pass (`tests/grant.rs`). Manual
+steps 1 to 4 pass with a simulated DJ publisher on the test station (test
+station log, steps 77 to 82). The check with a DJ who streams audio to the
+station is open.
 
 ## Consequences
 

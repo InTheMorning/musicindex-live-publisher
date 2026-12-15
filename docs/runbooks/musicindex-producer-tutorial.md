@@ -25,7 +25,7 @@ Read this section before you start.
 | The state file (`state.json`, in a bind mount, with all keys, a live flag and a heartbeat) | Tested on the HeyCitizen test station on 2026-11-22 |
 | The bind mount through `docker-compose.override.yml` | Tested on the HeyCitizen test station on 2026-11-22, also after a reboot |
 | The producer `liquidsoap-now-playing` that reads `state.json` | Implemented in publisher commits `e809d75` and `b808fd5`. Not released. Manual checks 1 to 3 of the publisher plan passed on the test station. Check 4, the DJ takeover, is open. |
-| An automatic DJ takeover | Accepted in publisher ADR 0023. The test station runs it (publisher `147db9e`, station log step 66). Check 4 is open. See [DJ Takeover](#dj-takeover). |
+| An automatic DJ takeover | Accepted in publisher ADR 0023. The test station runs it since publisher `147db9e` (station log step 66), now with publisher `e6a5e90` (step 77). Check 4 is open. See [DJ Takeover](#dj-takeover). |
 | A grant for the DJ | Publisher ADR 0051 and relay ADR 0017. The relay on api.musicindex.org has grants since 2026-12-15. Tested on the HeyCitizen test station with a simulated DJ publisher (station log steps 77 to 82). The check with a DJ who streams audio to the station is open. |
 | Jingle mode | Tested on the HeyCitizen test station on 2026-11-22. A jingle pays nobody. See [Jingle Mode](#jingle-mode). |
 
@@ -264,7 +264,7 @@ Publisher ADR 0023 owns the takeover. This section restates it. The relay does n
 - The DJ side stays manual. A DJ producer that runs after the set can make the DJ track payable during station audio (ADR 0023 §Risks). The procedure below prevents this.
 - The DJ publisher uses a grant of the station event, not the token of the station (ADR 0051). When the station operator revokes the grant, or the grant gets to its end time, the relay replaces a DJ block with the end block. The end block is the dead block of the station target, so the station publisher sends its block again in one keepalive interval or less. The DJ publisher gets HTTP `403` and stops, and systemd marks its unit `failed`.
 
-The test station runs the two parts (publisher `147db9e`, station log step 66). Check 4 of the publisher plan, the DJ takeover on the test station, is open.
+The test station runs the two parts since publisher `147db9e` (station log step 66), now with publisher `e6a5e90` (step 77). Check 4 of the publisher plan, the DJ takeover on the test station, is open.
 
 ### Before The Set: Prepare The DJ Computer
 
