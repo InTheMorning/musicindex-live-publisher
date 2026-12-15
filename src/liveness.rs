@@ -1,9 +1,10 @@
 //! Producer liveness probing through the producer lock file.
 //!
 //! ADR 0029 names the producer lock as the source of truth for producer
-//! liveness. `mixxx-now-playing` holds an exclusive lock on
-//! `.producer.lock` in its drop directory for the life of its process (see
-//! `mixxx-now-playing/src/lock.rs`). This module holds the publisher side of
+//! liveness. Each producer, `mixxx-now-playing` and `liquidsoap-now-playing`,
+//! holds an exclusive lock on `.producer.lock` in its drop directory while its
+//! process runs. The two producers share the lock code in
+//! `now-playing-drop/src/lock.rs`. This module holds the publisher side of
 //! that contract: a non-blocking probe of the same file.
 //!
 //! The probe never creates the lock file. Only the producer creates it.
@@ -16,9 +17,9 @@ use anyhow::{Context, Result};
 
 /// The lock file name inside a producer's drop directory.
 ///
-/// This mirrors `mixxx-now-playing`'s `lock::LOCK_FILE_NAME`. The two crates
-/// share no build dependency (AGENTS.md, Neighbors), so the publisher
-/// repeats the file name instead of importing it.
+/// This value is the same as `LOCK_FILE_NAME` in `now-playing-drop/src/lock.rs`.
+/// The publisher crate does not use `now-playing-drop`, so it repeats
+/// the file name and does not import it.
 pub const LOCK_FILE_NAME: &str = ".producer.lock";
 
 /// Whether a producer process holds the drop-directory lock.
