@@ -82,6 +82,15 @@ ADR 0017 §Verification After Implementation passed with a simulated DJ
 publisher (test station log, steps 77 to 87). A check with a real DJ stream
 is open.
 
+The test station runs publisher `e6a5e90`. Commit `5cba62b` adds the relay
+error code to the fatal log line of a publish or a keepalive. It is not on the
+station. After the operator pushes it, install the bundle on the station
+(record the step in the station log) and do this check: issue a grant, start a
+DJ publisher with it, and revoke the grant. The DJ journal must show `relay
+returned HTTP 403 Forbidden invalid_token`. Then remove the grant and the DJ
+files as in step 87. `tests/hitit_grant_contract.rs` (`e1c5cbc`) checks the
+grant output that HitIt ADR 0127 reads.
+
 ### Deploy Order
 
 - Deploy the relay of `musicindex-live-relay` ADR 0004, ADR 0005 and
@@ -122,6 +131,8 @@ Each check needs a person or a device.
 - ADR 0021: the operator runs `setup-mixxx-musicindex --migrate-units` on the
   computer of the private stream, then switches to a show instance and back.
 - ADR 0023 and ADR 0024: the check with a DJ publisher and the last review.
+- ADR 0051: the check with a DJ who streams real audio to the station, where
+  the station producer releases its lock.
 - ADR 0029 §Verification: the Podcast Guru check.
 - ADR 0034, relay ADR 0011 §Before Acceptance item 2: the check for no new
   track.
