@@ -77,9 +77,10 @@ task packet.
 The publisher has the commands `grant issue`, `grant list` and `grant revoke`
 (ADR 0051). Relay ADR 0017 is implemented in musicindex-live-relay commits
 `f63d2d9`, `83ca1bc`, `2d8dd84` and `6e268c0`, deployed on api.musicindex.org
-on 2026-12-15. The station check of ADR 0051 §Verification passed with a
-simulated DJ publisher (test station log, steps 77 to 82). A check with a
-real DJ stream is open.
+on 2026-12-15. The station check of ADR 0051 §Verification and of relay
+ADR 0017 §Verification After Implementation passed with a simulated DJ
+publisher (test station log, steps 77 to 87). A check with a real DJ stream
+is open.
 
 ### Deploy Order
 

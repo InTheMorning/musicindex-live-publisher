@@ -183,8 +183,9 @@ Manual, on the test station with a DJ publisher:
 
 Result, 2026-12-15: the mechanical items pass (`tests/grant.rs`). Manual
 steps 1 to 4 pass with a simulated DJ publisher on the test station (test
-station log, steps 77 to 82). The check with a DJ who streams audio to the
-station is open.
+station log, steps 77 to 82). The relay steps of relay ADR 0017, with a
+relay restart, also pass (steps 83 to 87). The check with a DJ who streams
+audio to the station is open.
 
 ## Consequences
 
