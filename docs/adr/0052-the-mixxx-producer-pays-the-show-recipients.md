@@ -2,6 +2,10 @@
 
 - Status: Accepted on 2026-12-15 by the operator.
 - Date: 2026-12-15
+- Revised: 2026-12-15. HitIt writes no publisher file (HitIt ADR 0113 §The
+  Publisher Owns Its Configuration), and its SSH transport sends no stdin.
+  R-SHOW-2 and R-SHOW-5 give two publisher commands that write and
+  delete the file. The file format does not change.
 - Bar: crosses repositories. HitIt writes the show value file and the Mixxx
   producer reads it. Without this record, an agent can put the DJ share in
   the publisher, or pay the DJ for a song with no V4V payment.
@@ -46,8 +50,9 @@ percentage of one publisher instance. This is a project term.
    `$XDG_CONFIG_HOME/musicindex-live-publisher/<instance>/show-value.json`.
    The default of `$XDG_CONFIG_HOME` is `~/.config`. The file is in the same
    folder as the instance configuration of ADR 0021.
-2. HitIt writes the file. HitIt writes a temporary file in the same folder
-   and renames it, so that a reader always reads a full file.
+2. Only the command `show-value set` of R-SHOW-5 writes the file. It writes
+   a temporary file in the same folder and renames it, so that a reader
+   always reads a full file.
 3. The format is one JSON object:
 
    ```json
@@ -75,11 +80,15 @@ percentage of one publisher instance. This is a project term.
 
 This rule is a request to HitIt. A HitIt ADR owns the screen and the words.
 
-1. When the operator saves **Payments for this show**, HitIt writes the file
-   for each publisher instance of the show.
+1. When the operator saves **Payments for this show**, HitIt calls
+   `show-value set` for each applicable instance. An applicable instance is
+   a Mixxx show instance (HitIt ADR 0111) on the selected broadcast host. Its
+   target has the event of the live item.
 2. HitIt adds one field for the part of the song, with the recipients. The
    field stores `remote_percentage`.
-3. When the operator selects **Feed payments**, HitIt deletes the file.
+3. When the operator selects **Feed payments**, HitIt calls `show-value
+   clear` for each applicable instance.
+4. HitIt does not call the commands for a station instance (R-SHOW-4).
 
 ### R-SHOW-3: The Producer Merges The Show Recipients
 
@@ -106,6 +115,41 @@ This rule is a request to HitIt. A HitIt ADR owns the screen and the words.
 
 `liquidsoap-now-playing` gets the show recipients from the episode file
 (ADR 0041). It does not read a show value file.
+
+### R-SHOW-5: The Publisher Commands
+
+The control surface of ADR 0004 gets two commands. HitIt calls them, as it
+calls the grant commands of ADR 0051 R-GRANT-4.
+
+- `show-value set --config CONFIG --remote-percentage N --routes-json JSON
+  [--json]` writes the show value file in the folder of `CONFIG`. `JSON` is
+  one JSON array of routes with the fields of R-SHOW-1 item 6.
+- `show-value clear --config CONFIG [--json]` deletes the show value file in
+  the folder of `CONFIG`. A missing file is a success.
+
+Each command follows these rules:
+
+1. `show-value set` applies the checks of R-SHOW-1 before it writes. It uses
+   the same parser as the producer, so that the producer accepts each file
+   that the command writes.
+2. The commands do not read or change `CONFIG`. They make sure that `CONFIG`
+   exists.
+3. The commands send no relay request and restart no service. The producer
+   reads the file at the next drop file write (R-SHOW-3).
+4. With `--json`, the output on success gives the path and the action. On an
+   error, the output has an `error` field, as the other commands.
+5. These are the exit codes:
+
+   | Exit code | Cause |
+   | --- | --- |
+   | 0 | Success. |
+   | 1 | Each other error, such as an unknown flag. |
+   | 11 | The input is not correct: the percentage, the routes JSON or the size. |
+   | 12 | `CONFIG` does not exist. |
+   | 13 | The command cannot write, rename or delete the file. |
+
+6. A publisher before this record has no `show-value` command. It exits with
+   code 1 and writes `unexpected argument show-value` to stderr.
 
 ## Not Decided
 
@@ -150,7 +194,9 @@ A person does these checks:
   publisher or the relay.
 - The display state carries the merged block (ADR 0039).
 - HitIt needs a change before an operator can use this record. Until then,
-  an operator can write the file by hand.
+  an operator can run `show-value set` by hand.
+- The publisher crate uses `now-playing-drop` for the parser of the show
+  value file (R-SHOW-5 item 1).
 
 ## Alternatives Considered
 
