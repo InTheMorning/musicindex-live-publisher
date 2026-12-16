@@ -2,6 +2,7 @@
 
 - Status: Accepted on 2026-11-18 by the operator. The orchestrator session relayed the decision.
 - Date: 2026-11-18
+- Changed by: ADR 0053
 - Operator choice, 2026-11-18: the Docker image builds only on GitHub through `release.yml`. No host build is
   necessary.
 - Bar: crosses repositories. musicindex ADR 0084 R-PACKAGE-5 asks each repository for its packaging record. The

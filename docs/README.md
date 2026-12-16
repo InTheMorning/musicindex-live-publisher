@@ -162,6 +162,9 @@ gives the state of each other area.
   — Accepted. HitIt writes the show recipients and the song percentage to
   `show-value.json`. The Mixxx producer merges them with the routes of each
   payable song, as the station producer does
+- [ADR 0053: The publisher and the producers are separate packages](adr/0053-the-publisher-and-the-producers-are-separate-packages.md)
+  — Proposed. The PKGBUILD and cargo-deb make three packages: the
+  publisher, the Mixxx producer and the Liquidsoap producer
 
 ## Plans
 
