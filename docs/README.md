@@ -158,6 +158,10 @@ gives the state of each other area.
   — Accepted. A DJ gets a grant that the station can revoke, not the
   primary token of the station event. Implemented with relay ADR 0017. The
   check with a DJ who streams audio is open
+- [ADR 0052: The Mixxx producer pays the show recipients](adr/0052-the-mixxx-producer-pays-the-show-recipients.md)
+  — Proposed. HitIt writes the show recipients and the song percentage to
+  `show-value.json`. The Mixxx producer merges them with the routes of each
+  payable song, as the station producer does
 
 ## Plans
 
