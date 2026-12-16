@@ -1,6 +1,6 @@
 # ADR 0052: The Mixxx Producer Pays The Show Recipients
 
-- Status: Proposed on 2026-12-15.
+- Status: Accepted on 2026-12-15 by the operator.
 - Date: 2026-12-15
 - Bar: crosses repositories. HitIt writes the show value file and the Mixxx
   producer reads it. Without this record, an agent can put the DJ share in

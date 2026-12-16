@@ -159,7 +159,7 @@ gives the state of each other area.
   primary token of the station event. Implemented with relay ADR 0017. The
   check with a DJ who streams audio is open
 - [ADR 0052: The Mixxx producer pays the show recipients](adr/0052-the-mixxx-producer-pays-the-show-recipients.md)
-  — Proposed. HitIt writes the show recipients and the song percentage to
+  — Accepted. HitIt writes the show recipients and the song percentage to
   `show-value.json`. The Mixxx producer merges them with the routes of each
   payable song, as the station producer does
 
@@ -197,6 +197,8 @@ Each packet below has an open item. Its status line gives the item.
 - [Relay title task 001 — The dead block title setting and the "artist - title" track title](tasks/relay-title-task-001-dead-block-title-and-song-title.md)
 - [Station import task 001 — The binary `station-import`](tasks/station-import-task-001-station-import-binary.md)
 - [Station import task 002 — The output format `mp3`](tasks/station-import-task-002-mp3-output.md)
+- [Show value task 001 — The Mixxx producer merges the show recipients](tasks/show-value-task-001-mixxx-producer-merges-show-recipients.md)
+  — ADR 0052. Open
 - [Studio removal task 001 — Remove the Studio client](tasks/studio-removal-task-001-remove-the-studio-client.md)
   — ADR 0049
 

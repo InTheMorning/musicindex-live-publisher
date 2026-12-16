@@ -175,6 +175,10 @@ Each check needs a person or a device.
 
 ### Not Started
 
+- ADR 0052: the Mixxx producer pays the show recipients of
+  `show-value.json` with each payable song. Show value task 001 holds the
+  producer code. HitIt writes the file (ADR 0052 R-SHOW-2). The orchestrator
+  has the HitIt handoff.
 - ADR 0015, live segments from HitIt, has no implementation. It needs a
   HitIt ADR first.
 - A track identity source that is earlier than the Mixxx history row needs a
