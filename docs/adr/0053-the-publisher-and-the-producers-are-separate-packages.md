@@ -1,6 +1,6 @@
 # ADR 0053: The Publisher And The Producers Are Separate Packages
 
-- Status: Proposed on 2026-12-15.
+- Status: Accepted on 2026-12-15 by the operator.
 - Date: 2026-12-15
 - Changes: ADR 0019 items §1 items 2 to 5, §3 item 1 and §Checks.
 - Bar: crosses repositories. HitIt names the packages in its PKGBUILD and in
