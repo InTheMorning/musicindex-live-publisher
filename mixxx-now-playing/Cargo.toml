@@ -2,6 +2,7 @@
 name = "mixxx-now-playing"
 version = "0.1.0"
 edition = "2024"
+license = "AGPL-3.0-only"
 
 [dependencies]
 display-keys = { path = "../display-keys" }
@@ -24,3 +25,23 @@ musicindex-live-publisher = { path = ".." }
 lofty = "0.22"
 tempfile = "3"
 now-playing-drop = { path = "../now-playing-drop", features = ["test-server"] }
+
+[package.metadata.deb]
+name = "musicindex-mixxx-now-playing"
+maintainer = "HeyCitizen <4637290+InTheMorning@users.noreply.github.com>"
+copyright = "HeyCitizen"
+license-file = ["../LICENSE", "0"]
+section = "sound"
+priority = "optional"
+depends = "$auto, bash, ca-certificates, systemd"
+recommends = "musicindex-live-publisher, mixxx"
+assets = [
+    ["target/release/mixxx-now-playing", "usr/bin/", "755"],
+    ["../scripts/setup-mixxx-musicindex.sh", "usr/bin/setup-mixxx-musicindex", "755"],
+    ["../systemd/mixxx-now-playing@.service", "usr/lib/systemd/user/", "644"],
+    ["../packaging/midi/musicindex-v4v-midi.modules-load.conf", "usr/lib/modules-load.d/musicindex-v4v-midi.conf", "644"],
+    ["../packaging/midi/musicindex-v4v-midi.modprobe.conf", "usr/lib/modprobe.d/musicindex-v4v-midi.conf", "644"],
+    ["../mixxx/MusicIndex-V4V-Connector.midi.xml", "usr/share/mixxx/controllers/", "644"],
+    ["../mixxx/MusicIndex-V4V-Connector.js", "usr/share/mixxx/controllers/", "644"],
+    ["../packaging/arch/hitit.example.toml", "usr/share/doc/musicindex-live-publisher/examples/hitit-config.toml", "644"],
+]

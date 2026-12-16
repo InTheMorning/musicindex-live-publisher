@@ -25,8 +25,13 @@ The publisher uses a fixed dead block while idle or playing non-V4V audio
 
 ## Arch Package Install
 
-On Arch Linux, prefer the Arch package. It builds the newest commit of
-`master` from GitHub:
+On Arch Linux, use the three packages of ADR 0053:
+
+- `musicindex-live-publisher-git`: the publisher.
+- `musicindex-mixxx-now-playing-git`: the Mixxx producer.
+- `musicindex-liquidsoap-now-playing-git`: the Liquidsoap producer.
+
+The PKGBUILD builds the newest commit of `master` from GitHub:
 
 ```bash
 cd path/to/musicindex-live-publisher/packaging/arch
@@ -36,6 +41,16 @@ makepkg -Csi
 See the [Arch package runbook](musicindex-live-publisher-arch-package.md) for
 package-specific build, install, upgrade, and removal steps. The manual build
 path below is still useful on non-Arch hosts or while debugging.
+
+The Debian packages have these names:
+
+- `musicindex-live-publisher`
+- `musicindex-mixxx-now-playing`
+- `musicindex-liquidsoap-now-playing`
+
+Each producer package recommends `musicindex-live-publisher`.
+The Mixxx producer package also recommends `mixxx`.
+The publisher can run on the host or in the Docker image (ADR 0053).
 
 ## Quick Mixxx Setup
 

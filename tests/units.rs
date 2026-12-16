@@ -77,7 +77,8 @@ fn units_hold_no_fixed_home_or_run_user_path() {
 
 #[test]
 fn packages_name_the_template_unit_only() {
-    for rel in ["Cargo.toml", "packaging/arch/PKGBUILD"] {
+    // ADR 0053 R-SPLIT-1: the Mixxx producer `.deb` holds the unit.
+    for rel in ["mixxx-now-playing/Cargo.toml", "packaging/arch/PKGBUILD"] {
         let text = read(rel);
         assert!(
             text.contains("systemd/mixxx-now-playing@.service"),

@@ -1,6 +1,7 @@
 post_install() {
   cat <<'EOF'
-MusicIndex live publisher was installed.
+The MusicIndex Mixxx producer was installed.
+It needs musicindex-live-publisher on this computer or in the Docker image (ADR 0053).
 
 Quick Mixxx setup:
   1. Reboot. The V4V MIDI card exists only after a reboot.

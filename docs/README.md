@@ -204,6 +204,8 @@ Each packet below has an open item. Its status line gives the item.
   — ADR 0052. Complete
 - [Show value task 002 — The show value commands](tasks/show-value-task-002-show-value-commands.md)
   — ADR 0052 R-SHOW-5. Complete
+- [Package split task 001 — Three packages](tasks/package-split-task-001-three-packages.md)
+  — ADR 0053. Complete
 - [Studio removal task 001 — Remove the Studio client](tasks/studio-removal-task-001-remove-the-studio-client.md)
   — ADR 0049
 

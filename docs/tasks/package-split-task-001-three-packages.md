@@ -1,6 +1,14 @@
 # Package Split Task 001: Three Packages
 
-Status: Ready - 2026-12-15.
+Status: Complete - 2026-12-15. The main session reviewed the diff, ran the
+gate and ran criteria 1 to 5.
+
+Operator choice, 2026-12-15 (main session): `tests/units.rs` read the Mixxx
+unit in the root `Cargo.toml`. It now reads `mixxx-now-playing/Cargo.toml`.
+The producer packages also depend on `ca-certificates`, and the Arch
+Liquidsoap package on `openssl`, because each producer makes HTTPS requests.
+The Arch Mixxx package also provides `musicindex-mixxx-now-playing` for
+HitIt (R-SPLIT-6).
 
 All criteria are mechanical. This task changes only the files in §Files To
 Change. The main session changes the ADRs, the index and `AGENTS.md`.

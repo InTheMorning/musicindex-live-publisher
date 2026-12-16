@@ -2,38 +2,37 @@
 
 ## Purpose
 
-Build and install the Arch package of the two binaries:
+Build and install the three Arch packages of ADR 0053:
 
-- `musicindex-live-publisher`
-- `mixxx-now-playing`
+- `musicindex-live-publisher-git` provides `musicindex-live-publisher`.
+- `musicindex-mixxx-now-playing-git` provides `musicindex-mixxx-now-playing` and `mixxx-now-playing`.
+- `musicindex-liquidsoap-now-playing-git` provides `musicindex-liquidsoap-now-playing`.
 
-The package also installs the systemd user units and example configuration.
+Each package installs its binary and systemd user units.
+The publisher package installs example configuration and the publisher runbooks.
+The Mixxx package installs the setup helper, MIDI card files, controller files and example HitIt configuration.
+The Liquidsoap package installs the slot text, its check command and the AzuraCast runbook.
 
 ## Package Type
 
-`packaging/arch/PKGBUILD` is a VCS package. It builds the newest commit of
-the `master` branch from GitHub:
+`packaging/arch/PKGBUILD` makes three VCS packages from one workspace build.
+It builds the newest commit of the `master` branch from GitHub:
 
-- Package name: `musicindex-live-publisher-git`
-- Provides: `musicindex-live-publisher` and `mixxx-now-playing`. HitIt names
-  `musicindex-live-publisher` as an optional dependency.
 - Source: `git+https://github.com/InTheMorning/musicindex-live-publisher.git`
-- Installed binaries: `/usr/bin/musicindex-live-publisher` and
-  `/usr/bin/mixxx-now-playing`
-- Installed user unit:
-  `/usr/lib/systemd/user/musicindex-live-publisher.service`
-- Installed template user units:
-  `/usr/lib/systemd/user/musicindex-live-publisher@.service` and
-  `/usr/lib/systemd/user/mixxx-now-playing@.service`
-- Installed setup helper: `/usr/bin/setup-mixxx-musicindex`
-- Installed MIDI card files (ADR 0006):
-  `/usr/lib/modules-load.d/musicindex-v4v-midi.conf` and
-  `/usr/lib/modprobe.d/musicindex-v4v-midi.conf`
-- Installed Mixxx mapping files (ADR 0006):
-  `/usr/share/mixxx/controllers/MusicIndex-V4V-Connector.midi.xml` and
-  `/usr/share/mixxx/controllers/MusicIndex-V4V-Connector.js`
+- Installed binaries: `/usr/bin/musicindex-live-publisher`, `/usr/bin/mixxx-now-playing` and `/usr/bin/liquidsoap-now-playing`
+- Publisher units: `/usr/lib/systemd/user/musicindex-live-publisher.service` and `/usr/lib/systemd/user/musicindex-live-publisher@.service`
+- Producer units: `/usr/lib/systemd/user/mixxx-now-playing@.service` and `/usr/lib/systemd/user/liquidsoap-now-playing@.service`
+- Mixxx setup helper: `/usr/bin/setup-mixxx-musicindex`
+- MIDI card files: `/usr/lib/modules-load.d/musicindex-v4v-midi.conf` and `/usr/lib/modprobe.d/musicindex-v4v-midi.conf`
+- Mixxx controller files: `/usr/share/mixxx/controllers/MusicIndex-V4V-Connector.midi.xml` and `/usr/share/mixxx/controllers/MusicIndex-V4V-Connector.js`
+- Slot text: `/usr/share/doc/musicindex-live-publisher/liquidsoap/musicindex-state.liq`
+- Slot text check command: `/usr/bin/musicindex-check-slot-text`
 
-The package does not load the kernel module. The V4V card exists after the
+Each producer package lists `musicindex-live-publisher` in `optdepends`.
+The Mixxx package also lists `mixxx` in `optdepends`.
+The publisher can run on this computer or in the Docker image (ADR 0053).
+
+The Mixxx package does not load the kernel module. The V4V card exists after the
 next reboot. The setup helper stops if the card is missing. See
 [MIDI Connector](musicindex-live-publisher-configuration.md#midi-connector)
 for the card setup and the Mixxx controller setup.
@@ -42,7 +41,7 @@ In Mixxx, also set Preferences, then Library, "Track duplicate distance" to
 0. Without it, a track that plays again within six tracks pays nobody. See
 [Mixxx History Setup](musicindex-live-publisher-configuration.md#mixxx-history-setup).
 
-The package does not build the working tree on disk. A change that is not
+The PKGBUILD does not build the working tree on disk. A change that is not
 on GitHub is not in the package. To test a local change, use the manual
 build path in the
 [deploy runbook](musicindex-live-publisher-deploy.md).
@@ -53,15 +52,15 @@ build path in the
 sudo pacman -S --needed base-devel git rust
 ```
 
-The package itself declares `openssl`, `ca-certificates`, and `pkgconf`; the
-`makepkg -s` step installs any of those that are missing.
+The PKGBUILD declares the package dependencies.
+The `makepkg -s` step installs missing dependencies.
 
 For runtime testing, install Mixxx and make sure it has created
 `~/.mixxx/mixxxdb.sqlite`.
 
 ## Build And Install
 
-The package needs two files: `PKGBUILD` and
+The build needs two files: `PKGBUILD` and
 `musicindex-live-publisher.install`. Download the two files into an empty
 directory:
 
@@ -82,7 +81,7 @@ makepkg -Csi
 
 `makepkg -Csi` cleans the earlier build directory and gets the source from
 GitHub. It installs missing build dependencies with pacman. Then it builds
-the package and installs it.
+and installs the three packages.
 
 ## Configure
 
@@ -231,7 +230,7 @@ mixxx-now-playing \
 
 ## Upgrade
 
-Build and install the new package in the directory of the two package files.
+Build and install the three new packages in the directory of the two package files.
 `makepkg` gets the newest commit of `master`:
 
 ```bash
@@ -239,7 +238,7 @@ cd ~/build/musicindex-live-publisher-pkg
 makepkg -Csi
 ```
 
-The package installs the template units, and a package upgrade updates them.
+The packages install the template units. A package upgrade updates its units.
 The units that the earlier setup helper wrote in `~/.config/systemd/user/`
 stay in place and hide the package units. Move the private stream to the
 templates one time:
@@ -276,21 +275,44 @@ systemctl --user restart mixxx-now-playing@mixxx.service
 
 ## Remove
 
+Stop the producer before you remove its package.
+For Mixxx, use this command:
+
 ```bash
 systemctl --user disable --now mixxx-now-playing@mixxx.service
 ```
 
-Make sure that the relay shows the dead block. Use the relay check in
-[Rollback](musicindex-live-publisher-deploy.md#rollback).
-Then stop the publisher and remove the package:
+For Liquidsoap, replace `INSTANCE` with the station instance:
+
+```bash
+systemctl --user disable --now liquidsoap-now-playing@INSTANCE.service
+```
+
+Make sure that the relay shows the dead block.
+Use the relay check in [Rollback](musicindex-live-publisher-deploy.md#rollback).
+
+Remove the Mixxx producer package with this command:
+
+```bash
+sudo pacman -R musicindex-mixxx-now-playing-git
+```
+
+Remove the Liquidsoap producer package with this command:
+
+```bash
+sudo pacman -R musicindex-liquidsoap-now-playing-git
+```
+
+Before you remove the publisher, stop its instance after the relay shows the dead block.
+For Mixxx, use these commands:
 
 ```bash
 systemctl --user disable --now musicindex-live-publisher@mixxx.service
 sudo pacman -R musicindex-live-publisher-git
 ```
 
-Pacman removes package-owned files only. User config and token files under
-`~/.config/` remain in place.
+Pacman removes only the files of the selected package.
+User configuration and token files under `~/.config/` stay in place.
 
 ## Before Publishing To AUR
 

@@ -1,4 +1,4 @@
-# ADR 0019 owns this workflow. A tag v* makes the .deb and the Docker image
+# ADR 0019 and ADR 0053 own this workflow. A tag v* makes three .deb files and the Docker image
 # of musicindex ADR 0084 R-PACKAGE-2. The operator makes each tag.
 name: Release
 
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   deb:
-    name: Build the .deb
+    name: Build the .deb files
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -39,32 +39,44 @@ jobs:
 
       # One workspace build makes the three binaries with the same flags. Then
       # cargo deb only packs the files.
-      - name: Build the workspace and the .deb
+      - name: Build the workspace and the .deb files
         run: |
           cargo build --release --locked --workspace
           cargo deb --no-build --locked
+          cargo deb --no-build --locked -p mixxx-now-playing
+          cargo deb --no-build --locked -p liquidsoap-now-playing
 
-      # ADR 0084 R-PACKAGE-2 item 2: the .deb holds the systemd units.
-      - name: Examine the .deb
+      - name: Examine the .deb files
         run: |
-          deb="$(ls target/debian/*.deb)"
-          dpkg-deb --info "$deb"
-          contents="$(dpkg-deb --contents "$deb")"
-          echo "$contents"
-          for path in \
-            ./usr/bin/musicindex-live-publisher \
-            ./usr/bin/mixxx-now-playing \
-            ./usr/bin/liquidsoap-now-playing \
-            ./usr/lib/systemd/user/musicindex-live-publisher.service \
-            ./usr/lib/systemd/user/musicindex-live-publisher@.service \
-            ./usr/lib/systemd/user/mixxx-now-playing@.service \
-            ./usr/lib/systemd/user/liquidsoap-now-playing@.service \
-            ./usr/share/doc/musicindex-live-publisher/liquidsoap/musicindex-state.liq; do
-            grep -q " ${path}\$" <<< "$contents" || { echo "::error::ADR 0019: the .deb has no ${path}. Add it to [package.metadata.deb] assets in Cargo.toml."; exit 1; }
+          scripts/check-package-split.sh target/debian
+          for deb in target/debian/*.deb; do
+            dpkg-deb --info "$deb"
+            name=$(dpkg-deb --field "$deb" Package)
+            recommends=$(dpkg-deb --field "$deb" Recommends)
+            case "$name" in
+              musicindex-live-publisher)
+                test -z "$recommends" || { echo "::error::ADR 0053 R-SPLIT-2: remove recommends from Cargo.toml."; exit 1; }
+                ;;
+              musicindex-mixxx-now-playing)
+                manifest=mixxx-now-playing/Cargo.toml
+                required=(musicindex-live-publisher mixxx)
+                ;;
+              musicindex-liquidsoap-now-playing)
+                manifest=liquidsoap-now-playing/Cargo.toml
+                required=(musicindex-live-publisher)
+                ;;
+            esac
+            if [[ $name != musicindex-live-publisher ]]; then
+              for dependency in "${required[@]}"; do
+                echo "$recommends" | tr ',' '\n' | grep -Eq "^[[:space:]]*${dependency}[[:space:]]*$" || {
+                  echo "::error::ADR 0053 R-SPLIT-2: add $dependency to recommends in $manifest."
+                  exit 1
+                }
+              done
+            fi
           done
-          dpkg-deb --field "$deb" Recommends | grep -qw mixxx || { echo "::error::ADR 0019: the .deb does not recommend mixxx. Set recommends in [package.metadata.deb]."; exit 1; }
 
-      - name: Attach the .deb to the release
+      - name: Attach the three .deb files to the release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
         with:
           files: target/debian/*.deb

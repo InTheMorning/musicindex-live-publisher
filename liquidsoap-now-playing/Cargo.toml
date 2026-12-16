@@ -20,3 +20,20 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 tempfile = "3"
 now-playing-drop = { path = "../now-playing-drop", features = ["test-server"] }
+
+[package.metadata.deb]
+name = "musicindex-liquidsoap-now-playing"
+maintainer = "HeyCitizen <4637290+InTheMorning@users.noreply.github.com>"
+copyright = "HeyCitizen"
+license-file = ["../LICENSE", "0"]
+section = "sound"
+priority = "optional"
+depends = "$auto, bash, ca-certificates, systemd"
+recommends = "musicindex-live-publisher"
+assets = [
+    ["target/release/liquidsoap-now-playing", "usr/bin/", "755"],
+    ["../scripts/check-slot-text.sh", "usr/bin/musicindex-check-slot-text", "755"],
+    ["../systemd/liquidsoap-now-playing@.service", "usr/lib/systemd/user/", "644"],
+    ["../docs/runbooks/liquidsoap-now-playing-azuracast.md", "usr/share/doc/musicindex-live-publisher/", "644"],
+    ["../liquidsoap/musicindex-state.liq", "usr/share/doc/musicindex-live-publisher/liquidsoap/", "644"],
+]

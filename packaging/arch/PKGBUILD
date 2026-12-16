@@ -1,19 +1,14 @@
 # Maintainer: HeyCitizen <4637290+InTheMorning@users.noreply.github.com>
 
-pkgname=musicindex-live-publisher-git
+pkgbase=musicindex-live-publisher-git
+pkgname=(musicindex-live-publisher-git musicindex-mixxx-now-playing-git musicindex-liquidsoap-now-playing-git)
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='Publish Mixxx now-playing MusicIndex live value updates'
 arch=('x86_64')
 _pkgbase=musicindex-live-publisher
 url='https://github.com/InTheMorning/musicindex-live-publisher'
 license=('AGPL-3.0-only')
-depends=('bash' 'ca-certificates' 'gcc-libs' 'glibc' 'openssl' 'systemd')
 makedepends=('cargo' 'git' 'pkgconf')
-optdepends=('mixxx: source history database for mixxx-now-playing')
-provides=("${_pkgbase}=${pkgver}" "mixxx-now-playing=${pkgver}")
-conflicts=("${_pkgbase}" 'mixxx-now-playing')
-install=musicindex-live-publisher.install
 source=("${_pkgbase}::git+${url}.git")
 sha256sums=('SKIP')
 
@@ -65,46 +60,83 @@ check() {
   cargo test --frozen --workspace --manifest-path Cargo.toml
 }
 
-package() {
+package_musicindex-live-publisher-git() {
+  pkgdesc='Publish MusicIndex live value updates'
+  depends=('bash' 'ca-certificates' 'gcc-libs' 'glibc' 'openssl' 'systemd')
+  provides=("musicindex-live-publisher=${pkgver}")
+  conflicts=('musicindex-live-publisher')
+
   cd "$_pkgbase"
 
   install -Dm0755 "$srcdir/target/release/musicindex-live-publisher" \
-    -t "$pkgdir/usr/bin/"
-  install -Dm0755 "$srcdir/target/release/mixxx-now-playing" \
-    -t "$pkgdir/usr/bin/"
-  install -Dm0755 scripts/setup-mixxx-musicindex.sh \
-    "$pkgdir/usr/bin/setup-mixxx-musicindex"
-
+    "$pkgdir/usr/bin/musicindex-live-publisher"
   install -Dm0644 systemd/musicindex-live-publisher.service \
     "$pkgdir/usr/lib/systemd/user/musicindex-live-publisher.service"
   install -Dm0644 systemd/musicindex-live-publisher@.service \
     "$pkgdir/usr/lib/systemd/user/musicindex-live-publisher@.service"
-  install -Dm0644 systemd/mixxx-now-playing@.service \
-    "$pkgdir/usr/lib/systemd/user/mixxx-now-playing@.service"
-
-  # ADR 0006 §Card Setup: these files make the V4V card at the next boot.
-  install -Dm0644 packaging/midi/musicindex-v4v-midi.modules-load.conf \
-    "$pkgdir/usr/lib/modules-load.d/musicindex-v4v-midi.conf"
-  install -Dm0644 packaging/midi/musicindex-v4v-midi.modprobe.conf \
-    "$pkgdir/usr/lib/modprobe.d/musicindex-v4v-midi.conf"
-
-  install -Dm0644 mixxx/MusicIndex-V4V-Connector.midi.xml \
-    mixxx/MusicIndex-V4V-Connector.js \
-    -t "$pkgdir/usr/share/mixxx/controllers/"
-
   install -Dm0644 packaging/arch/musicindex-live-publisher.example.toml \
     "$pkgdir/usr/share/doc/musicindex-live-publisher/examples/config.toml"
-  install -Dm0644 packaging/arch/hitit.example.toml \
-    "$pkgdir/usr/share/doc/musicindex-live-publisher/examples/hitit-config.toml"
-  install -Dm0644 LICENSE \
-    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-
   install -Dm0644 README.md \
     "$pkgdir/usr/share/doc/musicindex-live-publisher/README.md"
   install -Dm0644 docs/runbooks/musicindex-live-publisher-deploy.md \
     "$pkgdir/usr/share/doc/musicindex-live-publisher/musicindex-live-publisher-deploy.md"
-  install -Dm0644 docs/runbooks/musicindex-live-publisher-arch-package.md \
-    "$pkgdir/usr/share/doc/musicindex-live-publisher/musicindex-live-publisher-arch-package.md"
   install -Dm0644 docs/runbooks/musicindex-live-publisher-configuration.md \
     "$pkgdir/usr/share/doc/musicindex-live-publisher/musicindex-live-publisher-configuration.md"
+  install -Dm0644 docs/runbooks/musicindex-live-publisher-arch-package.md \
+    "$pkgdir/usr/share/doc/musicindex-live-publisher/musicindex-live-publisher-arch-package.md"
+  install -Dm0644 LICENSE \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+package_musicindex-mixxx-now-playing-git() {
+  pkgdesc='Report the track that Mixxx plays'
+  depends=('bash' 'ca-certificates' 'gcc-libs' 'glibc' 'openssl' 'systemd')
+  provides=("musicindex-mixxx-now-playing=${pkgver}" "mixxx-now-playing=${pkgver}")
+  conflicts=('musicindex-mixxx-now-playing' 'mixxx-now-playing')
+  optdepends=('musicindex-live-publisher: publish the drop files' 'mixxx: source history database for mixxx-now-playing')
+  install=musicindex-live-publisher.install
+
+  cd "$_pkgbase"
+
+  install -Dm0755 "$srcdir/target/release/mixxx-now-playing" \
+    "$pkgdir/usr/bin/mixxx-now-playing"
+  install -Dm0755 scripts/setup-mixxx-musicindex.sh \
+    "$pkgdir/usr/bin/setup-mixxx-musicindex"
+  install -Dm0644 systemd/mixxx-now-playing@.service \
+    "$pkgdir/usr/lib/systemd/user/mixxx-now-playing@.service"
+  install -Dm0644 packaging/midi/musicindex-v4v-midi.modules-load.conf \
+    "$pkgdir/usr/lib/modules-load.d/musicindex-v4v-midi.conf"
+  install -Dm0644 packaging/midi/musicindex-v4v-midi.modprobe.conf \
+    "$pkgdir/usr/lib/modprobe.d/musicindex-v4v-midi.conf"
+  install -Dm0644 mixxx/MusicIndex-V4V-Connector.midi.xml \
+    "$pkgdir/usr/share/mixxx/controllers/MusicIndex-V4V-Connector.midi.xml"
+  install -Dm0644 mixxx/MusicIndex-V4V-Connector.js \
+    "$pkgdir/usr/share/mixxx/controllers/MusicIndex-V4V-Connector.js"
+  install -Dm0644 packaging/arch/hitit.example.toml \
+    "$pkgdir/usr/share/doc/musicindex-live-publisher/examples/hitit-config.toml"
+  install -Dm0644 LICENSE \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
+
+package_musicindex-liquidsoap-now-playing-git() {
+  pkgdesc='Report the track that Liquidsoap plays'
+  depends=('bash' 'ca-certificates' 'gcc-libs' 'glibc' 'openssl' 'systemd')
+  provides=("musicindex-liquidsoap-now-playing=${pkgver}")
+  conflicts=('musicindex-liquidsoap-now-playing')
+  optdepends=('musicindex-live-publisher: publish the drop files')
+
+  cd "$_pkgbase"
+
+  install -Dm0755 "$srcdir/target/release/liquidsoap-now-playing" \
+    "$pkgdir/usr/bin/liquidsoap-now-playing"
+  install -Dm0755 scripts/check-slot-text.sh \
+    "$pkgdir/usr/bin/musicindex-check-slot-text"
+  install -Dm0644 systemd/liquidsoap-now-playing@.service \
+    "$pkgdir/usr/lib/systemd/user/liquidsoap-now-playing@.service"
+  install -Dm0644 docs/runbooks/liquidsoap-now-playing-azuracast.md \
+    "$pkgdir/usr/share/doc/musicindex-live-publisher/liquidsoap-now-playing-azuracast.md"
+  install -Dm0644 liquidsoap/musicindex-state.liq \
+    "$pkgdir/usr/share/doc/musicindex-live-publisher/liquidsoap/musicindex-state.liq"
+  install -Dm0644 LICENSE \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

@@ -66,13 +66,16 @@ task packet.
   `musicindex-build-info` with the prefix `MUSICINDEX_LIVE_PUBLISHER`. The
   publisher has no HTTP server and no screen, so R-VERSION-3 and R-VERSION-4
   do not apply.
-- ADR 0019 applies musicindex ADR 0084. cargo-deb makes the `.deb` from
-  `[package.metadata.deb]` in `Cargo.toml`. `Dockerfile` makes an image with
-  the publisher only. A tag `v*` starts `.github/workflows/release.yml`.
-- `packaging/arch/PKGBUILD` builds the package
-  `musicindex-live-publisher-git` from the GitHub repository, not from the
-  working tree. It provides `musicindex-live-publisher`, the name in the
-  HitIt optional dependencies.
+- ADR 0019 applies musicindex ADR 0084. ADR 0053 gives three packages:
+  `musicindex-live-publisher`, `musicindex-mixxx-now-playing` and
+  `musicindex-liquidsoap-now-playing`. Each producer package recommends the
+  publisher. cargo-deb makes each `.deb` from `[package.metadata.deb]` in
+  the `Cargo.toml` of its crate. `scripts/check-package-split.sh` finds a
+  file in two packages. `Dockerfile` makes an image with the publisher only.
+  A tag `v*` starts `.github/workflows/release.yml`.
+- `packaging/arch/PKGBUILD` is a split package. It builds the three packages
+  with the suffix `-git` from the GitHub repository, not from the working
+  tree.
 
 The publisher has the commands `grant issue`, `grant list` and `grant revoke`
 (ADR 0051). Relay ADR 0017 is implemented in musicindex-live-relay commits
@@ -120,8 +123,9 @@ grant output that HitIt ADR 0127 reads.
 Each check needs a person or a device.
 
 - ADR 0006 and the packaging pass: the operator deferred the pass.
-  `docs/plans/packaging-pass.md` lists the open gates. No one installed the
-  package `musicindex-live-publisher-git`, and `namcap` did not run.
+  `docs/plans/packaging-pass.md` lists the open gates. `namcap` did not run.
+- ADR 0053: the install of the three Arch packages on the test station, and
+  the removal of one producer package on a Mixxx computer.
 - ADR 0008: the review of display task 004 and the visual check.
 - ADR 0009: two device checks.
 - ADR 0010 and ADR 0013: the app checks.
