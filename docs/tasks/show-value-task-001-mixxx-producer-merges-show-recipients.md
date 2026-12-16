@@ -1,6 +1,6 @@
 # Show Value Task 001: The Mixxx Producer Merges The Show Recipients
 
-Status: Open - 2026-12-15. ADR 0052 owns the rules.
+Status: Complete - 2026-12-15. The main session reviewed the diff and ran the gate. gpt-6-astra found no defect. ADR 0052 owns the rules.
 
 All criteria are mechanical. This task changes only the files in §Files To
 Change. The main session changes the documents.

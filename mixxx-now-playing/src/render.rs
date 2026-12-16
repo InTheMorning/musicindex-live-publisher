@@ -2,6 +2,7 @@ use anyhow::Result;
 
 use crate::musicindex::ValueRoutesSource;
 use crate::tags::{TagText, TrackTags};
+use now_playing_drop::show_value::{ShowValue, apply_show_value};
 use now_playing_drop::{PaymentRoute, Version3DropFile};
 
 #[derive(Debug, Clone, Copy)]
@@ -46,13 +47,14 @@ pub fn render_metadata_text_with_routes(
 }
 
 pub fn render_metadata_json(display: TrackDisplay<'_>) -> Result<String> {
-    render_metadata_json_with_routes(display, "default", ValueRoutesSource::EmbeddedId3)
+    render_metadata_json_with_routes(display, "default", ValueRoutesSource::EmbeddedId3, None)
 }
 
 pub fn render_metadata_json_with_routes(
     display: TrackDisplay<'_>,
     target: &str,
     value_routes_source: ValueRoutesSource,
+    show_value: Option<&ShowValue>,
 ) -> Result<String> {
     // ADR 0024 §Each Producer Examines The Two GUIDs: the drop file holds
     // routes only when the track has a feed GUID and a track GUID.
@@ -93,7 +95,7 @@ pub fn render_metadata_json_with_routes(
         track_guid: display.tags.musicindex_value("Track Guid"),
         album: display.album,
         play_id: display.play_id.map(|id| id.to_string()),
-        value_routes,
+        value_routes: apply_show_value(show_value, value_routes),
         value_routes_source: routes_source,
     })?)
 }
@@ -230,6 +232,7 @@ mod tests {
             },
             "stream-a",
             ValueRoutesSource::MusicIndexApi,
+            None,
         )?;
         let value: serde_json::Value = serde_json::from_str(&rendered)?;
         let object = value
@@ -316,6 +319,57 @@ mod tests {
             assert_eq!(value["value_routes"], serde_json::json!([]), "{guid_key}");
             assert_eq!(value["value_routes_source"], serde_json::Value::Null);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn show_value_merges_only_payable_song_routes() -> Result<()> {
+        let show = ShowValue {
+            remote_percentage: 90.0,
+            value_routes: serde_json::from_str(
+                r#"[{"recipient_name":"Alice","split":95},{"split":5,"fee":true}]"#,
+            )?,
+        };
+        let mut tags = TrackTags {
+            musicindex: vec![
+                TagText::new("Feed Guid", "feed"),
+                TagText::new("Track Guid", "track"),
+                TagText::new("Value Routes", r#"[{"split":50},{"split":50}]"#),
+            ],
+            ..Default::default()
+        };
+        let render = |tags: &TrackTags, show| {
+            render_metadata_json_with_routes(
+                TrackDisplay {
+                    artist: "Artist",
+                    title: "Title",
+                    album: None,
+                    play_id: Some(42),
+                    tags,
+                },
+                "default",
+                ValueRoutesSource::EmbeddedId3,
+                show,
+            )
+        };
+        let value: serde_json::Value = serde_json::from_str(&render(&tags, Some(&show))?)?;
+        assert_eq!(
+            value["value_routes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|route| route["split"].as_f64().unwrap())
+                .collect::<Vec<_>>(),
+            vec![42.75, 42.75, 9.5, 5.0],
+        );
+        assert_eq!(value["value_routes_source"], "embedded-id3");
+        let plain: serde_json::Value = serde_json::from_str(&render(&tags, None)?)?;
+        assert_eq!(plain["value_routes"][0]["split"], 50.0);
+        assert_eq!(plain["value_routes"].as_array().unwrap().len(), 2);
+        tags.musicindex.retain(|tag| tag.key != "Track Guid");
+        let value: serde_json::Value = serde_json::from_str(&render(&tags, Some(&show))?)?;
+        assert_eq!(value["value_routes"], serde_json::json!([]));
+        assert!(value["value_routes_source"].is_null());
         Ok(())
     }
 

@@ -8,6 +8,7 @@ use serde::Deserialize;
 
 use now_playing_drop::InstanceSettings;
 use now_playing_drop::instance::same_directory;
+use now_playing_drop::show_value::show_value_path;
 
 use crate::cli::Cli;
 
@@ -28,6 +29,8 @@ pub(crate) struct ResolvedConfig {
     /// The display directory of ADR 0008 §The Producer Output. `None` turns
     /// the display output off.
     pub(crate) display_dir: Option<PathBuf>,
+    /// The show value file of ADR 0052 for the selected instance.
+    pub(crate) show_value_file: Option<PathBuf>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -116,6 +119,10 @@ impl ResolvedConfig {
             musicindex_endpoint,
             target,
             display_dir,
+            show_value_file: cli
+                .instance
+                .as_deref()
+                .map(|name| show_value_path(&env.config_home, name)),
         })
     }
 }
@@ -372,6 +379,7 @@ mod tests {
 
         assert_eq!(resolved.v4v_root, env.home_dir.join("V4Vmusic"));
         assert_eq!(resolved.musicindex_endpoint, DEFAULT_BASE_URL);
+        assert_eq!(resolved.show_value_file, None);
         Ok(())
     }
 
@@ -509,6 +517,10 @@ mod tests {
         let resolved = ResolvedConfig::resolve_with_env(&instance_cli("show"), &env)?;
 
         let drop_dir = instance_run(&env, "show").join("nowplaying");
+        assert_eq!(
+            resolved.show_value_file,
+            Some(show_value_path(&env.config_home, "show"))
+        );
         assert_eq!(resolved.target, "show");
         assert_eq!(resolved.id3_file, drop_dir.join("show.json"));
         assert_eq!(resolved.txt_file, drop_dir.join("now-playing.txt"));

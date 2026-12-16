@@ -30,6 +30,7 @@ fn json_output_parses_as_live_publisher_dropfile_and_transforms() -> Result<()> 
         },
         "default",
         ValueRoutesSource::MusicIndexApi,
+        None,
     )?;
 
     let dropfile =
@@ -68,6 +69,7 @@ fn json_output_of_a_non_payable_row_parses_with_empty_routes() -> Result<()> {
         },
         "default",
         ValueRoutesSource::EmbeddedId3,
+        None,
     )?;
 
     let dropfile =

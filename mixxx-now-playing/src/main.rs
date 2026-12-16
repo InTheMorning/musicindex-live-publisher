@@ -25,6 +25,7 @@ use mixxx_now_playing::render::{
 };
 use now_playing_drop::{
     ProducerLock,
+    show_value::{ShowValue, read_show_value},
     sink::{OutputFile, Presence, remove_file_if_exists},
 };
 
@@ -280,27 +281,17 @@ fn drop_directory(id3_file: &Path) -> Result<PathBuf> {
 
 fn render_metadata_content(
     cli: &cli::Cli,
-    artist: &str,
-    title: &str,
-    album: Option<&str>,
-    play_id: Option<i64>,
-    tags: &mixxx_now_playing::tags::TrackTags,
+    display: TrackDisplay<'_>,
     value_routes_source: ValueRoutesSource,
+    show_value: Option<&ShowValue>,
 ) -> Result<String> {
-    let display = TrackDisplay {
-        artist,
-        title,
-        album,
-        play_id,
-        tags,
-    };
     match cli.format {
         cli::OutputFormat::Text => Ok(render_metadata_text_with_routes(
             display,
             value_routes_source,
         )),
         cli::OutputFormat::Json => {
-            render_metadata_json_with_routes(display, &cli.target, value_routes_source)
+            render_metadata_json_with_routes(display, &cli.target, value_routes_source, show_value)
         }
     }
 }
@@ -375,6 +366,8 @@ struct Runtime<'a> {
     previous_play_line: String,
     /// The line for the current play, keyed by its display identity (ADR 0046).
     current_display_line: Option<(u64, String)>,
+    /// The last show value read error of ADR 0052.
+    show_value_error: Option<String>,
 }
 
 impl<'a> Runtime<'a> {
@@ -424,6 +417,7 @@ impl<'a> Runtime<'a> {
             row_artwork_changed: false,
             previous_play_line,
             current_display_line: None,
+            show_value_error: None,
         })
     }
 
@@ -682,14 +676,41 @@ impl<'a> Runtime<'a> {
                 ..Default::default()
             }
         };
+        let show_value = if self.cli.format == cli::OutputFormat::Json {
+            match self
+                .config
+                .show_value_file
+                .as_deref()
+                .map(read_show_value)
+                .transpose()
+            {
+                Ok(show) => {
+                    self.show_value_error = None;
+                    show.flatten()
+                }
+                Err(error) => {
+                    let message = format!("{error:#}");
+                    if self.show_value_error.as_ref() != Some(&message) {
+                        tracing::warn!("{message}");
+                        self.show_value_error = Some(message);
+                    }
+                    None
+                }
+            }
+        } else {
+            None
+        };
         let content = render_metadata_content(
             self.cli,
-            &current.artist,
-            &current.title,
-            current.album.as_deref(),
-            Some(current.hist_id),
-            &tags,
+            TrackDisplay {
+                artist: &current.artist,
+                title: &current.title,
+                album: current.album.as_deref(),
+                play_id: Some(current.hist_id),
+                tags: &tags,
+            },
             current.routes_source,
+            show_value.as_ref(),
         )?;
         self.metadata.set(Presence::Present(content))
     }
@@ -1036,6 +1057,128 @@ mod tests {
     use std::time::UNIX_EPOCH;
 
     #[test]
+    fn show_value_changes_apply_at_each_render_and_errors_warn_once() -> Result<()> {
+        use mixxx_now_playing::tags::{TagText, TrackTags};
+        use std::sync::Mutex;
+
+        #[derive(Clone)]
+        struct LogWriter(Arc<Mutex<Vec<u8>>>);
+        impl Write for LogWriter {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let writer = LogWriter(Arc::clone(&log));
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::WARN)
+            .with_writer(move || writer.clone())
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+        let temp = tempfile::tempdir()?;
+        let db_file = temp.path().join("mixxx.sqlite");
+        rusqlite::Connection::open(&db_file)?.execute_batch(
+            "CREATE TABLE track_locations (id INTEGER PRIMARY KEY, location TEXT);
+             CREATE TABLE library (id INTEGER PRIMARY KEY, artist TEXT, title TEXT, album TEXT, location INTEGER);
+             CREATE TABLE Playlists (id INTEGER PRIMARY KEY, hidden INTEGER);
+             CREATE TABLE PlaylistTracks (id INTEGER PRIMARY KEY, playlist_id INTEGER, track_id INTEGER, pl_datetime_added TEXT);",
+        )?;
+        let show_path = temp.path().join("show-value.json");
+        let config = config::ResolvedConfig {
+            db_file,
+            txt_file: temp.path().join("now-playing.txt"),
+            id3_file: temp.path().join("metadata.json"),
+            v4v_root: temp.path().join("V4Vmusic"),
+            musicindex_endpoint: "https://example.test".to_owned(),
+            target: "default".to_owned(),
+            display_dir: None,
+            show_value_file: Some(show_path.clone()),
+        };
+        let cli = cli::Cli {
+            no_api: true,
+            format: cli::OutputFormat::Json,
+            ..Default::default()
+        };
+        let mut runtime = Runtime::new(&cli, &config, false)?;
+        runtime.state.current = Some(CurrentTrack {
+            hist_id: 42,
+            artist: "Artist".to_owned(),
+            title: "Title".to_owned(),
+            album: None,
+            tags: TrackTags {
+                musicindex: vec![
+                    TagText::new("Feed Guid", "feed"),
+                    TagText::new("Track Guid", "track"),
+                    TagText::new("Value Routes", r#"[{"split":50},{"split":50}]"#),
+                ],
+                ..Default::default()
+            },
+            routes_source: ValueRoutesSource::EmbeddedId3,
+            payable: true,
+            file_funding: Vec::new(),
+            fresh_funding: Vec::new(),
+        });
+        runtime.write_current(None)?;
+        let original = fs::read(&config.id3_file)?;
+        for (percentage, expected) in [(90, vec![45.0, 45.0, 10.0]), (80, vec![40.0, 40.0, 20.0])] {
+            fs::write(
+                &show_path,
+                format!(
+                    r#"{{"schema":"musicindex.showvalue/1","remote_percentage":{percentage},"value_routes":[{{"split":100}}]}}"#
+                ),
+            )?;
+            runtime.write_current(None)?;
+            let value: serde_json::Value = serde_json::from_slice(&fs::read(&config.id3_file)?)?;
+            assert_eq!(
+                value["value_routes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|route| route["split"].as_f64().unwrap())
+                    .collect::<Vec<_>>(),
+                expected,
+            );
+        }
+        fs::write(&show_path, "{")?;
+        runtime.write_current(None)?;
+        runtime.write_current(None)?;
+        assert_eq!(fs::read(&config.id3_file)?, original);
+        let warnings = || {
+            String::from_utf8(log.lock().unwrap().clone())
+                .unwrap()
+                .matches("ADR 0052 R-SHOW-1:")
+                .count()
+        };
+        assert_eq!(warnings(), 1);
+        fs::write(&show_path, "[]")?;
+        runtime.write_current(None)?;
+        assert_eq!(warnings(), 2);
+        fs::remove_file(&show_path)?;
+        runtime.write_current(None)?;
+        assert_eq!(runtime.show_value_error, None);
+        assert_eq!(fs::read(&config.id3_file)?, original);
+        fs::write(&show_path, "[]")?;
+        runtime.write_current(None)?;
+        assert_eq!(warnings(), 3);
+        fs::write(
+            &show_path,
+            r#"{"schema":"musicindex.showvalue/1","remote_percentage":90,"value_routes":[]}"#,
+        )?;
+        runtime.write_current(None)?;
+        assert_eq!(runtime.show_value_error, None);
+        fs::write(&show_path, "[]")?;
+        runtime.write_current(None)?;
+        assert_eq!(warnings(), 4);
+        Ok(())
+    }
+
+    #[test]
     fn artwork_only_change_keeps_display_song_line_adr_0046() -> Result<()> {
         let temp = tempfile::TempDir::new()?;
         let db_file = temp.path().join("mixxx.sqlite");
@@ -1062,6 +1205,7 @@ mod tests {
             musicindex_endpoint: "https://example.test".to_owned(),
             target: "default".to_owned(),
             display_dir: Some(display_dir.clone()),
+            show_value_file: None,
         };
         let mut runtime = Runtime::new(&cli, &config, false)?;
         runtime.coordinator.history_row(
@@ -1130,6 +1274,7 @@ mod tests {
             musicindex_endpoint: "https://example.test".to_owned(),
             target: "default".to_owned(),
             display_dir: None,
+            show_value_file: None,
         };
         let mut runtime = Runtime::new(&cli, &config, false)?;
         let play = |play: u64| DisplayState::Track {
@@ -1213,6 +1358,7 @@ mod tests {
             musicindex_endpoint: "https://example.test".to_owned(),
             target: "default".to_owned(),
             display_dir: None,
+            show_value_file: None,
         };
         let runtime = Runtime::new(&cli, &config, false)?;
         runtime

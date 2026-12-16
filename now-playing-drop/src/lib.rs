@@ -7,6 +7,7 @@ pub mod merge;
 pub mod payment_route;
 pub mod picture;
 pub mod route_service;
+pub mod show_value;
 pub mod sink;
 #[cfg(any(test, feature = "test-server"))]
 pub mod test_server;
