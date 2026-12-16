@@ -43,7 +43,7 @@ The workspace has seven crates. `cargo test --workspace` tests all of them.
 
 | Crate | Type | Function | Workspace dependencies |
 |---|---|---|---|
-| root (`src/`) | binary and library | `musicindex-live-publisher`. Reads the drop files and the display files, and sends to the relay. | `display-keys`, `bounded-read` |
+| root (`src/`) | binary and library | `musicindex-live-publisher`. Reads the drop files and the display files, and sends to the relay. Writes the show value file (ADR 0052). | `display-keys`, `bounded-read`, `now-playing-drop` |
 | `mixxx-now-playing` | binary and library | The Mixxx producer. | `now-playing-drop`, `display-keys` |
 | `liquidsoap-now-playing` | binary and library | The station producer (ADR 0041). | `now-playing-drop`, `display-keys`, `bounded-read` |
 | `now-playing-drop` | library | The parts that the two producers share. | `display-keys`, `bounded-read` |
@@ -156,6 +156,7 @@ A live DJ then has the event (ADR 0023).
 | `instance.rs` | Reads the target of one instance and makes its paths. |
 | `lock.rs` | `.producer.lock`, with a wait of at most 2 s (ADR 0016). |
 | `sink.rs` | Writes to a temporary file, then renames. Does not write the same content again. |
+| `show_value.rs` | Reads, checks and encodes `show-value.json` (ADR 0052). The publisher and the Mixxx producer use the same parser. |
 | `display.rs` | Writes `display.json` and keeps the current and the last image. |
 | `picture.rs` | Selects and makes smaller the image of the file or of the URL. |
 | `route_service.rs` | The requests to the route service. |

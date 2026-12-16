@@ -27,11 +27,13 @@ const EXIT_TARGET_NOT_FOUND: i32 = 3;
 
 fn main() -> Result<()> {
     let args: Vec<OsString> = std::env::args_os().collect();
-    let grant_json =
-        args.get(1).is_some_and(|arg| arg == "grant") && args.iter().any(|arg| arg == "--json");
+    let early_json = args
+        .get(1)
+        .is_some_and(|arg| arg == "grant" || arg == "show-value")
+        && args.iter().any(|arg| arg == "--json");
     let cli = match Cli::parse(args) {
         Ok(cli) => cli,
-        Err(error) => return handle_command_error(error, grant_json),
+        Err(error) => return handle_command_error(error, early_json),
     };
     init_tracing(cli.verbose)?;
     let json_errors = cli.command.wants_json_errors();
@@ -53,6 +55,7 @@ fn run_cli(cli: Cli) -> Result<()> {
         } => return provision(&endpoint, &token_file, &target, json),
         Command::Target(command) => return run_target_command(command),
         Command::Grant(command) => return run_grant_command(command),
+        Command::ShowValue(command) => return run_show_value_command(command),
         Command::Config(command) => return run_config_command(command),
         Command::Version => {
             // musicindex ADR 0083 R-VERSION-2.
@@ -486,6 +489,7 @@ enum Command {
     },
     Target(TargetCommand),
     Grant(GrantCommand),
+    ShowValue(ShowValueCommand),
     Config(ConfigCommand),
     Version,
 }
@@ -495,11 +499,131 @@ impl Command {
         match self {
             Self::Provision { json, .. } => *json,
             Self::Grant(command) => command.json,
+            Self::ShowValue(
+                ShowValueCommand::Set { json, .. } | ShowValueCommand::Clear { json, .. },
+            ) => *json,
             Self::Target(TargetCommand::List(command)) => command.json,
             Self::Config(ConfigCommand::Show(command)) => command.json,
             Self::Run | Self::Target(_) | Self::Version => false,
         }
     }
+}
+
+#[derive(Debug)]
+enum ShowValueCommand {
+    Set {
+        config: PathBuf,
+        remote_percentage: OsString,
+        routes_json: OsString,
+        json: bool,
+    },
+    Clear {
+        config: PathBuf,
+        json: bool,
+    },
+}
+
+fn parse_show_value(mut args: impl Iterator<Item = OsString>) -> Result<Command> {
+    let subcommand = args
+        .next()
+        .ok_or_else(|| anyhow!("show-value requires a subcommand"))?;
+    let set = match subcommand.to_str() {
+        Some("set") => true,
+        Some("clear") => false,
+        _ => {
+            return Err(anyhow!(
+                "unknown show-value subcommand {}",
+                subcommand.to_string_lossy()
+            ));
+        }
+    };
+    let mut args = args.peekable();
+    let mut config = None;
+    let mut remote_percentage = None;
+    let mut routes_json = None;
+    let mut json = false;
+    while let Some(arg) = args.next() {
+        if matches!(
+            arg.to_str(),
+            Some("--config" | "--remote-percentage" | "--routes-json")
+        ) && args
+            .peek()
+            .is_some_and(|value| value.to_string_lossy().starts_with("--"))
+        {
+            return Err(anyhow!("{} requires a value", arg.to_string_lossy()));
+        }
+        match arg.to_str() {
+            Some("--config") => config = Some(next_path(&mut args, "--config")?),
+            Some("--remote-percentage") if set => {
+                remote_percentage = Some(next_raw(&mut args, "--remote-percentage")?)
+            }
+            Some("--routes-json") if set => {
+                routes_json = Some(next_raw(&mut args, "--routes-json")?)
+            }
+            Some("--json") => json = true,
+            _ => return Err(anyhow!("unexpected argument {}", arg.to_string_lossy())),
+        }
+    }
+    let config = config.ok_or_else(|| anyhow!("show-value requires --config"))?;
+    Ok(Command::ShowValue(if set {
+        ShowValueCommand::Set {
+            config,
+            remote_percentage: remote_percentage
+                .ok_or_else(|| anyhow!("show-value set requires --remote-percentage"))?,
+            routes_json: routes_json
+                .ok_or_else(|| anyhow!("show-value set requires --routes-json"))?,
+            json,
+        }
+    } else {
+        ShowValueCommand::Clear { config, json }
+    }))
+}
+
+/// Takes the value of a show value input flag without a check.
+///
+/// ADR 0052 R-SHOW-5 gives exit 11 for each input that is not correct. An
+/// empty value or a value that is not UTF-8 thus goes to `set_show_value`,
+/// which returns the input error.
+fn next_raw(args: &mut impl Iterator<Item = OsString>, flag: &str) -> Result<OsString> {
+    args.next()
+        .ok_or_else(|| anyhow!("{flag} requires a value"))
+}
+
+fn show_value_input(value: OsString, flag: &str) -> Result<String> {
+    use musicindex_live_publisher::show_value::ShowValueError;
+    value.into_string().map_err(|value| {
+        ShowValueError::Input(format!(
+            "{flag} is not valid UTF-8: {}",
+            value.to_string_lossy()
+        ))
+        .into()
+    })
+}
+
+fn run_show_value_command(command: ShowValueCommand) -> Result<()> {
+    use musicindex_live_publisher::show_value::{clear_show_value, set_show_value};
+    let (result, json) = match command {
+        ShowValueCommand::Set {
+            config,
+            remote_percentage,
+            routes_json,
+            json,
+        } => (
+            set_show_value(
+                &config,
+                &show_value_input(remote_percentage, "--remote-percentage")?,
+                &show_value_input(routes_json, "--routes-json")?,
+            )?,
+            json,
+        ),
+        ShowValueCommand::Clear { config, json } => (clear_show_value(&config)?, json),
+    };
+    if json {
+        println!("{}", serde_json::to_string(&result)?);
+    } else {
+        println!("action={}\npath={}", result.action, result.path.display());
+    }
+    Ok(())
 }
 
 #[derive(Debug)]
@@ -834,6 +958,13 @@ impl Cli {
         }
         if remaining
             .first()
+            .is_some_and(|value| value == OsStr::new("show-value"))
+        {
+            cli.command = parse_show_value(remaining.into_iter().skip(1))?;
+            return Ok(cli);
+        }
+        if remaining
+            .first()
             .is_some_and(|value| value == OsStr::new("config"))
         {
             cli.command = parse_config(remaining.into_iter().skip(1))?;
@@ -1154,6 +1285,11 @@ fn handle_command_error(error: anyhow::Error, json: bool) -> Result<()> {
 }
 
 fn command_exit_code(error: &anyhow::Error) -> Option<i32> {
+    if let Some(error) =
+        error.downcast_ref::<musicindex_live_publisher::show_value::ShowValueError>()
+    {
+        return Some(error.exit_code());
+    }
     if let Some(error) = error.downcast_ref::<musicindex_live_publisher::relay::GrantError>() {
         return Some(error.exit_code);
     }

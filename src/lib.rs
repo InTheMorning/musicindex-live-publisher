@@ -9,6 +9,7 @@ pub mod dropfile;
 pub mod liveness;
 pub mod livevalue;
 pub mod relay;
+pub mod show_value;
 pub mod showlog;
 pub mod watcher;
 

@@ -198,7 +198,9 @@ Each packet below has an open item. Its status line gives the item.
 - [Station import task 001 — The binary `station-import`](tasks/station-import-task-001-station-import-binary.md)
 - [Station import task 002 — The output format `mp3`](tasks/station-import-task-002-mp3-output.md)
 - [Show value task 001 — The Mixxx producer merges the show recipients](tasks/show-value-task-001-mixxx-producer-merges-show-recipients.md)
-  — ADR 0052. Complete. The commands of R-SHOW-5 are task 002
+  — ADR 0052. Complete
+- [Show value task 002 — The show value commands](tasks/show-value-task-002-show-value-commands.md)
+  — ADR 0052 R-SHOW-5. Complete
 - [Studio removal task 001 — Remove the Studio client](tasks/studio-removal-task-001-remove-the-studio-client.md)
   — ADR 0049
 

@@ -773,6 +773,32 @@ For exit code 9, the result is not known.
 Start `grant list` before the next change.
 After an uncertain revoke, the grant can continue to give access.
 
+### Show Value Commands
+
+HitIt calls these commands to set the show recipients of a Mixxx show
+instance (ADR 0052 R-SHOW-5). The Mixxx producer reads the file at the next
+drop file write (R-SHOW-3).
+
+```bash
+musicindex-live-publisher show-value set --config ~/.config/musicindex-live-publisher/show/config.toml --remote-percentage 90 --routes-json '[{"recipient_name":"DJ","route_type":"lnaddress","address":"dj@example.com","split":95},{"recipient_name":"Show fee","route_type":"lnaddress","address":"fee@example.com","split":5,"fee":true}]' --json
+musicindex-live-publisher show-value clear --config ~/.config/musicindex-live-publisher/show/config.toml --json
+```
+
+`set` writes `show-value.json` in the folder of `--config`. `clear` deletes
+it. A missing file is a success for `clear`. The commands do not read or
+change the configuration file, and they send no relay request.
+
+With `--json`, the output is one object with `action` and `path`. Without
+`--json`, the output is the lines `action=VALUE` and `path=VALUE`.
+
+| Exit code | Cause |
+|---|---|
+| 0 | Success. |
+| 1 | Each other error, such as an unknown flag or a missing flag. |
+| 11 | The input is not correct: the percentage, the routes JSON or the size. |
+| 12 | The `--config` file does not exist. |
+| 13 | The command cannot write, rename or delete the file. |
+
 ## Producer TOML
 
 `mixxx-now-playing` reads optional HitIt settings from:

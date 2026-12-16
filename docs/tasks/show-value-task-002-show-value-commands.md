@@ -1,6 +1,11 @@
 # Show Value Task 002: The Show Value Commands
 
-Status: Ready - 2026-12-15.
+Status: Complete - 2026-12-15. The main session reviewed the diff and ran the gate.
+
+Operator choice, 2026-12-15 (main session): item 5 first named a route with
+no `route_type`. `PaymentRoute` makes each field optional, and R-SHOW-1
+states no field check. The case is now a route that the parser of R-SHOW-1
+rejects.
 
 All criteria are mechanical. This task changes only the files in §Files To
 Change. The main session changes the other documents.
@@ -140,8 +145,9 @@ All criteria are mechanical. A test proves each one.
    temporary file stays in the folder.
 5. Each of these gives exit 11 and no file: `--remote-percentage abc`, `-1`,
    `101`, `NaN`; `--routes-json` that is not JSON; `--routes-json` that is a
-   JSON object, not an array; a route with no `route_type`; a
-   `--routes-json` longer than 64 KiB. With `--json`, the output has an
+   JSON object, not an array; a route that is not a JSON object (`[1]`); a
+   route with a `split` that is not a number; a `--routes-json` longer than
+   64 KiB. With `--json`, the output has an
    `error` field that starts with `ADR 0052`. An existing file stays as it
    was.
 6. `show-value set` and `show-value clear` with a `CONFIG` that does not
