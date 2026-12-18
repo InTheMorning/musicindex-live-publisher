@@ -3,6 +3,9 @@
 //! arguments that HitIt sends on the local transport, and checks the output
 //! fields and the exit code that HitIt parses.
 
+// The cases set and check Unix modes of the grant folder.
+#![cfg(unix)]
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;

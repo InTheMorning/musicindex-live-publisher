@@ -457,7 +457,7 @@ fn import_song(
         }
     };
     item.source_url = Some(plan.url.clone());
-    item.path = Some(plan.path.to_string_lossy().into_owned());
+    item.path = Some(manifest_path(&plan.path));
     if !claimed.insert(format!("song:{}", resolved.item_guid)) {
         item.error = Some("duplicate item GUID".into());
         return item;
@@ -472,7 +472,7 @@ fn import_song(
             return item;
         }
     };
-    item.path = Some(path.to_string_lossy().into_owned());
+    item.path = Some(manifest_path(&path));
     let destination = options.out.join(&path);
     // The reader keeps the song feed from the resolve, so this read sends no request.
     let document = reader.read(&resolved.feed_url).ok();
@@ -595,7 +595,7 @@ fn import_episode(
         }
     };
     item.source_url = Some(plan.url.clone());
-    item.path = Some(plan.path.to_string_lossy().into_owned());
+    item.path = Some(manifest_path(&plan.path));
     if !claimed.insert(format!("episode:{item_guid}")) {
         item.error = Some("duplicate item GUID".into());
         return item;
@@ -646,7 +646,7 @@ fn import_episode(
             return item;
         }
     };
-    item.path = Some(path.to_string_lossy().into_owned());
+    item.path = Some(manifest_path(&path));
     let destination = options.out.join(&path);
     let edits = feed_frame_edits(&FeedFrames {
         title: track.title.as_deref(),
@@ -748,6 +748,16 @@ fn failed(
         selector,
         error: Some(error),
     }
+}
+/// The text of a relative item path in `manifest.json`.
+///
+/// The manifest uses `/` between the parts on each platform, so one station
+/// reads the same manifest that any host writes.
+fn manifest_path(path: &Path) -> String {
+    path.components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 fn mp3_path(folder: &str, guid: &str) -> Result<PathBuf> {
     if guid.is_empty() {
@@ -947,6 +957,14 @@ fn write_manifest(folder: &Path, manifest: &Manifest) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manifest_path_uses_a_slash_on_each_platform() {
+        let path = PathBuf::from("songs").join("item-1.flac");
+        assert_eq!(manifest_path(&path), "songs/item-1.flac");
+        let path = mp3_path("episodes", "episode-1").expect("path");
+        assert_eq!(manifest_path(&path), "episodes/episode-1.mp3");
+    }
 
     fn empty_manifest() -> Manifest {
         Manifest {

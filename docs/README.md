@@ -213,6 +213,8 @@ Each packet below has an open item. Its status line gives the item.
   — ADR 0053. Complete
 - [Studio removal task 001 — Remove the Studio client](tasks/studio-removal-task-001-remove-the-studio-client.md)
   — ADR 0049
+- [Windows preparation task 001 — Changes that need no ADR](tasks/windows-prep-task-001-portable-build.md)
+  — `station-import` waits for musicindex-lib
 
 ## Reviews
 

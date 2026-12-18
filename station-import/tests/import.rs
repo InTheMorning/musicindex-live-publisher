@@ -735,6 +735,7 @@ fn probe(
 
 /// A converter observation with a `flac` script that copies the FLAC fixture
 /// to the output path, and no `ffmpeg`.
+#[cfg(unix)]
 fn script_converter(folder: &tempfile::TempDir) -> ConverterObservation {
     use std::os::unix::fs::PermissionsExt;
     let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/untagged.flac");
@@ -785,6 +786,7 @@ fn song_files(options: &Options) -> Vec<String> {
 
 // musicindex ADR 0094 §Checks, R-CONVERT-7 items 1 and 2.
 #[test]
+#[cfg(unix)]
 fn wav_song_becomes_a_tagged_flac_file() {
     let server = TestServer::start();
     let folder = tempfile::tempdir().expect("temporary folder");
@@ -847,6 +849,7 @@ fn wav_song_with_no_converter_is_an_error_and_the_run_continues() {
 /// A converter observation with an `ffmpeg` script that writes its arguments
 /// to `ffmpeg-arguments` and copies the MP3 fixture to the output path, the
 /// last argument. It has no `flac`.
+#[cfg(unix)]
 fn script_mp3_encoder(folder: &tempfile::TempDir) -> ConverterObservation {
     use std::os::unix::fs::PermissionsExt;
     let fixture = concat!(
@@ -973,6 +976,7 @@ fn mp3_format_takes_the_mp3_alternate_and_not_the_flac_file() {
 
 // musicindex ADR 0095 §Checks, R-MP3-3 item 6.
 #[test]
+#[cfg(unix)]
 fn converted_file_has_the_bit_rate_of_the_flag() {
     for (format, expected) in [
         (OutputFormat::MP3, "-b:a 256k"),
@@ -995,6 +999,7 @@ fn converted_file_has_the_bit_rate_of_the_flag() {
 
 // musicindex ADR 0095 §Checks, R-MP3-2 item 4.
 #[test]
+#[cfg(unix)]
 fn mp3_format_converts_a_wav_song() {
     let server = TestServer::start();
     let folder = tempfile::tempdir().expect("temporary folder");
@@ -1028,6 +1033,7 @@ fn mp3_format_with_no_encoder_is_an_error_and_the_run_continues() {
 
 // musicindex ADR 0095 §Checks, R-MP3-5 and R-MP3-6.
 #[test]
+#[cfg(unix)]
 fn mp3_format_episode_has_its_chapters() {
     let server = TestServer::start();
     let folder = tempfile::tempdir().expect("temporary folder");

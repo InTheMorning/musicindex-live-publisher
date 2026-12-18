@@ -2,11 +2,16 @@ mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+#[cfg(unix)]
+use std::process::Child;
+use std::process::Command;
+#[cfg(unix)]
 use std::thread;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
+#[cfg(unix)]
 use mixxx_now_playing::render::render_now_playing_line;
 use now_playing_drop::sink::{OutputFile, Presence};
 use tempfile::TempDir;
@@ -339,6 +344,7 @@ fn lifecycle_same_content_is_not_rewritten() -> Result<()> {
 }
 
 #[test]
+#[cfg(unix)]
 fn lifecycle_now_playing_line_matches_shell_script_bytes() -> Result<()> {
     let temp = TempDir::new()?;
     let actual_path = temp.path().join("actual.txt");
@@ -367,6 +373,7 @@ fn lifecycle_now_playing_line_matches_shell_script_bytes() -> Result<()> {
 }
 
 #[test]
+#[cfg(unix)]
 fn lifecycle_sigterm_clears_now_playing_and_removes_metadata_before_exit() -> Result<()> {
     let temp = TempDir::new()?;
     let v4v_root = temp.path().join("V4Vmusic");
@@ -422,12 +429,14 @@ fn lifecycle_sigterm_clears_now_playing_and_removes_metadata_before_exit() -> Re
     Ok(())
 }
 
+#[cfg(unix)]
 fn spawn_fake_mixxx(temp: &TempDir) -> Result<Child> {
     let fake_bin = temp.path().join("mixxx");
     std::os::unix::fs::symlink("/bin/sleep", &fake_bin)?;
     Ok(Command::new(fake_bin).arg("30").spawn()?)
 }
 
+#[cfg(unix)]
 fn wait_until(timeout: Duration, predicate: impl Fn() -> bool) -> Result<()> {
     let started = Instant::now();
     while started.elapsed() < timeout {
@@ -702,6 +711,7 @@ fn lifecycle_display_writes_the_track_and_its_embedded_image() -> Result<()> {
 }
 
 #[test]
+#[cfg(unix)]
 fn lifecycle_sigterm_writes_null_display_before_exit() -> Result<()> {
     let temp = TempDir::new()?;
     let v4v_root = temp.path().join("V4Vmusic");
@@ -966,6 +976,7 @@ fn instance_command(temp: &TempDir, instance: &str, db: &Path) -> Command {
 /// ADR 0021 §One Mixxx Producer At A Time: the second Mixxx producer exits
 /// with status 3 and names the instance that holds the lock.
 #[test]
+#[cfg(unix)]
 fn lifecycle_second_mixxx_producer_exits_with_status_3() -> Result<()> {
     let temp = TempDir::new()?;
     fs::create_dir_all(temp.path().join("V4Vmusic"))?;

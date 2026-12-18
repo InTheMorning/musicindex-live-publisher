@@ -1,3 +1,7 @@
+// The grant command checks Unix modes and the cases use Unix symlinks.
+// Portable grant cases need the Windows file permission rule first.
+#![cfg(unix)]
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;

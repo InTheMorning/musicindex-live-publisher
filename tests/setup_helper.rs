@@ -9,6 +9,9 @@
 //! `config show` to the real publisher binary, so the helper reads the real
 //! JSON format.
 
+// The helper is a Bash script and the stubs are POSIX shell scripts.
+#![cfg(unix)]
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};

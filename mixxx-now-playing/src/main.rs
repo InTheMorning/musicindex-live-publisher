@@ -30,7 +30,9 @@ use now_playing_drop::{
 };
 
 use mixxx_now_playing::row_tags::read_row_tags;
+#[cfg(unix)]
 use signal_hook::consts::signal::{SIGINT, SIGTERM};
+#[cfg(unix)]
 use signal_hook::iterator::Signals;
 use std::cell::RefCell;
 use std::ffi::OsString;
@@ -912,6 +914,7 @@ fn ensure_output_parent(path: &Path) -> Result<()> {
 /// purely so the poll loop's sleep can be cut short: `thread::sleep` restarts
 /// itself after `EINTR`, so a signal alone does not shorten it, and sleeping in
 /// short slices to compensate meant tens of pointless wake-ups a second.
+#[cfg(unix)]
 fn install_signal_flags() -> Result<(Arc<AtomicBool>, mpsc::Receiver<()>, mpsc::Sender<()>)> {
     let terminated = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(SIGTERM, Arc::clone(&terminated))?;
@@ -934,6 +937,17 @@ fn install_signal_flags() -> Result<(Arc<AtomicBool>, mpsc::Receiver<()>, mpsc::
     Ok((terminated, receiver, sender))
 }
 
+/// Returns the shutdown flag plus a wake-up channel, with no stop handler.
+///
+/// Off Unix no signal sets the flag. The Windows stop path waits for the
+/// Windows service decision, so a stop ends the process without cleanup.
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
+fn install_signal_flags() -> Result<(Arc<AtomicBool>, mpsc::Receiver<()>, mpsc::Sender<()>)> {
+    let (sender, receiver) = mpsc::channel();
+    Ok((Arc::new(AtomicBool::new(false)), receiver, sender))
+}
+
 /// How long a liveness result stays good before /proc is scanned again.
 ///
 /// The poll interval governs how quickly a *track* change is noticed; noticing
@@ -946,7 +960,7 @@ const LIVENESS_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 struct MixxxLiveness {
     interval: Duration,
     last_checked: Option<Instant>,
-    last_result: bool,
+    last_result: MixxxProcess,
 }
 
 impl MixxxLiveness {
@@ -954,37 +968,62 @@ impl MixxxLiveness {
         Self {
             interval,
             last_checked: None,
-            last_result: true,
+            last_result: MixxxProcess::Unknown,
         }
     }
 
+    /// Reports `false` only when the check proves that Mixxx is gone.
+    ///
+    /// An unknown result keeps the producer in operation. Without proof,
+    /// an exit would remove the now-playing files under a live show.
     fn is_running(&mut self, now: Instant) -> bool {
         let due = match self.last_checked {
             Some(last) => now.duration_since(last) >= self.interval,
             None => true,
         };
         if due {
-            self.last_result = mixxx_process_running();
+            self.last_result = mixxx_process_state();
             self.last_checked = Some(now);
         }
-        self.last_result
+        self.last_result != MixxxProcess::Absent
     }
 }
 
-/// Reports whether any process other than this one looks like Mixxx.
+/// The result of one check for a Mixxx process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MixxxProcess {
+    /// A process other than this one has "mixxx" in its name.
+    Running,
+    /// The process list was read and no process matches.
+    Absent,
+    /// The process list cannot be read on this platform or at this time.
+    Unknown,
+}
+
+/// Finds whether any process other than this one looks like Mixxx.
 ///
-/// Reads `/proc` directly rather than shelling out to `pgrep`. The matching
-/// rule is deliberately the same as the bash script's `pgrep -i mixxx`: a
-/// case-insensitive substring match against the process name. Spawning `pgrep`
-/// twice a second cost more than everything else in the loop combined.
-fn mixxx_process_running() -> bool {
-    let Ok(entries) = fs::read_dir("/proc") else {
-        // If /proc cannot be read we cannot prove Mixxx is gone, and exiting
-        // would tear down the now-playing files under a live show.
-        return true;
+/// On Linux, reads `/proc` directly rather than shelling out to `pgrep`. The
+/// matching rule is deliberately the same as the bash script's `pgrep -i
+/// mixxx`: a case-insensitive substring match against the process name.
+/// Spawning `pgrep` twice a second cost more than everything else in the loop
+/// combined. Other platforms have no `/proc`, so the result is unknown.
+fn mixxx_process_state() -> MixxxProcess {
+    if cfg!(target_os = "linux") {
+        scan_proc_for_mixxx(Path::new("/proc"), process::id())
+    } else {
+        MixxxProcess::Unknown
+    }
+}
+
+/// Scans a `/proc` layout at `proc_root` for a Mixxx process.
+///
+/// A root that cannot be read gives `Unknown`. The entry of `current_pid` is
+/// skipped, so this producer never matches itself.
+fn scan_proc_for_mixxx(proc_root: &Path, current_pid: u32) -> MixxxProcess {
+    let Ok(entries) = fs::read_dir(proc_root) else {
+        return MixxxProcess::Unknown;
     };
 
-    let current_pid = process::id();
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(pid) = name.to_str().and_then(|name| name.parse::<u32>().ok()) else {
@@ -997,10 +1036,10 @@ fn mixxx_process_running() -> bool {
             continue;
         };
         if comm.trim().to_ascii_lowercase().contains("mixxx") {
-            return true;
+            return MixxxProcess::Running;
         }
     }
-    false
+    MixxxProcess::Absent
 }
 
 /// Waits out one poll interval, returning immediately once a signal arrives.
@@ -1065,6 +1104,61 @@ impl Drop for ShutdownCleanup {
 mod tests {
     use super::*;
     use std::time::UNIX_EPOCH;
+
+    fn fake_proc(entries: &[(&str, &str)]) -> Result<tempfile::TempDir> {
+        let root = tempfile::tempdir()?;
+        for (pid, comm) in entries {
+            let dir = root.path().join(pid);
+            fs::create_dir(&dir)?;
+            fs::write(dir.join("comm"), format!("{comm}\n"))?;
+        }
+        Ok(root)
+    }
+
+    #[test]
+    fn proc_scan_finds_mixxx_by_a_case_insensitive_name() -> Result<()> {
+        let root = fake_proc(&[("10", "bash"), ("11", "Mixxx")])?;
+        assert_eq!(scan_proc_for_mixxx(root.path(), 99), MixxxProcess::Running);
+        Ok(())
+    }
+
+    #[test]
+    fn proc_scan_without_mixxx_is_absent_and_skips_this_process() -> Result<()> {
+        let root = fake_proc(&[
+            ("10", "bash"),
+            ("99", "mixxx-now-playing"),
+            ("self", "mixxx"),
+        ])?;
+        assert_eq!(scan_proc_for_mixxx(root.path(), 99), MixxxProcess::Absent);
+        Ok(())
+    }
+
+    #[test]
+    fn proc_scan_without_a_readable_root_is_unknown() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let missing = root.path().join("proc");
+        assert_eq!(scan_proc_for_mixxx(&missing, 99), MixxxProcess::Unknown);
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(not(target_os = "linux"))]
+    fn process_state_off_linux_is_unknown() {
+        assert_eq!(mixxx_process_state(), MixxxProcess::Unknown);
+    }
+
+    #[test]
+    fn an_unknown_process_state_keeps_the_producer_running() {
+        let mut liveness = MixxxLiveness::new(Duration::from_secs(3600));
+        let now = Instant::now();
+        liveness.last_checked = Some(now);
+        liveness.last_result = MixxxProcess::Unknown;
+        assert!(liveness.is_running(now));
+        liveness.last_result = MixxxProcess::Running;
+        assert!(liveness.is_running(now));
+        liveness.last_result = MixxxProcess::Absent;
+        assert!(!liveness.is_running(now));
+    }
 
     #[test]
     fn show_value_changes_apply_at_each_render_and_errors_warn_once() -> Result<()> {

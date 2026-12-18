@@ -1,0 +1,7 @@
+# Each text file has LF line endings on each platform, Windows included.
+* text=auto eol=lf
+*.flac binary
+*.mp3 binary
+*.wav binary
+*.png binary
+*.jpg binary

@@ -162,6 +162,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn mixxx_lock_truncates_the_old_holder_and_uses_private_modes() -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
 

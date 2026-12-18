@@ -2,6 +2,9 @@
 //! §The State File Contract). A stub `docker` on `PATH` records each call and
 //! gives a set exit code for the folder test and for the write test.
 
+// The checked script and the `docker` stub are POSIX shell scripts.
+#![cfg(unix)]
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Output};
