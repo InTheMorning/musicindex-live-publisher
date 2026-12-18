@@ -25,6 +25,7 @@ fn json_output_parses_as_live_publisher_dropfile_and_transforms() -> Result<()> 
             artist: "Alice",
             title: "Some Track",
             album: Some("Test Album"),
+            feed_title: Some("Index Feed"),
             play_id: Some(42),
             tags: &tags,
         },
@@ -43,6 +44,13 @@ fn json_output_parses_as_live_publisher_dropfile_and_transforms() -> Result<()> 
     assert_eq!(dropfile.album, Some("Test Album".to_string()));
     assert_eq!(dropfile.play_id, Some("42".to_string()));
     assert_eq!(payload.title, "Alice - Some Track");
+    // ADR 0054: `podcastName` is the index feed title, and `line` keeps the
+    // album.
+    assert_eq!(payload.podcast_name.as_deref(), Some("Index Feed"));
+    assert_eq!(
+        payload.line,
+        Some(vec!["Test Album".to_owned(), "Alice".to_owned()])
+    );
     assert_eq!(payload.event_guid, "event-guid");
     assert_eq!(payload.feed_guid.as_deref(), Some("feed-guid"));
     assert_eq!(payload.item_guid.as_deref(), Some("track-guid"));
@@ -64,6 +72,7 @@ fn json_output_of_a_non_payable_row_parses_with_empty_routes() -> Result<()> {
             artist: "Alice",
             title: "Not V4V",
             album: Some("Test Album"),
+            feed_title: None,
             play_id: Some(7),
             tags: &tags,
         },

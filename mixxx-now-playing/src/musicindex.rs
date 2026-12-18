@@ -61,6 +61,7 @@ fn resolve_value_routes_with_feed_cache(
                 RouteLookup::NoRoutes => request.embedded_resolution(),
             };
             resolution.funding = funding;
+            resolution.feed_title = details.feed_title;
             resolution
         }
         Err(error) => {
@@ -97,6 +98,8 @@ pub struct RouteResolution {
     pub source: ValueRoutesSource,
     pub routes_json: Option<String>,
     pub funding: Vec<FundingLink>,
+    /// The index title of the feed of the track (ADR 0054).
+    pub feed_title: Option<String>,
 }
 
 impl RouteResolution {
@@ -105,6 +108,7 @@ impl RouteResolution {
             source: ValueRoutesSource::EmbeddedId3,
             routes_json: embedded_value_routes(tags).map(str::to_string),
             funding: Vec::new(),
+            feed_title: None,
         }
     }
 
@@ -113,6 +117,7 @@ impl RouteResolution {
             source: ValueRoutesSource::MusicIndexApi,
             routes_json: Some(routes_json),
             funding: Vec::new(),
+            feed_title: None,
         }
     }
 }
@@ -148,6 +153,7 @@ impl RouteRequest {
             source: ValueRoutesSource::EmbeddedId3,
             routes_json: self.embedded_routes_json.clone(),
             funding: Vec::new(),
+            feed_title: None,
         }
     }
 }
@@ -326,6 +332,7 @@ mod tests {
             source: ValueRoutesSource::EmbeddedId3,
             routes_json: None,
             funding: Vec::new(),
+            feed_title: None,
         };
 
         let tags = apply_resolution_to_tags(&tags, &resolution);

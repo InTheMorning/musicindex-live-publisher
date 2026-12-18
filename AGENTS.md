@@ -28,6 +28,8 @@ task packet.
   `Listener-Delay-Secs`. The relay applies the delay (ADR 0011). A target can
   give `icecast_burst_bytes` and `stream_bitrate_kbps` in place of
   `stream_delay_secs` (ADR 0037).
+- The `podcastName` of a track payload is the index `feed_title` that the
+  producer writes to the drop file. `line` keeps the album (ADR 0054).
 - A display state of the same play as the newest payload carries `value`
   with its `eventGuid` and `blockGuid` (ADR 0039). The display state carries
   `album` (ADR 0013), `pubDate` (ADR 0042) and `funding` (ADR 0043,
@@ -126,6 +128,8 @@ Each check needs a person or a device.
   `docs/plans/packaging-pass.md` lists the open gates. `namcap` did not run.
 - ADR 0053: the install of the three Arch packages on the test station, and
   the removal of one producer package on a Mixxx computer.
+- ADR 0054 §Verification: after the deploy, a chapter song on the test
+  station gives its index feed title as `podcastName`.
 - ADR 0008: the review of display task 004 and the visual check.
 - ADR 0009: two device checks.
 - ADR 0010 and ADR 0013: the app checks.
@@ -232,8 +236,9 @@ without a failure.
 
 ### 1. Contract Ownership
 
-- **This repository owns the drop-file contract.** A field change needs a new
-  schema version. Unknown versions are ignored, never guessed.
+- **This repository owns the drop-file contract.** A new required field or a
+  changed meaning needs a new schema version. A new optional field does not
+  (ADR 0055). Unknown versions are ignored, never guessed.
 - **This repository owns its configuration file and its systemd units.** No
   other program writes them. A control surface calls the commands here.
 - The relay owns the wire format for a published payload. Match it. Do not

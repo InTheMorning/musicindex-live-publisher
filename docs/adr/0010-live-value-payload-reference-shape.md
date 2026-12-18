@@ -9,6 +9,8 @@ Date: 2026-10-06
   ADR 0005 for the dead block and the timing.
 - Changed by: ADR 0034, accepted 2026-11-26. When the drop file has no
   `image`, the payload uses the display URL or the relay copy of the picture.
+- Changed by: ADR 0054, accepted 2026-12-17. `podcastName` is the index
+  `feed_title` of the drop file, not the album. `line` does not change.
 
 Accepted 2026-10-06 by the operator. Item 3 of §Before Acceptance, the app
 check, stays open as an item of the review checklist. Item 2 was done on
@@ -84,7 +86,7 @@ adds these fields:
 |---|---|---|
 | `line` | `[album, artist]`. When the album is not known, `[title, artist]`. | Always |
 | `author` | The artist | Always |
-| `podcastName` | The album | Only when the album is known |
+| `podcastName` | The index feed title (ADR 0054). Before ADR 0054, the album. | Only when the drop file has `feed_title` |
 
 - `line` follows the model server. `[title, artist]` without an album follows
   `liquidsoap-vts-relay`.
@@ -209,7 +211,7 @@ Negative and risks:
 
 ## References
 
-- `docs/adr/0002-nowplaying-drop-file-contract.md`
+- `docs/archive/adr/0002-nowplaying-drop-file-contract.md`
 - `docs/adr/0029-producer-liveness-dead-block-and-remote-value-title.md`
 - `docs/adr/0008-display-path.md`
 - `docs/adr/0009-hls-track-metadata.md`

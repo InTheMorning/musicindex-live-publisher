@@ -228,6 +228,7 @@ pub fn payload_from_dropfile(
 ) -> LiveValuePayload {
     // ADR 0010: `line` is `[album, artist]`, as the model server sends it.
     // With no album, the title takes the place of the album.
+    // ADR 0054: `podcastName` is the index feed title, never the album.
     let album = dropfile.album.as_deref().filter(|album| !album.is_empty());
     let line = vec![
         album.unwrap_or(&dropfile.title).to_owned(),
@@ -248,7 +249,12 @@ pub fn payload_from_dropfile(
         item_guid: dropfile.track_guid.clone(),
         line: Some(line),
         author: Some(dropfile.artist.clone()),
-        podcast_name: album.map(str::to_owned),
+        podcast_name: dropfile
+            .feed_title
+            .as_deref()
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+            .map(str::to_owned),
         value: live_value_from_routes(&dropfile.value_routes),
         play_id: dropfile.play_id.clone(),
         log: None,
@@ -438,6 +444,7 @@ mod tests {
             feed_guid: Some("feed-guid".to_owned()),
             track_guid: Some("track-guid".to_owned()),
             album: None,
+            feed_title: None,
             play_id: None,
             value_routes: vec![route(Some(90.0))],
             value_routes_source: Some("musicindex-api".to_owned()),
@@ -679,16 +686,40 @@ mod tests {
     }
 
     #[test]
-    fn livevalue_with_album_gives_line_album_artist_and_podcast_name() -> Result<()> {
+    fn livevalue_podcast_name_is_the_feed_title_and_line_keeps_the_album() -> Result<()> {
+        // ADR 0054: the station evidence of 2026-12-17. The ID3 album is the
+        // episode, and the index feed title is the album of the song.
         let mut dropfile = dropfile();
-        dropfile.album = Some("Test Album".to_owned());
+        dropfile.album = Some("Homegrown Hits - Episode 158".to_owned());
+        dropfile.feed_title = Some("Cast a Shadow".to_owned());
 
         let payload = payload_from_dropfile(&dropfile, "event-guid", "block-guid");
         let value = serde_json::to_value(payload)?;
 
-        assert_eq!(value["line"], json!(["Test Album", "Alice"]));
+        assert_eq!(
+            value["line"],
+            json!(["Homegrown Hits - Episode 158", "Alice"])
+        );
         assert_eq!(value["author"], "Alice");
-        assert_eq!(value["podcastName"], "Test Album");
+        assert_eq!(value["podcastName"], "Cast a Shadow");
+        Ok(())
+    }
+
+    #[test]
+    fn livevalue_without_feed_title_has_no_podcast_name_also_with_an_album() -> Result<()> {
+        // ADR 0054: an older producer writes no feed title. The publisher
+        // never uses the album in its place.
+        for feed_title in [None, Some(String::new()), Some("  ".to_owned())] {
+            let mut dropfile = dropfile();
+            dropfile.album = Some("Test Album".to_owned());
+            dropfile.feed_title = feed_title;
+
+            let payload = payload_from_dropfile(&dropfile, "event-guid", "block-guid");
+            let value = serde_json::to_value(payload)?;
+
+            assert_eq!(value["line"], json!(["Test Album", "Alice"]));
+            assert!(value.get("podcastName").is_none());
+        }
         Ok(())
     }
 

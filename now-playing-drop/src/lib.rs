@@ -38,6 +38,10 @@ pub struct Version3DropFile<'a> {
     pub track_guid: Option<&'a str>,
     /// The track album.
     pub album: Option<&'a str>,
+    /// The index title of the feed of the track (ADR 0054). The key is
+    /// absent when the producer does not know the title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feed_title: Option<&'a str>,
     /// The play identifier.
     pub play_id: Option<String>,
     /// The payment routes for this track.

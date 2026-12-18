@@ -25,11 +25,14 @@ pub enum RouteLookup {
     NoRoutes,
 }
 
-/// Routes and funding links returned for one track.
+/// Routes, funding links and the feed title returned for one track.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackDetails {
     pub routes: RouteLookup,
     pub funding: Vec<FundingLink>,
+    /// The index title of the feed of the track (ADR 0054). `None` when the
+    /// answer has no title or an empty title.
+    pub feed_title: Option<String>,
 }
 
 /// Sends track route requests to the MusicIndex API.
@@ -102,6 +105,7 @@ impl RouteServiceClient {
             return Ok(TrackDetails {
                 routes: RouteLookup::NoRoutes,
                 funding: Vec::new(),
+                feed_title: None,
             });
         }
         if !status.is_success() {
@@ -119,12 +123,23 @@ impl RouteServiceClient {
             .payment_routes
             .filter(|routes| !routes.is_empty());
         let funding = parse_funding(detail.data.source_links.as_ref());
+        // ADR 0054: the title is parsed alone, so a bad title never changes
+        // the routes.
+        let feed_title = detail
+            .data
+            .feed_title
+            .as_ref()
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+            .map(str::to_owned);
         Ok(TrackDetails {
             routes: match routes {
                 Some(routes) => RouteLookup::Routes(routes),
                 None => RouteLookup::NoRoutes,
             },
             funding,
+            feed_title,
         })
     }
 
@@ -172,6 +187,7 @@ struct DetailResponse {
 struct EntityWithRoutes {
     payment_routes: Option<Vec<PaymentRoute>>,
     source_links: Option<Value>,
+    feed_title: Option<Value>,
 }
 
 fn parse_funding(value: Option<&Value>) -> Vec<FundingLink> {
@@ -267,6 +283,36 @@ mod tests {
             status,
             body: body.clone(),
         })
+    }
+
+    #[test]
+    fn a_track_answer_gives_the_feed_title_and_a_bad_title_never_changes_the_routes() -> Result<()>
+    {
+        // ADR 0054: the index feed title, trimmed. An empty or bad title is
+        // no title, and the routes stay the same.
+        for (feed_title, expected) in [
+            (r#""Cast a Shadow""#, Some("Cast a Shadow")),
+            (r#"" Cast a Shadow ""#, Some("Cast a Shadow")),
+            (r#""  ""#, None),
+            ("null", None),
+            ("42", None),
+        ] {
+            let body = format!(
+                r#"{{"data":{{"feed_title":{feed_title},"payment_routes":[{{"address":"alice","split":100}}]}}}}"#
+            );
+            let server = answer_server(200, &body)?;
+            let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
+            let details = client.track_details("F", "I")?;
+            assert_eq!(details.feed_title.as_deref(), expected, "{feed_title}");
+            assert!(
+                matches!(details.routes, RouteLookup::Routes(_)),
+                "{feed_title}"
+            );
+        }
+        let server = answer_server(404, "{}")?;
+        let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
+        assert_eq!(client.track_details("F", "I")?.feed_title, None);
+        Ok(())
     }
 
     #[test]

@@ -10,6 +10,8 @@ pub struct TrackDisplay<'a> {
     pub artist: &'a str,
     pub title: &'a str,
     pub album: Option<&'a str>,
+    /// The index title of the feed of the track (ADR 0054).
+    pub feed_title: Option<&'a str>,
     pub play_id: Option<i64>,
     pub tags: &'a TrackTags,
 }
@@ -94,6 +96,7 @@ pub fn render_metadata_json_with_routes(
         feed_guid: display.tags.musicindex_value("Feed Guid"),
         track_guid: display.tags.musicindex_value("Track Guid"),
         album: display.album,
+        feed_title: display.feed_title,
         play_id: display.play_id.map(|id| id.to_string()),
         value_routes: apply_show_value(show_value, value_routes),
         value_routes_source: routes_source,
@@ -151,6 +154,7 @@ mod tests {
             artist: "Artist",
             title: "Title",
             album: None,
+            feed_title: None,
             play_id: None,
             tags: &tags,
         });
@@ -178,6 +182,7 @@ mod tests {
             artist: "Artist",
             title: "Title",
             album: None,
+            feed_title: None,
             play_id: None,
             tags: &tags,
         });
@@ -198,6 +203,7 @@ mod tests {
                 artist: "Artist",
                 title: "Title",
                 album: None,
+                feed_title: None,
                 play_id: None,
                 tags: &tags,
             },
@@ -227,6 +233,7 @@ mod tests {
                 artist: "Artist",
                 title: "Title",
                 album: Some("Test Album"),
+                feed_title: None,
                 play_id: Some(42),
                 tags: &tags,
             },
@@ -279,6 +286,7 @@ mod tests {
             artist: "Artist",
             title: "Title",
             album: None,
+            feed_title: None,
             play_id: None,
             tags: &tags,
         })?;
@@ -311,6 +319,7 @@ mod tests {
                 artist: "Artist",
                 title: "Title",
                 album: None,
+                feed_title: None,
                 play_id: None,
                 tags: &tags,
             })?;
@@ -344,6 +353,7 @@ mod tests {
                     artist: "Artist",
                     title: "Title",
                     album: None,
+                    feed_title: None,
                     play_id: Some(42),
                     tags,
                 },

@@ -326,6 +326,8 @@ struct CurrentTrack {
     payable: bool,
     file_funding: Vec<FundingLink>,
     fresh_funding: Vec<FundingLink>,
+    /// The index title of the feed, from the route lookup (ADR 0054).
+    feed_title: Option<String>,
 }
 
 /// The artwork input of a history row for the display output.
@@ -706,6 +708,7 @@ impl<'a> Runtime<'a> {
                 artist: &current.artist,
                 title: &current.title,
                 album: current.album.as_deref(),
+                feed_title: current.feed_title.as_deref(),
                 play_id: Some(current.hist_id),
                 tags: &tags,
             },
@@ -782,6 +785,7 @@ impl<'a> Runtime<'a> {
             payable: true,
             file_funding,
             fresh_funding: Vec::new(),
+            feed_title: None,
         });
         self.apply_row(
             Row::V4v {
@@ -828,6 +832,7 @@ impl<'a> Runtime<'a> {
             payable: false,
             file_funding: Vec::new(),
             fresh_funding: Vec::new(),
+            feed_title: None,
         });
     }
 
@@ -868,14 +873,19 @@ impl<'a> Runtime<'a> {
         }
         self.state.pending_route_lookup = false;
         current.fresh_funding.clone_from(&result.resolution.funding);
+        // ADR 0054: a new feed title also writes the drop file again.
+        let new_title = current.feed_title != result.resolution.feed_title;
+        current.feed_title.clone_from(&result.resolution.feed_title);
         if result.resolution.source == ValueRoutesSource::MusicIndexApi {
             // Keep the result, so a resume writes it. The coordinator allows
             // the write only while the drop file is present.
             current.tags = apply_resolution_to_tags(&current.tags, &result.resolution);
             current.routes_source = result.resolution.source;
-            if let Some(action) = self.coordinator.api_result() {
-                self.perform(&[action])?;
-            }
+        }
+        if (result.resolution.source == ValueRoutesSource::MusicIndexApi || new_title)
+            && let Some(action) = self.coordinator.api_result()
+        {
+            self.perform(&[action])?;
         }
         self.apply_display_output();
         Ok(())
@@ -1123,6 +1133,7 @@ mod tests {
             payable: true,
             file_funding: Vec::new(),
             fresh_funding: Vec::new(),
+            feed_title: None,
         });
         runtime.write_current(None)?;
         let original = fs::read(&config.id3_file)?;

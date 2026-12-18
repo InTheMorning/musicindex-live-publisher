@@ -47,6 +47,7 @@ fn render_mp3_fixture_excludes_transcripts_and_binary_payloads() -> Result<()> {
         artist: "Fixture Artist",
         title: "Fixture Title",
         album: None,
+        feed_title: None,
         play_id: None,
         tags: &tags,
     });
@@ -70,6 +71,7 @@ fn render_flac_fixture_uses_same_musicindex_labels() -> Result<()> {
         artist: "Fixture Artist",
         title: "Fixture Title",
         album: None,
+        feed_title: None,
         play_id: None,
         tags: &tags,
     });
@@ -94,6 +96,7 @@ fn render_drop_file_holds_the_image_tag_value() -> Result<()> {
         artist: "Fixture Artist",
         title: "Fixture Title",
         album: None,
+        feed_title: None,
         play_id: None,
         tags: &tags,
     })?;
@@ -112,6 +115,7 @@ fn render_drop_file_gives_null_image_when_no_such_tag() -> Result<()> {
         artist: "Fixture Artist",
         title: "Fixture Title",
         album: None,
+        feed_title: None,
         play_id: None,
         tags: &tags,
     })?;
@@ -132,6 +136,7 @@ fn render_drop_file_gives_null_image_when_the_tag_is_empty() -> Result<()> {
         artist: "Fixture Artist",
         title: "Fixture Title",
         album: None,
+        feed_title: None,
         play_id: None,
         tags: &tags,
     })?;
@@ -156,6 +161,7 @@ fn render_malformed_routes_returns_empty_routes() -> Result<()> {
         artist: "Artist",
         title: "Title",
         album: None,
+        feed_title: None,
         play_id: None,
         tags: &tags,
     })?;

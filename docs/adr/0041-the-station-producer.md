@@ -9,11 +9,13 @@
 - Supersedes: ADR 0035 (`docs/archive/adr/0035-the-station-producer.md`). This record restates each live rule of
   ADR 0035 and of its three changes. It adds no rule and removes no rule.
 - Supersedes: ADR 0040 (`docs/archive/adr/0040-a-chapter-song-has-the-episode-title-as-its-album.md`).
+- Revised: 2026-12-17. ADR 0054 owns `podcastName` and the drop file field `feed_title`. The station producer
+  writes the index feed title of the song pair. The two restatements of `podcastName` below are corrected.
 - Revised: 2026-12-02. ADR 0048 supersedes ADR 0047. The slot text gives no picture to the HLS output.
 - Uses: ADR 0038 §The Slot Text Writes The Frames for the HLS frames of the slot text, without a change. That record
   owns the HLS rules. ADR 0048 forbids a picture frame.
 - Uses: ADR 0039 for `song_line` and `play_id` in `display.json` and for the pairing, without a change.
-- Uses: ADR 0008 (the display path), ADR 0010 (`line` and `podcastName` come from the drop file `album`), ADR 0011
+- Uses: ADR 0008 (the display path), ADR 0010 (`line` comes from the drop file `album`), ADR 0054 (`podcastName` comes from the drop file `feed_title`), ADR 0011
   (the listener delay), ADR 0013 (the album), ADR 0014 (the drop file version 3), ADR 0016 (instances and the producer
   lock), ADR 0017 (the show log), ADR 0021 (the unit names) and ADR 0024 (a payable block needs the two GUIDs), without
   a change.
@@ -54,7 +56,7 @@ The operator choices that ADR 0035 and ADR 0040 recorded stay in force:
 - 2026-11-26: while a chapter song plays, Rainbrook shows "Homegrown Hits - Episode 158" below the artist, not
   "Homegrown Hits".
 - 2026-11-26: the drop file has the same `album`, so the live value payload also has the episode title in `line` and
-  `podcastName`.
+  `podcastName`. On 2026-12-17, ADR 0054 changed `podcastName` to the index feed title of the song.
 
 ## What This Record Replaces
 
@@ -288,7 +290,8 @@ While a chapter song plays, the title line shows the chapter title, so the album
 - An empty `album` is `null` in the drop file and in `display.json`.
 - A chapter with no title shows the state title in the title line. Its `album` stays the state album, so the two lines
   do not show the same text.
-- The publisher puts the drop file `album` into the live value payload as `line[0]` and `podcastName` (ADR 0010).
+- The publisher puts the drop file `album` into the live value payload as `line[0]` (ADR 0010). It puts the drop file
+  `feed_title` into the payload as `podcastName` (ADR 0054).
 
 ### The Merged Routes
 
@@ -662,7 +665,8 @@ service answer has no image field in this chain.
 
 - One record holds the station producer. The reading path loses ADR 0035 and ADR 0040.
 - A chapter song with an image in its feed shows that image in the apps, after a new run of `station-import`.
-- The payment metadata of a chapter song names the episode in `podcastName`.
+- The payment metadata of a chapter song names the episode in `line[0]`. ADR 0054 gives the index feed title of the
+  song to `podcastName`.
 - Code comments and documents that cite ADR 0035 or ADR 0040 for a live rule cite this record. The section names did
   not change.
 

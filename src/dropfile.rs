@@ -27,6 +27,10 @@ pub struct DropFile {
     pub feed_guid: Option<String>,
     pub track_guid: Option<String>,
     pub album: Option<String>,
+    /// The index title of the feed of the track. An optional field of
+    /// version 3: an older producer does not write it (ADR 0054).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed_title: Option<String>,
     pub play_id: Option<String>,
     pub value_routes: Vec<PaymentRoute>,
     pub value_routes_source: Option<String>,
@@ -130,6 +134,25 @@ mod tests {
     }
 
     #[test]
+    fn dropfile_version_3_reads_the_optional_feed_title() -> Result<()> {
+        // ADR 0054: an optional field of version 3. The serialized file has
+        // the key only when the producer wrote it.
+        let input = valid_dropfile_json().replace(
+            r#""album": "Test Album","#,
+            r#""album": "Test Album", "feed_title": "Cast a Shadow","#,
+        );
+        let parsed =
+            parse(input.as_bytes())?.ok_or_else(|| anyhow!("expected known schema to parse"))?;
+        assert_eq!(parsed.feed_title.as_deref(), Some("Cast a Shadow"));
+        assert_eq!(parsed.album.as_deref(), Some("Test Album"));
+        assert_eq!(
+            serde_json::to_value(parsed)?,
+            serde_json::from_str::<serde_json::Value>(&input)?
+        );
+        Ok(())
+    }
+
+    #[test]
     fn dropfile_unknown_schema_returns_none() -> Result<()> {
         let input =
             valid_dropfile_json().replace("musicindex.nowplaying/3", "musicindex.nowplaying/4");
@@ -184,6 +207,8 @@ mod tests {
         assert_eq!(parsed.feed_guid, None);
         assert_eq!(parsed.track_guid, None);
         assert_eq!(parsed.album, None);
+        // ADR 0054: a version 3 file of an older producer has no feed title.
+        assert_eq!(parsed.feed_title, None);
         assert_eq!(parsed.play_id, None);
         assert!(parsed.value_routes.is_empty());
         Ok(())

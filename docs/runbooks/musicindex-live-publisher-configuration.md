@@ -277,7 +277,7 @@ compatibility therefore depends on the app or wallet that consumes the live
 value payload.
 
 A producer supplies a track's routes in the drop file's `value_routes` array
-(ADR 0002). For maximum Podcasting 2.0 compatibility, a producer uses a
+(ADR 0055). For maximum Podcasting 2.0 compatibility, a producer uses a
 Lightning node recipient:
 
 ```json

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use lookup::RouteLookups;
+use lookup::{FeedTitles, RouteLookups};
 use now_playing_drop::display::{Artwork, DisplayOutput, ShownTrack, image_url};
 use now_playing_drop::merge::{has_percentage, local_split_routes, merged_routes};
 use now_playing_drop::picture::{MAX_PICTURE_BYTES, artwork_from, embedded_artwork};
@@ -236,6 +236,7 @@ impl Producer {
             &chapters,
             &self.target,
             self.lookups.results(),
+            self.lookups.feed_titles(),
             &mut self.bad_routes_seq,
         )?;
         self.output
@@ -546,6 +547,7 @@ fn render_state(
     chapters: &chapters::ChapterList,
     target: &str,
     song_routes: &SongRoutes,
+    feed_titles: &FeedTitles,
     bad_routes_seq: &mut Option<i64>,
 ) -> Result<serde_json::Value> {
     let play_ms = (state.track_started * 1000.0) as i64;
@@ -561,6 +563,7 @@ fn render_state(
             feed_guid: None,
             track_guid: None,
             album: None,
+            feed_title: None,
             play_id: None,
             value_routes: Vec::new(),
             value_routes_source: None,
@@ -641,6 +644,12 @@ fn render_state(
         None => format!("ls-{play_ms}-{}", state.seq),
     };
     let routes_source = (!routes.is_empty()).then_some("liquidsoap-state");
+    // ADR 0054: the index title of the feed of the pair that the drop file
+    // names. An episode with no song lookup has none.
+    let feed_title = feed_guid
+        .zip(track_guid)
+        .and_then(|(feed, item)| feed_titles.get(&(feed.to_owned(), item.to_owned())))
+        .map(String::as_str);
     Ok(serde_json::to_value(Version3DropFile {
         schema: "musicindex.nowplaying/3",
         target,
@@ -654,6 +663,7 @@ fn render_state(
         feed_guid,
         track_guid,
         album,
+        feed_title,
         play_id: Some(play_id),
         value_routes: routes,
         value_routes_source: routes_source,
@@ -1599,6 +1609,35 @@ mod tests {
                 "/v1/feeds/feed-a/tracks/item-a?include=payment_routes,source_links",
             ]
         );
+        producer.shutdown()?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_chapter_song_writes_the_index_feed_title_and_keeps_the_album() -> Result<()> {
+        // ADR 0054: the station evidence of 2026-12-17. The album is the
+        // episode title, and `feed_title` is the index title of the song feed.
+        let server = TestServer::start(|_| Reply::Answer {
+            status: 200,
+            body: serde_json::json!({"data":{
+                "feed_title":"Cast a Shadow",
+                "payment_routes":[{"address":"service","split":100}]
+            }})
+            .to_string(),
+        })?;
+        let temp = TempDir::new()?;
+        let mut entry = remote(0, 10_000, "feed", "item".into());
+        entry["title"] = "Sentenced".into();
+        let chapters = serde_json::json!([entry]);
+        let mut patch = chapter_patch(&chapters, 4);
+        patch["title"] = "Homegrown Hits - Episode 158".into();
+        let now = Instant::now();
+        let (mut producer, _) =
+            start_service_producer(&temp, &server, &patch, now, Duration::from_secs(1))?;
+        assert!(wait_for_requests(&server, 1));
+        let output = poll_for_routes(&mut producer, now + Duration::from_secs(1), "service")?;
+        assert_eq!(output["feed_title"], "Cast a Shadow");
+        assert_eq!(output["album"], "Homegrown Hits - Episode 158");
         producer.shutdown()?;
         Ok(())
     }

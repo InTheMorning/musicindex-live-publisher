@@ -367,7 +367,7 @@ Negative and risks:
 
 ## References
 
-- `docs/adr/0002-nowplaying-drop-file-contract.md`
+- `docs/archive/adr/0002-nowplaying-drop-file-contract.md`
 - `docs/adr/0008-display-path.md`
 - `docs/adr/0010-live-value-payload-reference-shape.md`
 - `docs/adr/0012-pair-display-state-with-value-block.md`

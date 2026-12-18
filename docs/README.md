@@ -30,8 +30,6 @@ gives the state of each other area.
 
 - [ADR 0001: Rust now-playing lifecycle](adr/0001-rust-now-playing-lifecycle.md)
   — Implemented
-- [ADR 0002: Now-playing drop-file contract](adr/0002-nowplaying-drop-file-contract.md)
-  — Implemented
 - [ADR 0004: Publisher control CLI](adr/0004-publisher-control-cli.md) —
   Implemented. The target and JSON commands that let HitIt control this
   repository without writing its configuration file
@@ -165,6 +163,13 @@ gives the state of each other area.
 - [ADR 0053: The publisher and the producers are separate packages](adr/0053-the-publisher-and-the-producers-are-separate-packages.md)
   — Accepted. The PKGBUILD and cargo-deb make three packages: the
   publisher, the Mixxx producer and the Liquidsoap producer
+- [ADR 0054: The `podcastName` of a track is the index feed title](adr/0054-podcast-name-is-the-index-feed-title.md)
+  — Accepted. The producers write the index `feed_title` to drop file
+  version 3 as an optional field. The publisher sends it as `podcastName`.
+  The station check is open
+- [ADR 0055: The now-playing drop-file contract](adr/0055-the-drop-file-contract.md)
+  — Accepted. One current record for the drop file. It replaces ADR 0002
+  and its three changes. A new optional field needs no new version
 
 ## Plans
 
@@ -243,6 +248,8 @@ Superseded decisions and their packets. Read them for research only.
 
 - [Grant task 001 — The commands `grant issue`, `grant list` and `grant revoke`](archive/tasks/grant-task-001-grant-commands.md)
   — ADR 0051. Implemented on 2026-12-14
+- [ADR 0002: Now-playing drop-file contract](archive/adr/0002-nowplaying-drop-file-contract.md)
+  — Superseded by ADR 0055 on 2026-12-17
 - [ADR 0003: Show log contract](archive/adr/0003-show-log-contract.md)
   — Superseded by ADR 0017 on 2026-10-19
 - [ADR 0005: Producer liveness, the dead block and the relay lease](archive/adr/0005-producer-liveness-and-dead-block.md)

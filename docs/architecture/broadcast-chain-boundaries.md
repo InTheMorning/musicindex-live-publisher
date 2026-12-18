@@ -74,9 +74,9 @@ uses a flag first, then `V4V_MUSIC_DIR`, then `music_dir`, then `~/V4Vmusic`.
 
 ### The drop file
 
-The schema is `musicindex.nowplaying/3`. ADR 0002 defines the contract, ADR
-0010 adds the album and `play_id`, and ADR 0014 adds version 3. This
-repository owns the contract.
+The schema is `musicindex.nowplaying/3`. ADR 0055 defines the contract.
+ADR 0014 owns the meaning of presence for version 3. This repository owns
+the contract.
 
 - `mixxx-now-playing` and `liquidsoap-now-playing` write version 3.
 - The publisher reads version 3 only. It ignores each other version.
@@ -118,6 +118,7 @@ payload. Listener apps read the direct form. AGENTS.md §Payment Safety restates
 the rule that this service never makes the wrapped form.
 
 The payload of a V4V track has `line`, `author` and `podcastName` (ADR 0010).
+`podcastName` is the index feed title of the song (ADR 0054).
 When no payable track plays, the payload is the dead block. It has one
 destination that a payment cannot reach (ADR 0033).
 
@@ -190,7 +191,7 @@ of these commands, so keep the command-line interface stable.
 
 ## References
 
-- `docs/adr/0002-nowplaying-drop-file-contract.md`
+- `docs/adr/0055-the-drop-file-contract.md`
 - `docs/adr/0011-relay-applies-stream-delay.md`
 - `docs/adr/0014-one-assembler-and-track-reporting.md`
 - `docs/adr/0017-show-log.md`

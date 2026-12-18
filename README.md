@@ -16,7 +16,7 @@ which track plays now, so that a listener app can pay the artist of that track.
   MusicIndex tags.
 
 A **drop file** is the JSON file that a producer writes for the publisher.
-This is a project term. ADR 0002 and ADR 0014 own its contract.
+This is a project term. ADR 0055 and ADR 0014 own its contract.
 
 A producer writes each drop file to a temporary file, then renames it. A drop
 file that exists means that a track plays. The producer removes the file when

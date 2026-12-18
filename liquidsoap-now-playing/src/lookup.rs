@@ -11,6 +11,8 @@ use now_playing_drop::route_service::{RouteLookup, RouteServiceClient};
 use crate::SongRoutes;
 
 type Pair = (String, String);
+/// The index feed title of each looked-up pair (ADR 0054).
+pub type FeedTitles = HashMap<Pair, String>;
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum LookupKey {
     Track(Pair),
@@ -32,6 +34,7 @@ pub struct RouteLookups {
     results: SongRoutes,
     track_funding: HashMap<Pair, Vec<FundingLink>>,
     feed_funding: HashMap<String, Vec<FundingLink>>,
+    feed_titles: FeedTitles,
     retries: HashMap<LookupKey, Instant>,
     outstanding: HashMap<LookupKey, u64>,
     current: HashMap<LookupKey, u64>,
@@ -74,6 +77,7 @@ impl RouteLookups {
             results: SongRoutes::new(),
             track_funding: HashMap::new(),
             feed_funding: HashMap::new(),
+            feed_titles: FeedTitles::new(),
             retries: HashMap::new(),
             outstanding: HashMap::new(),
             current: HashMap::new(),
@@ -90,6 +94,7 @@ impl RouteLookups {
             let next: HashSet<_> = pairs_in_start_order.iter().cloned().collect();
             self.results.retain(|pair, _| next.contains(pair));
             self.track_funding.retain(|pair, _| next.contains(pair));
+            self.feed_titles.retain(|pair, _| next.contains(pair));
             self.feed_funding
                 .retain(|feed, _| next.iter().any(|pair| &pair.0 == feed));
             self.retries.retain(|key, _| match key {
@@ -180,6 +185,10 @@ impl RouteLookups {
                         },
                     );
                     self.track_funding.insert(pair.clone(), details.funding);
+                    match details.feed_title {
+                        Some(title) => self.feed_titles.insert(pair.clone(), title),
+                        None => self.feed_titles.remove(&pair),
+                    };
                     self.retries.remove(&LookupKey::Track(pair));
                 }
                 Ok(LookupValue::Feed(links)) => {
@@ -207,6 +216,11 @@ impl RouteLookups {
     /// Returns the resolved routes for chapter rendering.
     pub fn results(&self) -> &SongRoutes {
         &self.results
+    }
+
+    /// Returns the index feed title of each pair that has one (ADR 0054).
+    pub fn feed_titles(&self) -> &FeedTitles {
+        &self.feed_titles
     }
 
     /// Returns item funding links, or the cached feed links when item links are empty.

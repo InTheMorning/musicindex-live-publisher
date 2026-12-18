@@ -1,7 +1,11 @@
 # ADR 0002: Now-playing drop-file contract
 
-Status: Implemented
+Status: Superseded by ADR 0055, 2026-12-17
 Date: 2026-09-04
+
+Superseded 2026-12-17: ADR 0055 (`docs/adr/0055-the-drop-file-contract.md`)
+restates each live rule of this record and of its three changes. This record
+is for research only.
 
 Implemented 2026-09-04: `mixxx-now-playing` writes this contract, and
 `musicindex-live-publisher` reads it (`src/dropfile.rs`). The audit review

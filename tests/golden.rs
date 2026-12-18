@@ -44,6 +44,7 @@ fn dropfile_from_reference(reference: &Value) -> Result<DropFile> {
             .and_then(Value::as_str)
             .map(str::to_owned),
         album,
+        feed_title: None,
         play_id: None,
         value_routes,
         value_routes_source: Some("golden-reference".to_owned()),
@@ -97,7 +98,7 @@ fn expected_sourceable_payload(reference: &Value) -> Result<Value> {
     // Each reference has an artist, so the payload title is "artist - title"
     // (ADR 0029 §The Title Of A Track Block).
     let track_title = format!("{artist} - {}", required_string(reference, "title")?);
-    let mut payload = json!({
+    let payload = json!({
         "title": track_title,
         "image": required_string(reference, "image")?,
         "description": "",
@@ -122,15 +123,8 @@ fn expected_sourceable_payload(reference: &Value) -> Result<Value> {
         }
     });
 
-    if let Some(album_str) = reference["line"]
-        .as_array()
-        .and_then(|arr| arr.first())
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-    {
-        payload["podcastName"] = json!(album_str);
-    }
-
+    // ADR 0054: the reference has no index feed title, so the drop file has
+    // none, and the payload has no `podcastName`. The album stays in `line`.
     Ok(payload)
 }
 
