@@ -1,8 +1,9 @@
 # Lib Pin Task 001 — Adopt The Fetch And Tag Limits Of musicindex-lib
 
-Status: Waiting - 2026-12-09. Start it after the operator pushes
-musicindex-lib commit `7834471` to GitHub. Cargo gets each pinned revision
-from GitHub, so it cannot get a commit that is not pushed.
+Status: Implemented - 2026-12-18. Each musicindex-lib pin is `ffd2899`,
+a subsequent pushed revision of `main` that contains `7834471`. The gate
+passed on Linux. The Node tests did not run, because the sandbox has no
+`node`. This task changes no JavaScript file.
 
 musicindex-lib corrected findings 5, 6 and the fetch part of 7 of the
 security audit of 2026-12-09
@@ -21,6 +22,11 @@ station imports from public feeds. Only the tests set
 Each musicindex-lib crate of the workspace uses revision `7834471` or a
 subsequent pushed revision. `station-import` downloads each enclosure with
 one `EnclosureClient`, and its tests pass with their local test server.
+
+Operator choice, recorded by the main session on 2026-12-18: the
+orchestrator asked for revision `ffd2899`. `import_episode` has
+`#[expect(clippy::too_many_arguments)]`, because the client is its eighth
+parameter.
 
 ## Base components
 

@@ -23,6 +23,7 @@ fn main() -> Result<()> {
             min_interval: RSS_HOST_INTERVAL,
             musicindex_base_url: musicindex_url,
             user_agent: format!("station-import/{}", env!("CARGO_PKG_VERSION")),
+            ..ReaderConfig::default()
         },
     )?;
     eprintln!(

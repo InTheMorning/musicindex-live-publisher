@@ -1,7 +1,6 @@
 # Windows Preparation Task 001: Changes That Need No ADR
 
-Status: Implemented - 2026-12-18. Open: `station-import` does not compile for Windows until musicindex-lib makes
-`convert/src/probe.rs` portable. No Windows host ran the tests.
+Status: Implemented - 2026-12-18. Open: no Windows host ran the tests.
 
 The criteria are mechanical. This task has no visual criterion.
 
@@ -54,8 +53,7 @@ rule. Those need an ADR after the decision of the operator.
 4. `manifest_path_uses_a_slash_on_each_platform` (unit test in `station-import/src/lib.rs`) passes.
 5. `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
    `cargo test --workspace` pass on Linux.
-6. `cargo check --workspace --exclude station-import --all-targets --target x86_64-pc-windows-gnu` passes with no
-   error and no warning.
+6. `cargo check --workspace --all-targets --target x86_64-pc-windows-gnu` passes with no error and no warning.
 
 ## Result Of The Windows Compile Check
 
@@ -65,7 +63,9 @@ The sandbox cannot write `~/.rustup`. The check used a second rustup home in `ta
 
 - All crates except `station-import` compile for Windows, with all targets. Bundled SQLite and `aws-lc-sys` build
   with `x86_64-w64-mingw32-gcc`.
-- `station-import` stops in `musicindex-convert` at musicindex-lib `cd21d45`. `convert/src/probe.rs` imports
-  `std::os::unix::net::UnixStream` and `std::os::fd::OwnedFd`. The lib session owns that change.
+- At musicindex-lib `cd21d45`, `station-import` stopped in `musicindex-convert`. Lib pin task 001 moved the pin to
+  `ffd2899` on 2026-12-18. After that change, `cargo check --workspace --all-targets --target x86_64-pc-windows-gnu`
+  passes with no error and no warning. Three test items in `station-import/tests/import.rs` got a `cfg(unix)` gate,
+  because only Unix tests use them.
 - The check did not run Clippy for Windows. The second rustup home has no Clippy.
 - The check did not use the MSVC target. That target needs a Windows host or a Windows CI runner.

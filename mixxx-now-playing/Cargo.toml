@@ -7,7 +7,7 @@ license = "AGPL-3.0-only"
 [dependencies]
 display-keys = { path = "../display-keys" }
 now-playing-drop = { path = "../now-playing-drop" }
-musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "fad5343849a7aad4eba2c0ba3232b8d851cacdfa" }
+musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "ffd2899947dda6c623ffd295ca3445489ca30731" }
 anyhow = "1"
 directories = "6"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "charset", "http2", "json", "native-tls", "system-proxy"] }

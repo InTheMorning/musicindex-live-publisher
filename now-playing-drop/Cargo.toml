@@ -15,7 +15,7 @@ tempfile = "3"
 toml = "1.0"
 tracing = "0.1"
 sha2 = { version = "0.10", default-features = false }
-musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "e6d11118d33069c26c01368f7de71524988039c6" }
+musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "ffd2899947dda6c623ffd295ca3445489ca30731" }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "charset", "http2", "json", "native-tls", "system-proxy"] }
 [features]
 test-server = []

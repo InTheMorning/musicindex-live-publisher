@@ -196,8 +196,6 @@ gives the state of each other area.
 
 Each packet below has an open item. Its status line gives the item.
 
-- [Lib pin task 001 — Adopt the fetch and tag limits of musicindex-lib](tasks/lib-pin-task-001-fetch-and-tags-limits.md)
-  — waits for the push of musicindex-lib `7834471`
 - [Display path task 004 — The publisher display path](tasks/display-path-task-004-publisher.md)
 - [Liquidsoap task 003 — The publisher restores its block over a foreign dead block](tasks/liquidsoap-task-003-takeover-read-back.md)
 - [Producer template task 002 — The template unit and the packages](tasks/producer-template-task-002-template-unit-and-packaging.md)
@@ -214,7 +212,7 @@ Each packet below has an open item. Its status line gives the item.
 - [Studio removal task 001 — Remove the Studio client](tasks/studio-removal-task-001-remove-the-studio-client.md)
   — ADR 0049
 - [Windows preparation task 001 — Changes that need no ADR](tasks/windows-prep-task-001-portable-build.md)
-  — `station-import` waits for musicindex-lib
+  — no Windows host ran the tests
 
 ## Reviews
 
@@ -248,6 +246,7 @@ Each packet below has an open item. Its status line gives the item.
 
 Superseded decisions and their packets. Read them for research only.
 
+- [Lib pin task 001 — Adopt the fetch and tag limits of musicindex-lib](archive/tasks/lib-pin-task-001-fetch-and-tags-limits.md)
 - [Grant task 001 — The commands `grant issue`, `grant list` and `grant revoke`](archive/tasks/grant-task-001-grant-commands.md)
   — ADR 0051. Implemented on 2026-12-14
 - [ADR 0002: Now-playing drop-file contract](archive/adr/0002-nowplaying-drop-file-contract.md)

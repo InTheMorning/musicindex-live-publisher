@@ -12,6 +12,7 @@ use musicindex_tags::{
     Id3v24Edit, NoReferences, SongTags, read_audio_tags, read_podcast_tags, write_song_tags,
 };
 use serde_json::Value;
+#[cfg(unix)]
 use sha2::Digest;
 use station_import::{Options, OutputFormat, run, run_with};
 
@@ -95,6 +96,7 @@ impl TestServer {
         ReaderConfig {
             min_interval: Duration::ZERO,
             musicindex_base_url: self.base_url.clone(),
+            internal_addresses: true,
             ..ReaderConfig::default()
         }
     }
@@ -897,6 +899,7 @@ fn no_converter() -> ConverterObservation {
     }
 }
 
+#[cfg(unix)]
 fn encoder_arguments(folder: &tempfile::TempDir) -> String {
     std::fs::read_to_string(folder.path().join("ffmpeg-arguments")).unwrap_or_default()
 }
@@ -931,6 +934,7 @@ fn mp3_options(
 }
 
 const SONG: (&str, &str, &str) = ("song-feed", "song-feed.xml", "song-item");
+#[cfg(unix)]
 const FLAC_SONG: (&str, &str, &str) = ("song-feed", "song-feed.xml", "song-item-2");
 const ALT_SONG: (&str, &str, &str) = ("alt-feed", "alt-song-feed.xml", "alt-song");
 const WAV_SONG: (&str, &str, &str) = ("wav-feed", "wav-song-feed.xml", "wav-song");

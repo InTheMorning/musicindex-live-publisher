@@ -10,8 +10,8 @@ use musicindex_convert::{
     ConverterObservation, DEFAULT_MP3_BIT_RATE_KBPS, convert_to_mp3_with, convert_with,
 };
 use musicindex_fetch::{
-    FeedDocument, FeedReader, ReaderConfig, RemoteItemRef, download_enclosure, song_list,
-    track_mp3_url,
+    EnclosureClient, EnclosureConfig, FeedDocument, FeedReader, ReaderConfig, RemoteItemRef,
+    download_enclosure_with, enclosure_client_with, song_list, track_mp3_url,
 };
 use musicindex_tags::format::AudioFormat;
 use musicindex_tags::{
@@ -181,7 +181,12 @@ pub fn run_with(
         dry_run: options.dry_run,
         items: Vec::new(),
     };
-    config.user_agent = format!("station-import/{}", env!("CARGO_PKG_VERSION"));
+    config.user_agent = user_agent();
+    let client = enclosure_client_with(&EnclosureConfig {
+        internal_addresses: config.internal_addresses,
+        ..EnclosureConfig::new(user_agent())
+    })
+    .context("make enclosure client")?;
     let mut reader = FeedReader::new(config).context("make feed reader")?;
     let mut claimed = HashSet::new();
     let mut converter = Converter {
@@ -206,6 +211,7 @@ pub fn run_with(
                 options,
                 &mut claimed,
                 &mut converter,
+                &client,
             ));
         }
     }
@@ -221,6 +227,7 @@ pub fn run_with(
                         options,
                         &mut claimed,
                         &mut converter,
+                        &client,
                     ));
                 }
             }
@@ -364,16 +371,17 @@ fn fetch_audio(
     format: OutputFormat,
     wav_to_flac: bool,
     converter: &mut Converter<'_>,
+    client: &EnclosureClient,
 ) -> Result<PathBuf> {
     let destination = out.join(&plan.path);
     let bit_rate_kbps = match format {
         OutputFormat::Mp3 { bit_rate_kbps } if plan.convert => bit_rate_kbps,
         OutputFormat::Mp3 { .. } => {
-            download_enclosure(&plan.url, &destination, &user_agent())?;
+            download_enclosure_with(client, &plan.url, &destination)?;
             return Ok(plan.path.clone());
         }
         OutputFormat::Keep => {
-            download_enclosure(&plan.url, &destination, &user_agent())?;
+            download_enclosure_with(client, &plan.url, &destination)?;
             if !wav_to_flac {
                 return Ok(plan.path.clone());
             }
@@ -390,7 +398,7 @@ fn fetch_audio(
         .ok_or_else(|| anyhow!("the audio file has no name"))?;
     let staged = staging.join(stem).with_extension("download");
     fs::create_dir_all(&staging).context("create the staging folder")?;
-    download_enclosure(&plan.url, &staged, &user_agent())?;
+    download_enclosure_with(client, &plan.url, &staged)?;
     // An MP3 file of a stopped run would block the conversion.
     let _ = fs::remove_file(staged.with_extension("mp3"));
     let result = convert_to_mp3_with(&staged, bit_rate_kbps, &converter.observation().ffmpeg)
@@ -412,6 +420,7 @@ fn import_song(
     options: &Options,
     claimed: &mut HashSet<String>,
     converter: &mut Converter<'_>,
+    client: &EnclosureClient,
 ) -> ManifestItem {
     let resolved = match reader.resolve(reference) {
         Ok(item) => item,
@@ -465,7 +474,7 @@ fn import_song(
     if options.dry_run {
         return item;
     }
-    let path = match fetch_audio(&options.out, &plan, options.format, true, converter) {
+    let path = match fetch_audio(&options.out, &plan, options.format, true, converter, client) {
         Ok(path) => path,
         Err(error) => {
             item.error = Some(format!("{error:#}"));
@@ -520,6 +529,10 @@ fn import_song(
     item
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the run state of one episode, as for a song, plus the episode feed"
+)]
 fn import_episode(
     reader: &mut FeedReader<musicindex_fetch::HttpFetch>,
     values: &stophammer_values::FeedValues,
@@ -528,6 +541,7 @@ fn import_episode(
     options: &Options,
     claimed: &mut HashSet<String>,
     converter: &mut Converter<'_>,
+    client: &EnclosureClient,
 ) -> ManifestItem {
     let number_selector = !selector.is_empty() && selector.bytes().all(|b| b.is_ascii_digit());
     let track = values.tracks.iter().find(|track| {
@@ -639,7 +653,14 @@ fn import_episode(
     if options.dry_run {
         return item;
     }
-    let path = match fetch_audio(&options.out, &plan, options.format, false, converter) {
+    let path = match fetch_audio(
+        &options.out,
+        &plan,
+        options.format,
+        false,
+        converter,
+        client,
+    ) {
         Ok(path) => path,
         Err(error) => {
             item.error = Some(format!("{error:#}"));
