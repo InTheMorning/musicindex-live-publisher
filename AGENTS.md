@@ -128,7 +128,8 @@ grant output that HitIt ADR 0127 reads.
 - The SSH keys are in `.local-keys/`. Never commit them. Agents log in as
   `stationadmin` with `sudo`, stage files in
   `/var/tmp/musicindex-staging/REVISION` and do not write to a home folder.
-  Root SSH is the fallback of the operator (ADR 0056).
+  Root SSH is the fallback of the operator (ADR 0056). The agent login is
+  `ssh -i .local-keys/station_admin -o UserKnownHostsFile=.local-keys/known_hosts -o BatchMode=yes -o ProxyCommand='socat - PROXY:localhost:%h:%p,proxyport=3128' stationadmin@radio.heycitizen.xyz`.
 
 ### Open Checks
 
@@ -140,9 +141,6 @@ Each check needs a person or a device.
   the removal of one producer package on a Mixxx computer.
 - ADR 0054 §Verification: after the deploy, a chapter song on the test
   station gives its index feed title as `podcastName`.
-- ADR 0056 §Setup: the account `stationadmin` does not exist yet. The
-  operator runs the setup. Until then, agents work as root with R-ACCESS-2
-  and R-ACCESS-3 (ADR 0056 §Open Checks).
 - ADR 0008: the review of display task 004 and the visual check.
 - ADR 0009: two device checks.
 - ADR 0010 and ADR 0013: the app checks.

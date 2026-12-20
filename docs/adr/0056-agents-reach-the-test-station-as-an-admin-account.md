@@ -87,13 +87,9 @@ Do these steps one time, as root, with the second session of R-ACCESS-4:
 - The orchestrator changes the SSH command in `research_notes/azuracast/station-operations-brief.md` of
   musicindex-research.
 
-## Open Checks
-
-- Operator choice, 2026-12-20: until the operator makes `stationadmin` with §Setup, agents continue the station
-  work as root, with R-ACCESS-2 and R-ACCESS-3. R-ACCESS-5 does not change. The auto mode check of the agent refused
-  the setup command, so the operator runs §Setup.
-
 ## Verification
 
 - Manual check, because a test of this repository cannot connect to the host: the station log records the setup, a login
   as `stationadmin`, a `sudo -n true` and the `stat` results of R-ACCESS-3.
+- Done on 2026-12-20: station log step 94. Steps 89 to 93 ran as root before the setup, under an operator choice
+  of 2026-12-20, with R-ACCESS-2 and R-ACCESS-3.
