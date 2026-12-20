@@ -9,7 +9,7 @@ use reqwest::blocking::Client;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::PaymentRoute;
+use crate::{MediumGroup, PaymentRoute};
 
 const MAX_ROUTE_SERVICE_RESPONSE_BYTES: u64 = 1024 * 1024;
 
@@ -74,12 +74,24 @@ impl RouteServiceClient {
     /// # Errors
     ///
     /// Returns an error when either GUID is empty or the request fails.
-    pub fn track_routes(&self, feed_guid: &str, item_guid: &str) -> Result<RouteLookup> {
-        Ok(self.track_details(feed_guid, item_guid)?.routes)
+    pub fn track_routes(
+        &self,
+        feed_guid: &str,
+        item_guid: &str,
+        group: MediumGroup,
+    ) -> Result<RouteLookup> {
+        Ok(self.track_details(feed_guid, item_guid, group)?.routes)
     }
 
-    /// Gets routes and funding links for one track.
-    pub fn track_details(&self, feed_guid: &str, item_guid: &str) -> Result<TrackDetails> {
+    /// Gets routes and funding links for one track. The request uses the path
+    /// of the medium group of the pair (musicindex ADR 0149 R-PODSEARCH-5
+    /// item 5): `/v1` for `music`, `/podcast/v1` for `podcast`.
+    pub fn track_details(
+        &self,
+        feed_guid: &str,
+        item_guid: &str,
+        group: MediumGroup,
+    ) -> Result<TrackDetails> {
         let feed_guid = sanitize_api_path_segment(feed_guid)?;
         let item_guid = sanitize_api_path_segment(item_guid)?;
         let mut url = self.base_url.clone();
@@ -88,7 +100,7 @@ impl RouteServiceClient {
                 .path_segments_mut()
                 .map_err(|_| anyhow!("route service URL cannot accept path segments"))?;
             segments.pop_if_empty();
-            segments.push("v1");
+            segments.extend(group_path(group));
             segments.push("feeds");
             segments.push(&feed_guid);
             segments.push("tracks");
@@ -143,8 +155,8 @@ impl RouteServiceClient {
         })
     }
 
-    /// Gets funding links for one feed.
-    pub fn feed_funding(&self, feed_guid: &str) -> Result<Vec<FundingLink>> {
+    /// Gets funding links for one feed, with the path of its medium group.
+    pub fn feed_funding(&self, feed_guid: &str, group: MediumGroup) -> Result<Vec<FundingLink>> {
         let feed_guid = sanitize_api_path_segment(feed_guid)?;
         let mut url = self.base_url.clone();
         {
@@ -152,7 +164,7 @@ impl RouteServiceClient {
                 .path_segments_mut()
                 .map_err(|_| anyhow!("route service URL cannot accept path segments"))?;
             segments.pop_if_empty();
-            segments.push("v1");
+            segments.extend(group_path(group));
             segments.push("feeds");
             segments.push(&feed_guid);
         }
@@ -174,6 +186,14 @@ impl RouteServiceClient {
         Ok(parse_funding(
             detail.get("data").and_then(|data| data.get("source_links")),
         ))
+    }
+}
+
+/// The path segments of a medium group (Stophammer ADR 0110 §1.1).
+fn group_path(group: MediumGroup) -> &'static [&'static str] {
+    match group {
+        MediumGroup::Music => &["v1"],
+        MediumGroup::Podcast => &["podcast", "v1"],
     }
 }
 
@@ -244,7 +264,9 @@ mod tests {
         );
         let server = answer_server(200, &body)?;
         let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(2))?;
-        let error = client.track_details("F", "I").unwrap_err();
+        let error = client
+            .track_details("F", "I", MediumGroup::Music)
+            .unwrap_err();
         assert_eq!(error.to_string(), "decode route service response");
         assert_eq!(
             error.downcast_ref::<std::io::Error>().unwrap().kind(),
@@ -267,13 +289,31 @@ mod tests {
                 body: body.to_owned(),
             })?;
             let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-            let got = client.track_routes("F", "I")?;
+            let got = client.track_routes("F", "I", MediumGroup::Music)?;
             assert_eq!(matches!(got, RouteLookup::Routes(_)), expected);
             assert_eq!(
                 server.requests(),
                 vec!["/v1/feeds/F/tracks/I?include=payment_routes,source_links"]
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_podcast_pair_reads_the_podcast_path() -> Result<()> {
+        // musicindex ADR 0149 R-PODSEARCH-5 item 5: a pair in the group
+        // `podcast` reads `/podcast/v1`, for the track and for the feed.
+        let server = answer_server(200, r#"{"data":{"payment_routes":[{"split":100}]}}"#)?;
+        let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
+        client.track_details("F", "I", MediumGroup::Podcast)?;
+        client.feed_funding("F", MediumGroup::Podcast)?;
+        assert_eq!(
+            server.requests(),
+            vec![
+                "/podcast/v1/feeds/F/tracks/I?include=payment_routes,source_links",
+                "/podcast/v1/feeds/F?include=source_links",
+            ]
+        );
         Ok(())
     }
 
@@ -302,7 +342,7 @@ mod tests {
             );
             let server = answer_server(200, &body)?;
             let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-            let details = client.track_details("F", "I")?;
+            let details = client.track_details("F", "I", MediumGroup::Music)?;
             assert_eq!(details.feed_title.as_deref(), expected, "{feed_title}");
             assert!(
                 matches!(details.routes, RouteLookup::Routes(_)),
@@ -311,7 +351,12 @@ mod tests {
         }
         let server = answer_server(404, "{}")?;
         let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-        assert_eq!(client.track_details("F", "I")?.feed_title, None);
+        assert_eq!(
+            client
+                .track_details("F", "I", MediumGroup::Music)?
+                .feed_title,
+            None
+        );
         Ok(())
     }
 
@@ -326,7 +371,7 @@ mod tests {
             ]}}"#;
         let server = answer_server(200, body)?;
         let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-        let details = client.track_details("F", "I")?;
+        let details = client.track_details("F", "I", MediumGroup::Music)?;
         assert_eq!(
             server.requests(),
             vec!["/v1/feeds/F/tracks/I?include=payment_routes,source_links"]
@@ -337,7 +382,7 @@ mod tests {
         assert_eq!(routes.len(), 1);
         assert_eq!(routes[0].address.as_deref(), Some("alice"));
         assert_eq!(
-            client.track_routes("F", "I")?,
+            client.track_routes("F", "I", MediumGroup::Music)?,
             details.routes,
             "the routes call gives the routes of the details"
         );
@@ -362,7 +407,7 @@ mod tests {
         ] {
             let server = answer_server(200, &format!(r#"{{"data":{{{routes},{source_links}}}}}"#))?;
             let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-            let details = client.track_details("F", "I")?;
+            let details = client.track_details("F", "I", MediumGroup::Music)?;
             assert!(
                 matches!(details.routes, RouteLookup::Routes(_)),
                 "{source_links}"
@@ -380,7 +425,7 @@ mod tests {
         ]"#;
         let server = answer_server(200, &format!(r#"{{"data":{{{routes},{source_links}}}}}"#))?;
         let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-        let details = client.track_details("F", "I")?;
+        let details = client.track_details("F", "I", MediumGroup::Music)?;
         assert!(matches!(details.routes, RouteLookup::Routes(_)));
         let urls: Vec<_> = details
             .funding
@@ -402,7 +447,7 @@ mod tests {
         let server = answer_server(200, body)?;
         let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
         let urls: Vec<_> = client
-            .track_details("F", "I")?
+            .track_details("F", "I", MediumGroup::Music)?
             .funding
             .into_iter()
             .map(|link| link.url)
@@ -424,7 +469,7 @@ mod tests {
     fn a_track_404_gives_no_routes_and_no_links() -> Result<()> {
         let server = answer_server(404, "{}")?;
         let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-        let details = client.track_details("F", "I")?;
+        let details = client.track_details("F", "I", MediumGroup::Music)?;
         assert_eq!(details.routes, RouteLookup::NoRoutes);
         assert!(details.funding.is_empty());
         Ok(())
@@ -440,7 +485,7 @@ mod tests {
         ]}}"#;
         let server = answer_server(200, body)?;
         let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-        let links = client.feed_funding("F")?;
+        let links = client.feed_funding("F", MediumGroup::Music)?;
         assert_eq!(server.requests(), vec!["/v1/feeds/F?include=source_links"]);
         let urls: Vec<_> = links.iter().map(|link| link.url.as_str()).collect();
         assert_eq!(urls, ["https://a.example", "https://b.example"]);
@@ -457,7 +502,10 @@ mod tests {
         ] {
             let server = answer_server(status, body)?;
             let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-            assert!(client.feed_funding("F")?.is_empty(), "{status} {body}");
+            assert!(
+                client.feed_funding("F", MediumGroup::Music)?.is_empty(),
+                "{status} {body}"
+            );
         }
         Ok(())
     }
@@ -466,12 +514,15 @@ mod tests {
     fn the_feed_request_uses_the_path_segment_check_and_reports_failures() -> Result<()> {
         let server = answer_server(200, "{}")?;
         let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-        assert!(client.feed_funding(" ").is_err());
+        assert!(client.feed_funding(" ", MediumGroup::Music).is_err());
         assert!(server.requests().is_empty());
         for (status, body) in [(500, "failure"), (200, "not json")] {
             let server = answer_server(status, body)?;
             let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-            assert!(client.feed_funding("F").is_err(), "{status}");
+            assert!(
+                client.feed_funding("F", MediumGroup::Music).is_err(),
+                "{status}"
+            );
         }
         Ok(())
     }
@@ -483,7 +534,7 @@ mod tests {
             body: "{}".into(),
         })?;
         let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
-        assert!(client.track_routes(" ", "I").is_err());
+        assert!(client.track_routes(" ", "I", MediumGroup::Music).is_err());
         assert!(server.requests().is_empty());
         Ok(())
     }
@@ -513,7 +564,7 @@ mod tests {
             let server = TestServer::start(move |_| reply.clone())?;
             let client = RouteServiceClient::new(server.base_url(), timeout)?;
             let error = client
-                .track_routes("F", "I")
+                .track_routes("F", "I", MediumGroup::Music)
                 .expect_err("the response must fail");
             assert!(!format!("{error:#}").contains("secret response"));
         }

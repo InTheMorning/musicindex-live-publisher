@@ -45,6 +45,7 @@ fn dropfile_from_reference(reference: &Value) -> Result<DropFile> {
             .map(str::to_owned),
         album,
         feed_title: None,
+        group: None,
         play_id: None,
         value_routes,
         value_routes_source: Some("golden-reference".to_owned()),

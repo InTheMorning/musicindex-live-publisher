@@ -1382,6 +1382,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "stophammer-parser",
  "tempfile",
  "toml",
  "tracing",

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use display_keys::FundingLink;
+use now_playing_drop::MediumGroup;
 use now_playing_drop::route_service::{RouteLookup, RouteServiceClient};
 
 use crate::tags::TrackTags;
@@ -31,7 +32,10 @@ fn resolve_value_routes_with_feed_cache(
         return request.embedded_resolution();
     };
 
-    match client.track_details(feed_guid, track_guid) {
+    // musicindex ADR 0149 Open Point 5: the Mixxx producer has no source of
+    // the medium group, so each pair is in the group `music`.
+    let group = MediumGroup::Music;
+    match client.track_details(feed_guid, track_guid, group) {
         Ok(details) => {
             let funding = if details.funding.is_empty() {
                 if let Some(feed_cache) = feed_cache {
@@ -39,17 +43,17 @@ fn resolve_value_routes_with_feed_cache(
                         Ok(mut cache) => {
                             if let Some(funding) = cache.get(feed_guid) {
                                 funding.clone()
-                            } else if let Ok(funding) = client.feed_funding(feed_guid) {
+                            } else if let Ok(funding) = client.feed_funding(feed_guid, group) {
                                 cache.insert(feed_guid.to_owned(), funding.clone());
                                 funding
                             } else {
                                 Vec::new()
                             }
                         }
-                        Err(_) => client.feed_funding(feed_guid).unwrap_or_default(),
+                        Err(_) => client.feed_funding(feed_guid, group).unwrap_or_default(),
                     }
                 } else {
-                    client.feed_funding(feed_guid).unwrap_or_default()
+                    client.feed_funding(feed_guid, group).unwrap_or_default()
                 }
             } else {
                 details.funding

@@ -6,6 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use display_keys::FundingLink;
+use now_playing_drop::MediumGroup;
 use now_playing_drop::route_service::{RouteLookup, RouteServiceClient};
 
 use crate::SongRoutes;
@@ -18,7 +19,7 @@ enum LookupKey {
     Track(Pair),
     Feed(String),
 }
-type Request = (LookupKey, u64);
+type Request = (LookupKey, u64, MediumGroup);
 type Answer = (LookupKey, u64, anyhow::Result<LookupValue>);
 enum LookupValue {
     Track(now_playing_drop::route_service::TrackDetails),
@@ -41,6 +42,8 @@ pub struct RouteLookups {
     warned: HashSet<LookupKey>,
     next_id: u64,
     seq: Option<i64>,
+    /// The medium group of the pairs of the current `seq`.
+    group: MediumGroup,
 }
 
 impl RouteLookups {
@@ -54,12 +57,14 @@ impl RouteLookups {
                 let Some(client) = worker_client else {
                     return;
                 };
-                while let Ok((pair, id)) = request_rx.recv() {
+                while let Ok((pair, id, group)) = request_rx.recv() {
                     let answer = match &pair {
                         LookupKey::Track(pair) => client
-                            .track_details(&pair.0, &pair.1)
+                            .track_details(&pair.0, &pair.1, group)
                             .map(LookupValue::Track),
-                        LookupKey::Feed(feed) => client.feed_funding(feed).map(LookupValue::Feed),
+                        LookupKey::Feed(feed) => {
+                            client.feed_funding(feed, group).map(LookupValue::Feed)
+                        }
                     };
                     if answer_tx.send((pair, id, answer)).is_err() {
                         break;
@@ -84,14 +89,29 @@ impl RouteLookups {
             warned: HashSet::new(),
             next_id: 0,
             seq: None,
+            group: MediumGroup::Music,
         }
     }
 
     /// Takes completed requests and sends due requests in chapter order.
-    pub fn update(&mut self, seq: i64, pairs_in_start_order: &[Pair], now: Instant) {
+    /// `group` is the medium group of each pair of this `seq` (musicindex
+    /// ADR 0149 R-PODSEARCH-5 item 5).
+    pub fn update(
+        &mut self,
+        seq: i64,
+        pairs_in_start_order: &[Pair],
+        group: MediumGroup,
+        now: Instant,
+    ) {
         if self.seq != Some(seq) {
             self.warned.clear();
-            let next: HashSet<_> = pairs_in_start_order.iter().cloned().collect();
+            // A result of a different medium group came from a different path,
+            // so a change of group keeps no result.
+            let next: HashSet<_> = if group == self.group {
+                pairs_in_start_order.iter().cloned().collect()
+            } else {
+                HashSet::new()
+            };
             self.results.retain(|pair, _| next.contains(pair));
             self.track_funding.retain(|pair, _| next.contains(pair));
             self.feed_titles.retain(|pair, _| next.contains(pair));
@@ -117,6 +137,7 @@ impl RouteLookups {
                 }
             }
             self.seq = Some(seq);
+            self.group = group;
         }
         for pair in pairs_in_start_order {
             let key = LookupKey::Track(pair.clone());
@@ -131,7 +152,7 @@ impl RouteLookups {
                 let Some(id) = self.current.get(&key).copied() else {
                     continue;
                 };
-                if tx.send((key.clone(), id)).is_ok() {
+                if tx.send((key.clone(), id, self.group)).is_ok() {
                     self.outstanding.insert(key, id);
                 }
             }
@@ -152,7 +173,7 @@ impl RouteLookups {
                 let due = self.retries.get(&key).is_none_or(|retry| *retry <= now);
                 if due && let Some(tx) = &self.tx {
                     let id = self.current[&key];
-                    if tx.send((key.clone(), id)).is_ok() {
+                    if tx.send((key.clone(), id, self.group)).is_ok() {
                         self.outstanding.insert(key, id);
                     }
                 }
@@ -273,7 +294,7 @@ mod tests {
             ("feed-b".into(), "item-b".into()),
             ("feed-a".into(), "item-a".into()),
         ];
-        lookups.update(1, &pairs, now);
+        lookups.update(1, &pairs, MediumGroup::Music, now);
         assert!(wait_for_routes(&mut lookups, now, 2));
         assert_eq!(
             server.requests(),
@@ -282,10 +303,20 @@ mod tests {
                 "/v1/feeds/feed-a/tracks/item-a?include=payment_routes,source_links",
             ]
         );
-        lookups.update(2, &pairs[..1], now + Duration::from_secs(1));
+        lookups.update(
+            2,
+            &pairs[..1],
+            MediumGroup::Music,
+            now + Duration::from_secs(1),
+        );
         assert_eq!(lookups.results().len(), 1);
-        lookups.update(3, &[], now + Duration::from_secs(2));
-        lookups.update(4, &pairs[..1], now + Duration::from_secs(3));
+        lookups.update(3, &[], MediumGroup::Music, now + Duration::from_secs(2));
+        lookups.update(
+            4,
+            &pairs[..1],
+            MediumGroup::Music,
+            now + Duration::from_secs(3),
+        );
         assert!(wait_for_routes(
             &mut lookups,
             now + Duration::from_secs(3),
@@ -315,7 +346,7 @@ mod tests {
         let started = Instant::now();
         while lookups.funding(&first).is_empty() && started.elapsed() < Duration::from_secs(5) {
             lookups.drain(now);
-            lookups.update(1, std::slice::from_ref(&first), now);
+            lookups.update(1, std::slice::from_ref(&first), MediumGroup::Music, now);
             thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(lookups.funding(&first)[0].url, "https://example.com/feed");
@@ -323,7 +354,7 @@ mod tests {
 
         // The new list has another item of the same feed. The feed result stays,
         // and no second feed request follows.
-        lookups.update(2, std::slice::from_ref(&second), now);
+        lookups.update(2, std::slice::from_ref(&second), MediumGroup::Music, now);
         assert!(lookups.feed_funding.contains_key("feed"));
         let started = Instant::now();
         while !lookups.results().contains_key(&second) && started.elapsed() < Duration::from_secs(5)
@@ -331,13 +362,13 @@ mod tests {
             lookups.drain(now);
             thread::sleep(Duration::from_millis(5));
         }
-        lookups.update(2, std::slice::from_ref(&second), now);
+        lookups.update(2, std::slice::from_ref(&second), MediumGroup::Music, now);
         thread::sleep(Duration::from_millis(100));
         assert_eq!(lookups.funding(&second)[0].url, "https://example.com/feed");
         assert_eq!(server.requests().len(), 3);
 
         // A list with no pair of the feed removes the feed result.
-        lookups.update(3, &[], now);
+        lookups.update(3, &[], MediumGroup::Music, now);
         assert!(lookups.feed_funding.is_empty());
         Ok(())
     }
@@ -353,7 +384,7 @@ mod tests {
         let pair = ("feed".to_owned(), "item".to_owned());
         let now = Instant::now();
 
-        lookups.update(1, std::slice::from_ref(&pair), now);
+        lookups.update(1, std::slice::from_ref(&pair), MediumGroup::Music, now);
         let started = Instant::now();
         while lookups.warned.is_empty() && started.elapsed() < Duration::from_secs(5) {
             lookups.drain(now);
@@ -365,6 +396,7 @@ mod tests {
         lookups.update(
             1,
             std::slice::from_ref(&pair),
+            MediumGroup::Music,
             now + Duration::from_secs(30),
         );
         let started = Instant::now();
@@ -378,6 +410,7 @@ mod tests {
         lookups.update(
             2,
             std::slice::from_ref(&pair),
+            MediumGroup::Music,
             now + Duration::from_secs(31),
         );
         assert!(lookups.warned.is_empty());

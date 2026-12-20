@@ -30,6 +30,12 @@ task packet.
   `stream_delay_secs` (ADR 0037).
 - The `podcastName` of a track payload is the index `feed_title` that the
   producer writes to the drop file. `line` keeps the album (ADR 0054).
+- A station payload has the key `"group": "podcast"` when the drop file has
+  `group` `podcast`. No key is the group `music`. The station producer reads
+  the frame `TXXX:Podcast Group` through the state field `group`. A song
+  state in the group `podcast` reads its routes from `/podcast/v1`
+  (musicindex ADR 0149 R-PODSEARCH-5 item 5, ADR 0041, ADR 0055). The Mixxx
+  producer has no source of the group.
 - A display state of the same play as the newest payload carries `value`
   with its `eventGuid` and `blockGuid` (ADR 0039). The display state carries
   `album` (ADR 0013), `pubDate` (ADR 0042) and `funding` (ADR 0043,
@@ -130,6 +136,10 @@ Each check needs a person or a device.
   the removal of one producer package on a Mixxx computer.
 - ADR 0054 §Verification: after the deploy, a chapter song on the test
   station gives its index feed title as `podcastName`.
+- musicindex ADR 0149 R-PODSEARCH-5 item 5: the AzuraCast save of the slot
+  text with the `group` line. Then a podcast episode on the test station,
+  imported again with the frame `TXXX:Podcast Group`, gives
+  `"group": "podcast"` in its payload.
 - ADR 0008: the review of display task 004 and the visual check.
 - ADR 0009: two device checks.
 - ADR 0010 and ADR 0013: the app checks.

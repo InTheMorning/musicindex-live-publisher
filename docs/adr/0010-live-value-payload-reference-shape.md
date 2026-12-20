@@ -11,6 +11,8 @@ Date: 2026-10-06
   `image`, the payload uses the display URL or the relay copy of the picture.
 - Changed by: ADR 0054, accepted 2026-12-17. `podcastName` is the index
   `feed_title` of the drop file, not the album. `line` does not change.
+- Revised: 2026-12-20. The table of §The Payload For A V4V Track gets the
+  row `group`. musicindex ADR 0149 R-PODSEARCH-5 item 5 owns the key.
 
 Accepted 2026-10-06 by the operator. Item 3 of §Before Acceptance, the app
 check, stays open as an item of the review checklist. Item 2 was done on
@@ -87,6 +89,7 @@ adds these fields:
 | `line` | `[album, artist]`. When the album is not known, `[title, artist]`. | Always |
 | `author` | The artist | Always |
 | `podcastName` | The index feed title (ADR 0054). Before ADR 0054, the album. | Only when the drop file has `feed_title` |
+| `group` | `podcast` (musicindex ADR 0149 R-PODSEARCH-5 item 5). No key is the group `music`. `type` does not change. | Only when the drop file has `group` `podcast` |
 
 - `line` follows the model server. `[title, artist]` without an album follows
   `liquidsoap-vts-relay`.

@@ -54,6 +54,10 @@ pub struct StateFile {
     pub cue_in: Option<f64>,
     #[serde(default)]
     pub chapters: Option<String>,
+    /// The text of `TXXX:Podcast Group` (ADR 0041 §The State File Contract). Only `podcast` names the group
+    /// `podcast`. A missing or empty field is the group `music`.
+    #[serde(default)]
+    pub group: Option<String>,
 }
 
 #[cfg(test)]

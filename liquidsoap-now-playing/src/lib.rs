@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use lookup::{FeedTitles, RouteLookups};
+use now_playing_drop::MediumGroup;
 use now_playing_drop::display::{Artwork, DisplayOutput, ShownTrack, image_url};
 use now_playing_drop::merge::{has_percentage, local_split_routes, merged_routes};
 use now_playing_drop::picture::{MAX_PICTURE_BYTES, artwork_from, embedded_artwork};
@@ -229,8 +230,16 @@ impl Producer {
                     pairs
                 })
         };
+        // musicindex ADR 0149 R-PODSEARCH-5 item 5: a song state asks in the
+        // group of its file. A chapter song has no group in the file, so it
+        // asks in the group `music`.
+        let group = if chapters.is_empty() {
+            now_playing_drop::group_from_field(parsed.group.as_deref())
+        } else {
+            MediumGroup::Music
+        };
         self.lookups.drain(now);
-        self.lookups.update(parsed.seq, &pairs, now);
+        self.lookups.update(parsed.seq, &pairs, group, now);
         let content = render_state(
             &parsed,
             &chapters,
@@ -564,6 +573,7 @@ fn render_state(
             track_guid: None,
             album: None,
             feed_title: None,
+            group: None,
             play_id: None,
             value_routes: Vec::new(),
             value_routes_source: None,
@@ -594,6 +604,11 @@ fn render_state(
 
     let mut feed_guid = episode_feed;
     let mut track_guid = episode_item;
+    // musicindex ADR 0149 R-PODSEARCH-5 item 5: the pair of the file has the
+    // group of `TXXX:Podcast Group`. An identified chapter song names its
+    // own pair, and the file has no group for it, so it is in the group
+    // `music`.
+    let mut group = now_playing_drop::group_from_field(state.group.as_deref());
     let routes = match chapter {
         // ADR 0041 §The Song Routes: the service result, else the state.
         None if chapters.is_empty() => match song_pair(state) {
@@ -615,6 +630,7 @@ fn render_state(
             Some((feed, item)) => {
                 feed_guid = Some(feed);
                 track_guid = Some(item);
+                group = MediumGroup::Music;
                 let song = select_song_routes(chapter, feed, item, song_routes);
                 // ADR 0041 §What The Producer Writes For An Episode File: with no song routes, the chapter pays nobody.
                 if has_percentage(song) {
@@ -664,6 +680,8 @@ fn render_state(
         track_guid,
         album,
         feed_title,
+        // The group names a feed pair, so a file with no feed GUID has none.
+        group: feed_guid.and(now_playing_drop::group_field(group)),
         play_id: Some(play_id),
         value_routes: routes,
         value_routes_source: routes_source,
@@ -1020,6 +1038,150 @@ mod tests {
         let output = serde_json::from_slice(&fs::read(&producer.drop_path)?)?;
         producer.shutdown()?;
         Ok(output)
+    }
+
+    #[test]
+    fn a_podcast_file_writes_the_group_and_a_music_file_writes_no_key() -> Result<()> {
+        // musicindex ADR 0149 R-PODSEARCH-5 item 5: only `podcast` gives the
+        // key. A missing, empty or other value is the group `music`.
+        let format = state::STATE_FORMAT_2;
+        let output = drop_for(&serde_json::json!({"format": format, "group": "podcast"}))?;
+        assert_eq!(output["group"], "podcast");
+        for group in [
+            None,
+            Some(""),
+            Some("music"),
+            Some(" podcast "),
+            Some("video"),
+        ] {
+            let mut patch = serde_json::json!({"format": format});
+            if let Some(group) = group {
+                patch["group"] = group.into();
+            }
+            let output = drop_for(&patch)?;
+            assert!(output.get("group").is_none(), "{patch}");
+        }
+        // The group names a feed pair, so a file with no feed GUID has none.
+        let output = drop_for(&serde_json::json!({
+            "format": format, "group": "podcast", "feed_guid": ""
+        }))?;
+        assert!(output.get("group").is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_chapter_song_of_a_podcast_episode_is_in_the_group_music() -> Result<()> {
+        // The chapter song names its own pair, and the file has no group for
+        // it. A segment with no identified song keeps the episode group.
+        let chapters = serde_json::json!([
+            remote(0, 10_000, "song-feed", "song-item".into()),
+            {"start_ms": 10_000, "end_ms": 20_000, "title": "Talk"},
+        ]);
+        let mut patch = chapter_patch(&chapters, 4);
+        patch["group"] = "podcast".into();
+        let output = drop_for(&patch)?;
+        assert_eq!(output["feed_guid"], "song-feed");
+        assert!(output.get("group").is_none());
+        patch["elapsed"] = 15.0.into();
+        let output = drop_for(&patch)?;
+        assert_eq!(output["feed_guid"], "feed");
+        assert_eq!(output["group"], "podcast");
+        Ok(())
+    }
+
+    #[test]
+    fn a_podcast_song_state_reads_the_podcast_path() -> Result<()> {
+        // musicindex ADR 0149 R-PODSEARCH-5 item 5: the route lookup of a
+        // pair in the group `podcast` reads `/podcast/v1`.
+        let server = TestServer::start(|_| Reply::Answer {
+            status: 200,
+            body: r#"{"data":{"payment_routes":[{"address":"service","split":100}]}}"#.into(),
+        })?;
+        let temp = TempDir::new()?;
+        let now = Instant::now();
+        let (mut producer, _path) = start_service_producer(
+            &temp,
+            &server,
+            &serde_json::json!({"format": state::STATE_FORMAT_2, "group": "podcast"}),
+            now,
+            Duration::from_secs(1),
+        )?;
+        poll_for_requests(&mut producer, &server, now, 2)?;
+        assert_eq!(
+            server.requests(),
+            [
+                "/podcast/v1/feeds/feed/tracks/track?include=payment_routes,source_links",
+                "/podcast/v1/feeds/feed?include=source_links",
+            ]
+        );
+        producer.shutdown()?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_chapter_song_of_a_podcast_episode_reads_the_music_path() -> Result<()> {
+        // The file has no group for a chapter song, so its lookup reads `/v1`.
+        let server = TestServer::start(|_| Reply::Answer {
+            status: 200,
+            body: r#"{"data":{"payment_routes":[{"address":"service","split":100}]}}"#.into(),
+        })?;
+        let temp = TempDir::new()?;
+        let now = Instant::now();
+        let chapters = serde_json::json!([remote(0, 10_000, "song-feed", "song-item".into())]);
+        let mut patch = chapter_patch(&chapters, 4);
+        patch["group"] = "podcast".into();
+        let (mut producer, _path) =
+            start_service_producer(&temp, &server, &patch, now, Duration::from_secs(1))?;
+        poll_for_requests(&mut producer, &server, now, 2)?;
+        assert_eq!(
+            server.requests(),
+            [
+                "/v1/feeds/song-feed/tracks/song-item?include=payment_routes,source_links",
+                "/v1/feeds/song-feed?include=source_links",
+            ]
+        );
+        producer.shutdown()?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_new_group_of_the_same_pair_asks_again() -> Result<()> {
+        // A result of the group `music` does not stand for the group
+        // `podcast`, so a new `seq` with a new group asks again.
+        let server = TestServer::start(|_| Reply::Answer {
+            status: 404,
+            body: "{}".into(),
+        })?;
+        let temp = TempDir::new()?;
+        let now = Instant::now();
+        let format = state::STATE_FORMAT_2;
+        let (mut producer, path) = start_service_producer(
+            &temp,
+            &server,
+            &serde_json::json!({"format": format}),
+            now,
+            Duration::from_secs(1),
+        )?;
+        // The 404 track answer has no funding link, so a feed request follows.
+        poll_for_requests(&mut producer, &server, now, 2)?;
+        fs::write(
+            &path,
+            patched(
+                1.0,
+                &serde_json::json!({"format": format, "seq": 5, "group": "podcast"}),
+            )?,
+        )?;
+        poll_for_requests(&mut producer, &server, now + Duration::from_secs(1), 3)?;
+        assert_eq!(
+            server.requests()[..3],
+            [
+                "/v1/feeds/feed/tracks/track?include=payment_routes,source_links",
+                "/v1/feeds/feed?include=source_links",
+                "/podcast/v1/feeds/feed/tracks/track?include=payment_routes,source_links",
+            ]
+        );
+        producer.shutdown()?;
+        Ok(())
     }
 
     #[test]

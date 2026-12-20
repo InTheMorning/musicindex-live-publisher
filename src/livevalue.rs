@@ -36,6 +36,11 @@ pub struct LiveValuePayload {
     pub author: Option<String>,
     #[serde(rename = "podcastName", skip_serializing_if = "Option::is_none")]
     pub podcast_name: Option<String>,
+    /// The medium group of the feed pair (musicindex ADR 0149 R-PODSEARCH-5
+    /// item 5). The key is present only with the value `podcast`. No key is
+    /// the group `music`. `type` stays the block type of the value split.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
     pub value: LiveValue,
     /// The ID of the Mixxx history row for this play (ADR 0010, ADR 0039).
     /// This field is not serialized; it is used only for pairing with display state.
@@ -78,6 +83,7 @@ impl PartialEq for LiveValuePayload {
             line,
             author,
             podcast_name,
+            group,
             value,
             play_id,
             log: _,
@@ -95,6 +101,7 @@ impl PartialEq for LiveValuePayload {
             && *line == other.line
             && *author == other.author
             && *podcast_name == other.podcast_name
+            && *group == other.group
             && *value == other.value
             && *play_id == other.play_id
     }
@@ -255,6 +262,10 @@ pub fn payload_from_dropfile(
             .map(str::trim)
             .filter(|title| !title.is_empty())
             .map(str::to_owned),
+        group: now_playing_drop::group_field(now_playing_drop::group_from_field(
+            dropfile.group.as_deref(),
+        ))
+        .map(str::to_owned),
         value: live_value_from_routes(&dropfile.value_routes),
         play_id: dropfile.play_id.clone(),
         log: None,
@@ -340,6 +351,7 @@ pub fn dead_payload(
         line: None,
         author: None,
         podcast_name: None,
+        group: None,
         value: LiveValue {
             model: LiveValueModel {
                 kind: "lightning".to_owned(),
@@ -445,6 +457,7 @@ mod tests {
             track_guid: Some("track-guid".to_owned()),
             album: None,
             feed_title: None,
+            group: None,
             play_id: None,
             value_routes: vec![route(Some(90.0))],
             value_routes_source: Some("musicindex-api".to_owned()),
@@ -703,6 +716,43 @@ mod tests {
         assert_eq!(value["author"], "Alice");
         assert_eq!(value["podcastName"], "Cast a Shadow");
         Ok(())
+    }
+
+    #[test]
+    fn livevalue_podcast_item_has_the_group_key_and_a_music_item_has_none() -> Result<()> {
+        // musicindex ADR 0149 R-PODSEARCH-5 item 5: the key only with the
+        // value `podcast`. `type` stays the block type of the value split.
+        let mut dropfile = dropfile();
+        dropfile.group = Some("podcast".to_owned());
+        let value = serde_json::to_value(payload_from_dropfile(&dropfile, "e", "b"))?;
+        assert_eq!(value["group"], "podcast");
+        assert_eq!(value["type"], "music");
+
+        for group in [
+            None,
+            Some(""),
+            Some("music"),
+            Some("Podcast"),
+            Some(" podcast "),
+            Some("video"),
+        ] {
+            let mut dropfile = dropfile.clone();
+            dropfile.group = group.map(str::to_owned);
+            let value = serde_json::to_value(payload_from_dropfile(&dropfile, "e", "b"))?;
+            assert!(value.get("group").is_none(), "{group:?}");
+            assert_eq!(value["type"], "music");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn livevalue_a_new_group_is_a_new_payload() {
+        // The watcher publishes a changed payload only when `eq` sees the
+        // change, so the group is part of the comparison.
+        let music = payload_from_dropfile(&dropfile(), "e", "b");
+        let mut dropfile = dropfile();
+        dropfile.group = Some("podcast".to_owned());
+        assert_ne!(music, payload_from_dropfile(&dropfile, "e", "b"));
     }
 
     #[test]

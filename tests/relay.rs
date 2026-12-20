@@ -107,6 +107,7 @@ fn payload(title: &str) -> LiveValuePayload {
         line: Some(vec![title.to_owned(), "Alice".to_owned()]),
         author: Some("Alice".to_owned()),
         podcast_name: None,
+        group: None,
         value: LiveValue {
             model: LiveValueModel {
                 kind: "lightning".to_owned(),

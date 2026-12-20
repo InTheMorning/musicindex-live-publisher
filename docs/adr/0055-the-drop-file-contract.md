@@ -12,6 +12,8 @@
   difficult to change later, because the packages update one at a time (ADR 0053).
 - Class: situational. It describes the current input of the publisher.
 - Operator choice, 2026-12-17: a new optional field does not start a new version (R-DROP-7).
+- Revised: 2026-12-20. R-DROP-5 gets the optional field `group`. musicindex ADR 0149 R-PODSEARCH-5 item 5 owns
+  its meaning. It is an optional field, so the version does not change (R-DROP-7).
 
 ## Context
 
@@ -68,6 +70,7 @@ A block pays its routes only when the file has a feed GUID and a track GUID (ADR
 | `track_guid` | string or null | no | The MusicIndex track GUID, when it is known. |
 | `album` | string or null | no | The album of the track (ADR 0010). |
 | `feed_title` | string | no | The index title of the feed of the track (ADR 0054). |
+| `group` | string | no | The medium group of the feed pair. A producer writes only `podcast`. No key, and each other value, is the group `music` (musicindex ADR 0149 R-PODSEARCH-5 item 5). |
 | `play_id` | string or null | no | The identifier of one play (ADR 0010). |
 | `value_routes` | array | yes | The payment routes. An empty array is valid. |
 | `value_routes_source` | string or null | no | The source of the routes, for diagnostics. |

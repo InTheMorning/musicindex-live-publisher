@@ -97,6 +97,9 @@ pub fn render_metadata_json_with_routes(
         track_guid: display.tags.musicindex_value("Track Guid"),
         album: display.album,
         feed_title: display.feed_title,
+        // musicindex ADR 0149 Open Point 5: no source of the group, so the
+        // file has no key and the pair is in the group `music`.
+        group: None,
         play_id: display.play_id.map(|id| id.to_string()),
         value_routes: apply_show_value(show_value, value_routes),
         value_routes_source: routes_source,

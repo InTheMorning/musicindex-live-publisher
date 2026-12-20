@@ -276,6 +276,7 @@ mod tests {
             elapsed: Some(0.0),
             cue_in: Some(0.0),
             chapters: Some(chapters.to_owned()),
+            group: None,
         }
     }
 

@@ -370,6 +370,7 @@ fn payload(title: &str) -> LiveValuePayload {
         line: Some(vec![title.to_owned(), "Artist".to_owned()]),
         author: Some("Artist".to_owned()),
         podcast_name: None,
+        group: None,
         value: LiveValue {
             model: LiveValueModel {
                 kind: "lightning".to_owned(),
@@ -1558,6 +1559,7 @@ fn pairing_after_dead_block_has_no_value() -> Result<()> {
         line: None,
         author: None,
         podcast_name: None,
+        group: None,
         value: LiveValue {
             model: LiveValueModel {
                 kind: "lightning".to_owned(),

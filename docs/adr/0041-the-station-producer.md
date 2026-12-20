@@ -9,6 +9,11 @@
 - Supersedes: ADR 0035 (`docs/archive/adr/0035-the-station-producer.md`). This record restates each live rule of
   ADR 0035 and of its three changes. It adds no rule and removes no rule.
 - Supersedes: ADR 0040 (`docs/archive/adr/0040-a-chapter-song-has-the-episode-title-as-its-album.md`).
+- Revised: 2026-12-20. musicindex ADR 0101 superseded ADR 0093 on 2026-11-26. The citations of the frame names and
+  of the chapter list now name ADR 0101, with the same rule IDs.
+- Revised: 2026-12-20. musicindex ADR 0149 R-PODSEARCH-5 item 5 owns the medium group of a feed pair. The state
+  gets the optional field `group`, from the frame `TXXX:Podcast Group`. The drop file of the state pair gets
+  `group`, and the route lookup of a song state uses the path of its group. A chapter song is in the group `music`.
 - Revised: 2026-12-17. ADR 0054 owns `podcastName` and the drop file field `feed_title`. The station producer
   writes the index feed title of the song pair. The two restatements of `podcastName` below are corrected.
 - Revised: 2026-12-02. ADR 0048 supersedes ADR 0047. The slot text gives no picture to the HLS output.
@@ -21,7 +26,7 @@
   a change.
 - Uses: ADR 0034 for the payload image when a segment has no image URL, without a change.
 - Uses: `musicindex-live-relay` ADR 0003 (artwork forms) and ADR 0005 (`songLine`), without a change.
-- Depends on: musicindex ADR 0093 R-TAG-2 (the frame names) and R-TAG-4 (the chapter list), with R-TAG-6 (the song
+- Depends on: musicindex ADR 0101 R-TAG-2 (the frame names) and R-TAG-4 (the chapter list), with R-TAG-6 (the song
   routes in a remote entry). musicindex owns the frame names and the chapter list. This record restates the parts that
   it uses, and the musicindex record wins if the two differ.
 - Depends on: musicindex ADR 0099 R-IMAGE-4 and R-IMAGE-5 (commit `263179d`): the field `image_url` of a chapter entry.
@@ -139,6 +144,7 @@ other format.
 | `chapters` | 2 | string | The text of `TXXX:Podcast Chapters`, JSON text in a JSON string. Empty when the file has no list. |
 | `song` | 2, optional | string | `m["song"]`. Empty when the metadata has no key `song`. |
 | `picture` | 2, optional | string | The name of the picture file. Empty when the track has no selected picture. |
+| `group` | 2, optional | string | The text of `TXXX:Podcast Group`. Only `podcast` gives the group `podcast`. Empty or each other value is the group `music` (§The Route Lookup). |
 
 - An empty string is a missing value. The producer writes `null` for it.
 - A different `format` gives an error in the log and no drop file. The producer does not guess a version.
@@ -153,7 +159,7 @@ other format.
 
 ### The Frame Names
 
-musicindex ADR 0093 R-TAG-2 gives the names. The slot text and `mixxx-now-playing` read only these frames:
+musicindex ADR 0101 R-TAG-2 gives the names. The slot text and `mixxx-now-playing` read only these frames:
 
 | Field | Frame |
 | --- | --- |
@@ -164,6 +170,7 @@ musicindex ADR 0093 R-TAG-2 gives the names. The slot text and `mixxx-now-playin
 | Contributors | `TXXX:Podcast Contributors` |
 | Description | `COMM:Podcast Description` |
 | Chapters | `TXXX:Podcast Chapters` |
+| Medium group | `TXXX:Podcast Group` (musicindex ADR 0101 R-TAG-2, ADR 0149 R-PODSEARCH-5 item 5). The slot text reads it. `mixxx-now-playing` does not read it. |
 
 - The readers do not read the old `MusicIndex` frames. A file with only old frames has no GUID, so it pays nobody
   (ADR 0024).
@@ -207,7 +214,7 @@ that applies wins:
 
 ### The Chapter List
 
-The producer parses `chapters` as a JSON array. Each entry has these fields (musicindex ADR 0093 R-TAG-4 and ADR 0099
+The producer parses `chapters` as a JSON array. Each entry has these fields (musicindex ADR 0101 R-TAG-4 and ADR 0099
 R-IMAGE-4):
 
 | Field | Type | Use in the producer |
@@ -271,6 +278,8 @@ identified split is usable when the song routes of §The Route Lookup have a per
   `ls-<track_started in ms>-<seq>-<segment start in ms>`. Each segment thus gets its own line in the show log
   (ADR 0017).
 - `duration_secs` stays `null`.
+- `group` is `podcast` when the identity is the episode GUIDs and the state `group` is `podcast`. The chapter GUIDs
+  have no `group`, so a chapter song is in the group `music`. A drop file with no feed GUID has no `group`.
 
 ### The Album Of A Segment
 
@@ -336,7 +345,9 @@ For a fresh state with `live` and `jingle` `false`, the producer selects one loo
 A state has no chapter list when its format is 1, or when its list is empty, missing or not valid.
 
 - **The request.** `GET <endpoint>/v1/feeds/<feed_guid>/tracks/<item_guid>?include=payment_routes`. The routes are
-  `data.payment_routes` of the answer. The producer never asks with one GUID, and it never uses the value block of the
+  `data.payment_routes` of the answer. A song state with the state `group` `podcast` uses `/podcast/v1`, not
+  `/v1`. This also applies to the request of the feed funding links. An episode state asks in the group `music`, because the
+  file has no group for a chapter song. The producer never asks with one GUID, and it never uses the value block of the
   feed in place of the track.
 - **The endpoint.** The option `--route-service URL`. The default is `https://api.musicindex.org`, the default of the
   Mixxx producer.
@@ -344,7 +355,9 @@ A state has no chapter list when its format is 1, or when its list is empty, mis
   thread sends a request for each identified remote split, one at a time, in the order of `start_ms`. Each request has
   a time limit of 5 seconds.
 - **The cache.** The cache holds one result for each pair of GUIDs of the current file. At a new `seq`, the producer
-  keeps the results of the pairs that are also in the new state, and removes the other results. A result is the
+  keeps the results of the pairs that are also in the new state, and removes the other results. When the group of
+  the new state is different, the producer keeps no result, because the old results came from a different path. A
+  result is the
   routes, or "no routes" for an answer 404 or an answer with an empty route list.
 - **No answer.** A time-out, a network error, an answer that the producer cannot parse, or an HTTP error other than
   404 is not a result. The producer asks again after 30 seconds, while the file plays. It writes one `warn` line for
@@ -577,6 +590,9 @@ and they stay green:
   with the second request after 30 seconds, a late answer with the same `play_id`, and the cache at a new `seq`.
 - A song state of format 1 and of format 2 gives one request with the two state GUIDs. A jingle, a `live` state, a
   state with one GUID and an episode state send no request for the state GUIDs.
+- The medium group: a song state with `group` `podcast` asks `/podcast/v1`. A chapter song of a podcast episode asks
+  `/v1`. A new `seq` with a new group asks again. The drop file has `group` only for `podcast`, only with a feed GUID,
+  and not for a chapter song.
 - The display state of each segment, the song line rules, a jingle, `live`, no `display_dir`, a format 2 state without
   `song` or `picture`, and a song line of 1,025 characters.
 - The artwork rules: a valid URL, a JPEG and a PNG picture file, a refused URL with a picture, a missing picture, a GIF,
@@ -675,6 +691,6 @@ service answer has no image field in this chain.
 - `liquidsoap/musicindex-state.liq`
 - `liquidsoap-now-playing/src/`, `now-playing-drop/src/`
 - `docs/runbooks/musicindex-producer-tutorial.md`
-- musicindex ADR 0093, ADR 0099 and ADR 0075
+- musicindex ADR 0101, ADR 0099 and ADR 0075
 - `musicindex-research/sources/podcast-namespace/docs/tags/value-time-split.md`
 - `musicindex-research/sources/broadcast-audio/streaming` (Liquidsoap and AzuraCast sources)

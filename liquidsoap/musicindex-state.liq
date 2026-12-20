@@ -206,6 +206,7 @@ def musicindex_write() =
       description = m["podcast description"],
       contributors = m["podcast contributors"],
       chapters = m["podcast chapters"],
+      group = m["podcast group"],
       picture = picture_name
     })
     try

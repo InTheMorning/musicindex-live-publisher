@@ -50,7 +50,7 @@ A player that reads HLS timed ID3 can pair the segment with its display state by
 - AzuraCast with Liquidsoap 2.4.6. The tests used only that version. AzuraCast 0.24.1 is the code that the research examined.
 - Root access to the host, for the bind mount.
 - Access to the AzuraCast web interface with the permission to edit the Liquidsoap configuration.
-- Media files with the MusicIndex tags. HitIt writes these tags (`src/audio_tags.rs` in the HitIt repository). The slot text reads `podcast item guid`, `podcast feed guid`, `podcast value routes`, `podcast image`, `podcast description`, `podcast contributors` and `podcast chapters`.
+- Media files with the MusicIndex tags. HitIt writes these tags (`src/audio_tags.rs` in the HitIt repository). The slot text reads `podcast item guid`, `podcast feed guid`, `podcast value routes`, `podcast image`, `podcast description`, `podcast contributors`, `podcast chapters` and `podcast group`.
 - A time with a small number of listeners. Two steps stop the stream for some seconds.
 - Sufficient memory. On a host with 2 GiB, examine `ps -C docker-proxy --no-headers | wc -l`. The AzuraCast `docker-compose.yml` publishes 150 ports, and the Docker userland proxy starts one process for each port and each IP version. On the test host, these processes used 960 MiB. To stop them, put `{ "userland-proxy": false }` in `/etc/docker/daemon.json` and restart Docker. Docker then forwards the ports with firewall rules.
 

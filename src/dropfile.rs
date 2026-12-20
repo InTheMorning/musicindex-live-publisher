@@ -31,6 +31,11 @@ pub struct DropFile {
     /// version 3: an older producer does not write it (ADR 0054).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feed_title: Option<String>,
+    /// The medium group of the feed pair. An optional field of version 3:
+    /// only `podcast` names a group, and no key is the group `music`
+    /// (ADR 0055 R-DROP-5, musicindex ADR 0149 R-PODSEARCH-5 item 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
     pub play_id: Option<String>,
     pub value_routes: Vec<PaymentRoute>,
     pub value_routes_source: Option<String>,
@@ -134,6 +139,25 @@ mod tests {
     }
 
     #[test]
+    fn dropfile_version_3_reads_the_optional_group() -> Result<()> {
+        // musicindex ADR 0149 R-PODSEARCH-5 item 5: an optional field of
+        // version 3. The serialized file has the key only when the producer
+        // wrote it.
+        let input = valid_dropfile_json().replace(
+            r#""album": "Test Album","#,
+            r#""album": "Test Album", "group": "podcast","#,
+        );
+        let parsed =
+            parse(input.as_bytes())?.ok_or_else(|| anyhow!("expected known schema to parse"))?;
+        assert_eq!(parsed.group.as_deref(), Some("podcast"));
+        assert_eq!(
+            serde_json::to_value(parsed)?,
+            serde_json::from_str::<serde_json::Value>(&input)?
+        );
+        Ok(())
+    }
+
+    #[test]
     fn dropfile_version_3_reads_the_optional_feed_title() -> Result<()> {
         // ADR 0054: an optional field of version 3. The serialized file has
         // the key only when the producer wrote it.
@@ -209,6 +233,9 @@ mod tests {
         assert_eq!(parsed.album, None);
         // ADR 0054: a version 3 file of an older producer has no feed title.
         assert_eq!(parsed.feed_title, None);
+        // musicindex ADR 0149 R-PODSEARCH-5 item 5: an older file has no
+        // group, and it reads as the group `music`.
+        assert_eq!(parsed.group, None);
         assert_eq!(parsed.play_id, None);
         assert!(parsed.value_routes.is_empty());
         Ok(())

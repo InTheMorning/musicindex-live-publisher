@@ -152,7 +152,7 @@ A live DJ then has the event (ADR 0023).
 
 | Module | Function |
 |---|---|
-| `lib.rs` | `Version3DropFile`. |
+| `lib.rs` | `Version3DropFile`. `MediumGroup`, `group_field` and `group_from_field` for the drop file field `group`. |
 | `instance.rs` | Reads the target of one instance and makes its paths. |
 | `lock.rs` | `.producer.lock`, with a wait of at most 2 s (ADR 0016). |
 | `sink.rs` | Writes to a temporary file, then renames. Does not write the same content again. |
