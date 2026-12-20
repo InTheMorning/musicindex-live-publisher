@@ -168,6 +168,7 @@ gives the state of each other area.
   version 3 as an optional field. The publisher sends it as `podcastName`.
   The station check is open
 - [ADR 0055: The now-playing drop-file contract](adr/0055-the-drop-file-contract.md)
+- [ADR 0056: Agents reach the test station as an admin account](adr/0056-agents-reach-the-test-station-as-an-admin-account.md)
   — Accepted. One current record for the drop file. It replaces ADR 0002
   and its three changes. A new optional field needs no new version
 
