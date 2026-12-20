@@ -140,14 +140,9 @@ Each check needs a person or a device.
   the removal of one producer package on a Mixxx computer.
 - ADR 0054 §Verification: after the deploy, a chapter song on the test
   station gives its index feed title as `podcastName`.
-- musicindex ADR 0149 R-PODSEARCH-5 item 5: the AzuraCast save of the slot
-  text with the `group` line. Then the operator imports the podcast episodes
-  of the test station again with the `station-import` of this commit
-  (musicindex-lib 4749bd9). A podcast episode gives `"group": "podcast"`
-  in its payload.
 - ADR 0056 §Setup: the account `stationadmin` does not exist yet. The
-  auto mode check of the agent refused the setup command, so the operator
-  must approve it or make the account.
+  operator runs the setup. Until then, agents work as root with R-ACCESS-2
+  and R-ACCESS-3 (ADR 0056 §Open Checks).
 - ADR 0008: the review of display task 004 and the visual check.
 - ADR 0009: two device checks.
 - ADR 0010 and ADR 0013: the app checks.
