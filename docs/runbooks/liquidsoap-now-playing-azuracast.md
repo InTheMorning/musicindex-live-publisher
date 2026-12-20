@@ -376,6 +376,15 @@ When an image URL is available, the import writes it in `TXXX:Podcast Image` if 
 producer shows that image. A downloaded file that has this frame keeps its value. An item with no image URL gets no
 frame. A file that you imported before this change has no frame. Import it again to get the frame.
 
+The import writes `TXXX:Podcast Group` with the value `podcast` when the channel `podcast:medium` of the feed is in the
+group `podcast` (musicindex ADR 0149 R-PODSEARCH-5 item 5). A song gets the group of its song feed. An episode gets
+the group of its episode feed. A music feed, a video feed and a feed with no medium write no frame, and the station
+producer reads that file as music. A downloaded file that has a group frame keeps its value.
+
+A file that you imported before this change has no frame. The payload of that podcast item has no group, so the app
+asks the music path. Import the episodes and the songs of podcast feeds again, and send the new files to the station.
+The operator runs this import.
+
 The command does not upload files (musicindex ADR 0092 R-STATION-5). Send the `songs/` and `episodes/` folders to the
 station with its AzuraCast SFTP account:
 

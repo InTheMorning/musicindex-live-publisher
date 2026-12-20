@@ -134,6 +134,10 @@ fn routes(
     let wav_song_feed = format!(
         r#"<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Wav Songs</title><podcast:guid>wav-feed</podcast:guid><item><guid>wav-song</guid><title>Wav Song</title><enclosure url="{base_url}/audio/song.wav" type="audio/wav" length="1"/></item></channel></rss>"#
     );
+    let podcast_episode_feed = episode_feed.replace(
+        "<podcast:guid>podcast-feed</podcast:guid>",
+        "<podcast:guid>podcast-feed</podcast:guid><podcast:medium>podcast</podcast:medium>",
+    );
     let song_lookup = format!(r#"{{"data":{{"feed_url":"{base_url}/song-feed.xml"}}}}"#);
     let mut map = HashMap::new();
     map.insert(
@@ -152,6 +156,24 @@ fn routes(
         "/episode-feed.xml".into(),
         (200, "application/rss+xml", episode_feed.into_bytes()),
     );
+    map.insert(
+        "/podcast-episode-feed.xml".into(),
+        (
+            200,
+            "application/rss+xml",
+            podcast_episode_feed.into_bytes(),
+        ),
+    );
+    for (name, medium) in MEDIUM_FEEDS {
+        map.insert(
+            format!("/{name}.xml"),
+            (
+                200,
+                "application/rss+xml",
+                medium_song_feed(base_url, name, medium).into_bytes(),
+            ),
+        );
+    }
     map.insert(
         "/v1/feeds/song-feed".into(),
         (200, "application/json", song_lookup.into_bytes()),
@@ -192,6 +214,24 @@ fn routes(
     map
 }
 
+/// The song feeds of the group test: each has one song and the given medium.
+const MEDIUM_FEEDS: [(&str, Option<&str>); 5] = [
+    ("podcast-songs", Some("podcast")),
+    ("spaced-podcast-songs", Some(" Podcast ")),
+    ("music-songs", Some("music")),
+    ("no-medium-songs", None),
+    ("video-songs", Some("video")),
+];
+
+fn medium_song_feed(base_url: &str, name: &str, medium: Option<&str>) -> String {
+    let medium = medium
+        .map(|medium| format!("<podcast:medium>{medium}</podcast:medium>"))
+        .unwrap_or_default();
+    format!(
+        r#"<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>{name}</title><podcast:guid>{name}</podcast:guid>{medium}<item><guid>{name}-item</guid><title>Song of {name}</title><enclosure url="{base_url}/audio/tagged.mp3" type="audio/mpeg" length="1"/></item></channel></rss>"#
+    )
+}
+
 /// The MP3 fixture with the frame `TXXX:Podcast Image` before the import. It
 /// also has its own album, track number, date and genre.
 fn framed_audio(tagged_audio: &[u8]) -> Vec<u8> {
@@ -204,6 +244,7 @@ fn framed_audio(tagged_audio: &[u8]) -> Vec<u8> {
             feed_guid: "old-feed".into(),
             item_guid: "old-item".into(),
             image: Some(OLD_IMAGE.into()),
+            is_podcast_group: false,
         },
         &[
             file_edit("TALB", "File Album"),
@@ -465,6 +506,77 @@ fn song_files_get_the_image_url_and_no_image_gives_no_frame() {
         Some(format!("{}/art/song.jpg", server.base_url))
     );
     assert_eq!(image("songs/song-item-2.flac"), None);
+}
+
+// musicindex ADR 0149 R-PODSEARCH-5 item 5: only an item of a feed in the
+// medium group `podcast` gets `TXXX:Podcast Group`. A song gets the group of its
+// own feed, and an episode gets the group of the episode feed.
+#[test]
+fn only_an_item_of_a_podcast_feed_gets_the_group_frame() {
+    let server = TestServer::start();
+    let folder = tempfile::tempdir().expect("temporary folder");
+    let items: Vec<(&str, String, String)> = MEDIUM_FEEDS
+        .iter()
+        .map(|(name, _)| (*name, format!("{name}.xml"), format!("{name}-item")))
+        .collect();
+    let references: Vec<(&str, &str, &str)> = items
+        .iter()
+        .map(|(name, feed, item)| (*name, feed.as_str(), item.as_str()))
+        .collect();
+    let mut options = options(&folder);
+    options.songs = Some(write_local_feed(
+        &folder,
+        "music.xml",
+        &mp3_song_list(&server.base_url, &references),
+    ));
+    let result = run(&options, server.config()).expect("run import");
+    assert_eq!(result.error_count(), 0);
+
+    let group = |name: &str| {
+        read_podcast_tags(&options.out.join(name))
+            .expect("read tags")
+            .group
+    };
+    assert_eq!(
+        group("songs/podcast-songs-item.mp3").as_deref(),
+        Some("podcast")
+    );
+    // The parser classifies the medium, so spaces and capitals do not change it.
+    assert_eq!(
+        group("songs/spaced-podcast-songs-item.mp3").as_deref(),
+        Some("podcast")
+    );
+    assert_eq!(group("songs/music-songs-item.mp3"), None);
+    assert_eq!(group("songs/no-medium-songs-item.mp3"), None);
+    assert_eq!(group("songs/video-songs-item.mp3"), None);
+
+    let mut episodes = self::options(&folder);
+    episodes.out = folder.path().join("episodes-out");
+    episodes.episode_feed = Some(format!("{}/podcast-episode-feed.xml", server.base_url));
+    episodes.episodes = vec!["episode-guid-2".into()];
+    let result = run(&episodes, server.config()).expect("run podcast episode import");
+    assert_eq!(result.error_count(), 0);
+    assert_eq!(
+        read_podcast_tags(&episodes.out.join("episodes/episode-guid-2.mp3"))
+            .expect("read episode tags")
+            .group
+            .as_deref(),
+        Some("podcast")
+    );
+
+    // The episode feed of the other tests has no medium.
+    let mut episodes = self::options(&folder);
+    episodes.out = folder.path().join("no-medium-out");
+    episodes.episode_feed = Some(format!("{}/episode-feed.xml", server.base_url));
+    episodes.episodes = vec!["episode-guid-2".into()];
+    let result = run(&episodes, server.config()).expect("run episode import");
+    assert_eq!(result.error_count(), 0);
+    assert_eq!(
+        read_podcast_tags(&episodes.out.join("episodes/episode-guid-2.mp3"))
+            .expect("read episode tags")
+            .group,
+        None
+    );
 }
 
 // musicindex ADR 0096 R-IMAGE-3 item 1: the episode gets the channel image.

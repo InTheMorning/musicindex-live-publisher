@@ -506,6 +506,7 @@ fn import_song(
             feed_guid: resolved.feed_guid,
             item_guid: resolved.item_guid,
             image: new_image(&destination, resolved.image_url),
+            is_podcast_group: is_podcast_group(channel),
         },
         &edits,
         &NoReferences,
@@ -690,6 +691,7 @@ fn import_episode(
             value_routes: routes,
             image: new_image(&destination, musicindex_fetch::image_url(values, track)),
             splits: episode_splits.splits,
+            is_podcast_group: is_podcast_group(Some(values)),
         },
         &edits,
         &NoReferences,
@@ -720,6 +722,18 @@ fn import_episode(
 // This alias keeps the parser type reachable through musicindex-fetch only.
 mod stophammer_values {
     pub use musicindex_fetch::stophammer_parser::FeedValues;
+}
+
+/// Tells if the feed is in the medium group `podcast` (musicindex ADR 0149
+/// R-PODSEARCH-5 item 5). Only that class writes `TXXX:Podcast Group`. A music
+/// feed, a publisher feed, a feed in no group and a feed with no medium write no
+/// frame. A feed that the import cannot read writes no frame.
+fn is_podcast_group(values: Option<&stophammer_values::FeedValues>) -> bool {
+    use musicindex_fetch::stophammer_parser::medium_group::{MediumClass, MediumGroup, classify};
+    matches!(
+        classify(values.and_then(|values| values.raw_medium.as_deref())),
+        MediumClass::Group(MediumGroup::Podcast)
+    )
 }
 
 fn base_item(

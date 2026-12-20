@@ -170,7 +170,7 @@ musicindex ADR 0101 R-TAG-2 gives the names. The slot text and `mixxx-now-playin
 | Contributors | `TXXX:Podcast Contributors` |
 | Description | `COMM:Podcast Description` |
 | Chapters | `TXXX:Podcast Chapters` |
-| Medium group | `TXXX:Podcast Group` (musicindex ADR 0101 R-TAG-2, ADR 0149 R-PODSEARCH-5 item 5). The slot text reads it. `mixxx-now-playing` does not read it. |
+| Medium group | `TXXX:Podcast Group` (musicindex ADR 0101 R-TAG-2, ADR 0149 R-PODSEARCH-5 item 5). The slot text reads this frame, but `mixxx-now-playing` does not. `station-import` writes `podcast` only when the channel `podcast:medium` of the feed is in the group `podcast`. A song file uses its song feed, and an episode file uses its episode feed. Each other medium, and a feed with no medium, writes no frame. A downloaded file keeps a group frame that it has. |
 
 - The readers do not read the old `MusicIndex` frames. A file with only old frames has no GUID, so it pays nobody
   (ADR 0024).
