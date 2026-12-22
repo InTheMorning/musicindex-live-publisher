@@ -15,8 +15,8 @@ tempfile = "3"
 toml = "1.0"
 tracing = "0.1"
 sha2 = { version = "0.10", default-features = false }
-musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "7b5fef91ca4d1f5a8ff75188a8c55628646441aa" }
-stophammer-parser = { git = "https://github.com/InTheMorning/stophammer-parser", rev = "af314fba95be2322ab7626c8bcd53ab4d39cc340", default-features = false }
+musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
+stophammer-parser = { git = "https://github.com/InTheMorning/stophammer-parser", rev = "7c4898dc14bb6ad342ce5549916209e0a983ebbb", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "charset", "http2", "json", "native-tls", "system-proxy"] }
 [features]
 test-server = []
