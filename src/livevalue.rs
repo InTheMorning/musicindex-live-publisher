@@ -424,9 +424,11 @@ pub fn format_split(split: f64) -> String {
 
 /// Returns whether a block can carry `route` (`AGENTS.md` §4 Payment Safety).
 ///
-/// A route with no address cannot get a payment. A split of 0, a negative
-/// split and a split that is not finite give no correct share. A block does
-/// not carry these routes.
+/// A route with no address cannot get a payment. A route with no split, a
+/// split of 0, a negative split and a split that is not finite give no
+/// correct share. A block does not carry these routes. The rule for the split
+/// is that of `payable_destination` in `musicindex-relay-client`, which the
+/// listener apps use.
 pub(crate) fn is_usable_route(route: &PaymentRoute) -> bool {
     route
         .address
@@ -434,7 +436,7 @@ pub(crate) fn is_usable_route(route: &PaymentRoute) -> bool {
         .is_some_and(|address| !address.trim().is_empty())
         && route
             .split
-            .is_none_or(|split| split.is_finite() && split > 0.0)
+            .is_some_and(|split| split.is_finite() && split > 0.0)
 }
 
 fn live_value_from_routes(routes: &[PaymentRoute]) -> LiveValue {
@@ -886,6 +888,8 @@ mod tests {
             route(Some(-5.0)),
             route(Some(f64::INFINITY)),
             route(Some(f64::NAN)),
+            route(Some(f64::NEG_INFINITY)),
+            route(None),
             no_address,
             empty_address,
             route(Some(90.0)),

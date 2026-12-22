@@ -335,7 +335,7 @@ impl DropWatcher {
             tracing::warn!(
                 target = %target.name,
                 refused,
-                "drop file has a route with no address or with a split that is not above 0. The block does not carry it"
+                "drop file has a route with no address, or with no split that is a finite number above 0. The block does not carry it"
             );
         }
         let missing_field = [

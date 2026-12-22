@@ -314,9 +314,9 @@ This service routes money. These rules are not style preferences.
   with the GUID of the last block (ADR 0029).
 - Never derive a split from a title, a file name, or a fuzzy match. Use the
   supplied metadata only.
-- A block does not carry a route with no address, with a split of 0, with a
-  negative split or with a split that is not finite. When no route stays,
-  the block is the dead block (operator choice, 2026-12-22).
+- A block does not carry a route with no address, with no split, with a
+  split of 0, with a negative split or with a split that is not finite. When
+  no route stays, the block is the dead block (operator choice, 2026-12-22).
 - A block pays its routes only when its drop file has a feed GUID and a
   track GUID (ADR 0024). A track GUID is unique only in its feed.
 - The assembled payload must never hold exactly the keys `event_id` and
