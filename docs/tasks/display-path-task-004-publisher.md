@@ -168,13 +168,11 @@ The review accepts these deviations:
 - At startup, the display state goes out with no stream delay, as the startup
   payload does.
 - `config show` and `target list` do not show `display_dir`.
+- `target add --replace` keeps the `display_dir` of the target
+  (`tests/config.rs` `target_add_replace_command_keeps_display_dir`).
 
 Open items:
 
-- `target add --replace` writes the target from its flags only. It removes a
-  `display_dir` from the file. The control command has no `--display-dir`
-  option. This needs a task before a control surface uses `--replace` on a
-  target with a display path.
 - The watch on a display directory is added one time. If that directory is
   deleted and made again, the publisher gets no display event until a
   restart.

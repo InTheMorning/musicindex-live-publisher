@@ -51,6 +51,10 @@ task packet.
   mapping are present (ADR 0006). Without the connector, it uses the
   history-only mode of ADR 0029. `mixxx-now-playing command fade-now` starts
   an AutoDJ fade (ADR 0007).
+- The Mixxx producer pays the show recipients of `show-value.json` with
+  each payable song (ADR 0052). HitIt ADR 0128 calls `show-value set` and
+  `show-value clear` after each save of the show payments (ADR 0052
+  R-SHOW-2).
 - `mixxx-now-playing` reads `~/.config/hitit/config.toml` first, then
   `~/.config/v4vmm/config.toml` (ADR 0018).
 - The Mixxx producer sends the song line to `butt` (ADR 0008, ADR 0009). It
@@ -158,6 +162,7 @@ Each check needs a person or a device.
 - ADR 0021: the operator runs `setup-mixxx-musicindex --migrate-units` on the
   computer of the private stream, then switches to a show instance and back.
 - ADR 0023 and ADR 0024: the check with a DJ publisher and the last review.
+- ADR 0052: the check with a Podcast Guru boost.
 - ADR 0051: the check with a DJ who streams real audio to the station, where
   the station producer releases its lock.
 - ADR 0029 §Verification: the Podcast Guru check.
@@ -202,11 +207,6 @@ Each check needs a person or a device.
 
 ### Not Started
 
-- ADR 0052: the Mixxx producer pays the show recipients of
-  `show-value.json` with each payable song. The producer code and the
-  `show-value set` and `show-value clear` commands are done. HitIt ADR 0128
-  calls the commands (ADR 0052 R-SHOW-2) after each save of the show
-  payments. The check with a Podcast Guru boost is open.
 - ADR 0015, live segments from HitIt, has no implementation. It needs a
   HitIt ADR first.
 - A track identity source that is earlier than the Mixxx history row needs a

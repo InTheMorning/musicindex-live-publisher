@@ -255,7 +255,7 @@ with the code. The main session examined the items that have a mark.
 | Missing test: two tracks at one path | Fixed | `tests/watcher.rs` `watcher_next_track_at_same_path_gets_a_new_block_guid` |
 | Missing test: NULL or dangling location | Fixed | `mixxx-now-playing/tests/history.rs` |
 | Missing test: fatal publish signal | Fixed | `tests/relay.rs` `relay_worker_stops_after_fatal_so_the_process_cannot_publish_silently` |
-| Missing test: malformed route frame | Open | No test in `mixxx-now-playing/tests/render.rs` |
+| Missing test: malformed route frame | Fixed | `mixxx-now-playing/tests/render.rs` `render_malformed_routes_returns_empty_routes` |
 | Missing test: `systemd-analyze verify` | Open | `.github/workflows/ci.yml` does not run it |
 
 ## Architectural Drift
