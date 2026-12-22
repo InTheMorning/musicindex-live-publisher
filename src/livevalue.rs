@@ -236,7 +236,11 @@ pub fn payload_from_dropfile(
     // ADR 0010: `line` is `[album, artist]`, as the model server sends it.
     // With no album, the title takes the place of the album.
     // ADR 0054: `podcastName` is the index feed title, never the album.
-    let album = dropfile.album.as_deref().filter(|album| !album.is_empty());
+    // An album of only white space is no album.
+    let album = dropfile
+        .album
+        .as_deref()
+        .filter(|album| !album.trim().is_empty());
     let line = vec![
         album.unwrap_or(&dropfile.title).to_owned(),
         dropfile.artist.clone(),
@@ -244,8 +248,12 @@ pub fn payload_from_dropfile(
 
     LiveValuePayload {
         title: track_payload_title(&dropfile.artist, &dropfile.title),
-        // ADR 0034 rule 1: an empty `image` is no image.
-        image: dropfile.image.clone().filter(|image| !image.is_empty()),
+        // ADR 0034 rule 1: an empty `image` is no image. An `image` of only
+        // white space is also no image.
+        image: dropfile
+            .image
+            .clone()
+            .filter(|image| !image.trim().is_empty()),
         description: String::new(),
         kind: "music".to_owned(),
         start_time: 0,
@@ -274,7 +282,7 @@ pub fn payload_from_dropfile(
 
 /// Returns whether a drop file can pay its value routes.
 pub(crate) fn has_payable_routes(dropfile: &DropFile) -> bool {
-    !dropfile.value_routes.is_empty()
+    dropfile.value_routes.iter().any(is_usable_route)
         && dropfile
             .feed_guid
             .as_deref()
@@ -414,6 +422,21 @@ pub fn format_split(split: f64) -> String {
     split.to_string()
 }
 
+/// Returns whether a block can carry `route` (`AGENTS.md` §4 Payment Safety).
+///
+/// A route with no address cannot get a payment. A split of 0, a negative
+/// split and a split that is not finite give no correct share. A block does
+/// not carry these routes.
+pub(crate) fn is_usable_route(route: &PaymentRoute) -> bool {
+    route
+        .address
+        .as_deref()
+        .is_some_and(|address| !address.trim().is_empty())
+        && route
+            .split
+            .is_none_or(|split| split.is_finite() && split > 0.0)
+}
+
 fn live_value_from_routes(routes: &[PaymentRoute]) -> LiveValue {
     LiveValue {
         model: LiveValueModel {
@@ -421,7 +444,11 @@ fn live_value_from_routes(routes: &[PaymentRoute]) -> LiveValue {
             method: "keysend".to_owned(),
             suggested: None,
         },
-        destinations: routes.iter().map(destination_from_payment_route).collect(),
+        destinations: routes
+            .iter()
+            .filter(|route| is_usable_route(route))
+            .map(destination_from_payment_route)
+            .collect(),
     }
 }
 
@@ -842,6 +869,69 @@ mod tests {
                 "value"
             ]
         );
+        Ok(())
+    }
+
+    /// `AGENTS.md` §4 Payment Safety: a block does not carry a route with no
+    /// address or with a split that gives no correct share.
+    #[test]
+    fn livevalue_refuses_a_route_with_a_bad_split_or_no_address() {
+        let mut no_address = route(Some(5.0));
+        no_address.address = None;
+        let mut empty_address = route(Some(5.0));
+        empty_address.address = Some("  ".to_owned());
+        let mut dropfile = dropfile();
+        dropfile.value_routes = vec![
+            route(Some(0.0)),
+            route(Some(-5.0)),
+            route(Some(f64::INFINITY)),
+            route(Some(f64::NAN)),
+            no_address,
+            empty_address,
+            route(Some(90.0)),
+        ];
+
+        let payload = payload_from_dropfile(&dropfile, "event-guid", "block-guid");
+        assert_eq!(payload.value.destinations.len(), 1);
+        assert_eq!(payload.value.destinations[0].split.as_deref(), Some("90"));
+        assert!(has_payable_routes(&dropfile));
+
+        dropfile.value_routes.pop();
+        assert!(!has_payable_routes(&dropfile));
+    }
+
+    #[test]
+    fn an_image_or_an_album_of_only_white_space_is_not_in_the_payload() {
+        let mut dropfile = dropfile();
+        dropfile.image = Some(" \t ".to_owned());
+        dropfile.album = Some("  ".to_owned());
+
+        let payload = payload_from_dropfile(&dropfile, "event-guid", "block-guid");
+        assert_eq!(payload.image, None);
+        assert_eq!(
+            payload.line,
+            Some(vec!["Some Track".to_owned(), "Alice".to_owned()])
+        );
+    }
+
+    /// The letters of each language go to the relay unchanged. A search with
+    /// a plain `o` did not find `Øystein` on 2026-12-22.
+    #[test]
+    fn livevalue_keeps_the_letters_of_other_languages() -> Result<()> {
+        let mut dropfile = dropfile();
+        dropfile.artist = "Øystein Sevåg".to_owned();
+        dropfile.title = "Für Élise – 夜に駆ける".to_owned();
+        dropfile.album = Some("Ελληνικά & עברית".to_owned());
+        dropfile.feed_title = Some("Ñandú Ærø".to_owned());
+        dropfile.value_routes[0].recipient_name = Some("Øystein Sevåg".to_owned());
+
+        let payload = payload_from_dropfile(&dropfile, "event-guid", "block-guid");
+        let json = serde_json::to_value(&payload)?;
+        assert_eq!(json["title"], "Øystein Sevåg - Für Élise – 夜に駆ける");
+        assert_eq!(json["author"], "Øystein Sevåg");
+        assert_eq!(json["line"], json!(["Ελληνικά & עברית", "Øystein Sevåg"]));
+        assert_eq!(json["podcastName"], "Ñandú Ærø");
+        assert_eq!(json["value"]["destinations"][0]["name"], "Øystein Sevåg");
         Ok(())
     }
 }

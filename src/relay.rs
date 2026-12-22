@@ -286,6 +286,11 @@ impl RelayClient {
     pub fn new(timeout: Duration) -> Result<Self> {
         let client = Client::builder()
             .timeout(timeout)
+            // musicindex ADR 0083 R-VERSION-6: the form is `name/version`.
+            .user_agent(concat!(
+                "musicindex-live-publisher/",
+                env!("CARGO_PKG_VERSION")
+            ))
             .build()
             .context("build relay HTTP client")?;
         Ok(Self { client })

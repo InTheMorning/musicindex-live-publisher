@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use anyhow::{Context, Result};
 use uuid::Uuid;
 
-use crate::livevalue::{dead_payload_with_log, has_payable_routes};
+use crate::livevalue::{dead_payload_with_log, has_payable_routes, is_usable_route};
 use crate::{
     DeadBlockSettings, DropFile, LiveValuePayload, LogFacts, ProducerState, dead_payload, parse,
     payload_from_dropfile,
@@ -77,7 +77,11 @@ enum TrackIdentity {
         track_guid: String,
         play_id: Option<String>,
     },
-    ArtistTitle(String, String),
+    ArtistTitle {
+        artist: String,
+        title: String,
+        play_id: Option<String>,
+    },
 }
 
 fn track_identity(dropfile: &DropFile) -> TrackIdentity {
@@ -87,7 +91,11 @@ fn track_identity(dropfile: &DropFile) -> TrackIdentity {
             track_guid: guid.to_owned(),
             play_id: dropfile.play_id.clone(),
         },
-        _ => TrackIdentity::ArtistTitle(dropfile.artist.clone(), dropfile.title.clone()),
+        _ => TrackIdentity::ArtistTitle {
+            artist: dropfile.artist.clone(),
+            title: dropfile.title.clone(),
+            play_id: dropfile.play_id.clone(),
+        },
     }
 }
 
@@ -226,8 +234,19 @@ impl DropWatcher {
     }
 
     fn payload_for_upsert(&mut self, path: &Path) -> Result<Option<LiveValuePayload>> {
-        let (file, metadata) = bounded_read::open_regular(path)
-            .with_context(|| format!("open drop file {}", path.display()))?;
+        // ADR 0029 §Publisher Behavior: a file that the publisher cannot open
+        // or read is a file that it cannot use. The watch loop continues.
+        let (file, metadata) = match bounded_read::open_regular(path) {
+            Ok(opened) => opened,
+            Err(error) => {
+                tracing::warn!(
+                    path = %path.display(),
+                    %error,
+                    "cannot open the drop file; publishing the dead block"
+                );
+                return Ok(self.dead_for_path(path, SystemTime::now()));
+            }
+        };
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
@@ -250,8 +269,17 @@ impl DropWatcher {
         }
         #[cfg(not(unix))]
         let _ = metadata;
-        let bytes = bounded_read::read_opened(file, path, MAX_DROP_FILE_BYTES)
-            .with_context(|| format!("read drop file {}", path.display()))?;
+        let bytes = match bounded_read::read_opened(file, path, MAX_DROP_FILE_BYTES) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                tracing::warn!(
+                    path = %path.display(),
+                    %error,
+                    "cannot read the drop file; publishing the dead block"
+                );
+                return Ok(self.dead_for_path(path, SystemTime::now()));
+            }
+        };
         // The read time of the drop file (ADR 0017 §The Time Source): taken
         // right after the read, not after the payload is built or
         // published.
@@ -298,21 +326,34 @@ impl DropWatcher {
             // GUID of the last block (ADR 0029 §Publisher Behavior).
             _ => fresh_guid(),
         };
-        if !dropfile.value_routes.is_empty() && !payable {
-            let missing_field = [
-                ("feed_guid", dropfile.feed_guid.as_deref()),
-                ("track_guid", dropfile.track_guid.as_deref()),
-            ]
-            .into_iter()
-            .find_map(|(field, value)| {
-                value
-                    .is_none_or(|guid| guid.trim().is_empty())
-                    .then_some(field)
-            })
-            .unwrap_or("feed_guid");
+        let refused = dropfile
+            .value_routes
+            .iter()
+            .filter(|route| !is_usable_route(route))
+            .count();
+        if refused > 0 {
             tracing::warn!(
                 target = %target.name,
-                field = missing_field,
+                refused,
+                "drop file has a route with no address or with a split that is not above 0. The block does not carry it"
+            );
+        }
+        let missing_field = [
+            ("feed_guid", dropfile.feed_guid.as_deref()),
+            ("track_guid", dropfile.track_guid.as_deref()),
+        ]
+        .into_iter()
+        .find_map(|(field, value)| {
+            value
+                .is_none_or(|guid| guid.trim().is_empty())
+                .then_some(field)
+        });
+        if let Some(field) = missing_field
+            && !dropfile.value_routes.is_empty()
+        {
+            tracing::warn!(
+                target = %target.name,
+                field,
                 "drop file has routes but cannot pay without both GUIDs"
             );
         }

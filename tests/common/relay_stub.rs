@@ -19,6 +19,7 @@ pub struct StubRequest {
     pub path: String,
     pub authorization: Option<String>,
     pub listener_delay_secs: Option<String>,
+    pub user_agent: Option<String>,
     pub body: Value,
 }
 
@@ -108,6 +109,7 @@ fn handle_connection(
     let mut content_length = 0_usize;
     let mut authorization = None;
     let mut listener_delay_secs = None;
+    let mut user_agent = None;
     loop {
         let mut line = String::new();
         reader.read_line(&mut line)?;
@@ -125,6 +127,9 @@ fn handle_connection(
             }
             if name.eq_ignore_ascii_case("listener-delay-secs") {
                 listener_delay_secs = Some(value.to_owned());
+            }
+            if name.eq_ignore_ascii_case("user-agent") {
+                user_agent = Some(value.to_owned());
             }
         }
     }
@@ -146,6 +151,7 @@ fn handle_connection(
             path,
             authorization,
             listener_delay_secs,
+            user_agent,
             body,
         });
 

@@ -900,7 +900,7 @@ fn watcher_writable_drop_file_publishes_dead_block_with_or_without_expected_owne
 
 #[cfg(unix)]
 #[test]
-fn watcher_fifo_replacement_returns_error_before_timeout() -> Result<()> {
+fn watcher_fifo_replacement_publishes_the_dead_block_before_timeout() -> Result<()> {
     let temp = TempDir::new()?;
     let path = temp.path().join("nowplaying.json");
     write(&path, dropfile("First Track"))?;
@@ -915,6 +915,67 @@ fn watcher_fifo_replacement_returns_error_before_timeout() -> Result<()> {
     );
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || send.send(watcher.process_event(upsert(&path))).unwrap());
-    assert!(receive.recv_timeout(Duration::from_secs(2))?.is_err());
+    let dead = one_payload(receive.recv_timeout(Duration::from_secs(2))??)?;
+    assert_eq!(
+        dead["value"]["destinations"][0]["address"],
+        "no-v4v-track@example.invalid"
+    );
+    Ok(())
+}
+
+/// ADR 0029 §Publisher Behavior and ADR 0055 R-DROP-2: a replacement file
+/// above the byte limit, or one that is not a regular file, is a file that
+/// the publisher cannot use. The call returns the dead block and no error, so
+/// the watch loop continues.
+#[test]
+fn watcher_a_file_that_it_cannot_read_publishes_the_dead_block() -> Result<()> {
+    let temp = TempDir::new()?;
+    let path = temp.path().join("default.json");
+    let mut watcher = DropWatcher::new(target());
+
+    write(&path, dropfile("First"))?;
+    let first = one_payload(watcher.process_event(upsert(&path))?)?;
+    write(&path, vec![b' '; 1024 * 1024 + 1])?;
+    let too_large = one_payload(watcher.process_event(upsert(&path))?)?;
+    assert_eq!(
+        too_large["value"]["destinations"][0]["address"],
+        "no-v4v-track@example.invalid"
+    );
+    assert_ne!(first["blockGuid"], too_large["blockGuid"]);
+
+    write(&path, dropfile("Second"))?;
+    let second = one_payload(watcher.process_event(upsert(&path))?)?;
+    assert_eq!(second["title"], "Alice - Second");
+    fs::remove_file(&path)?;
+    fs::create_dir(&path)?;
+    let not_a_file = one_payload(watcher.process_event(upsert(&path))?)?;
+    assert_eq!(
+        not_a_file["value"]["destinations"][0]["address"],
+        "no-v4v-track@example.invalid"
+    );
+    Ok(())
+}
+
+/// ADR 0029 §Publisher Behavior: each track gets a new block. A track with
+/// no track GUID has the same rule, so the next play of the same artist and
+/// title is a new block.
+#[test]
+fn watcher_next_play_with_no_track_guid_gets_a_new_block_guid() -> Result<()> {
+    let temp = TempDir::new()?;
+    let path = temp.path().join("default.json");
+    let mut watcher = DropWatcher::new(target());
+    let play = |play_id: &str| {
+        let mut value: Value = serde_json::from_str(&dropfile("Track")).expect("valid json");
+        value["track_guid"] = Value::Null;
+        value["play_id"] = json!(play_id);
+        value.to_string()
+    };
+
+    write(&path, play("10"))?;
+    let first = one_payload(watcher.process_event(upsert(&path))?)?;
+    write(&path, play("11"))?;
+    let second = one_payload(watcher.process_event(upsert(&path))?)?;
+
+    assert_ne!(first["blockGuid"], second["blockGuid"]);
     Ok(())
 }

@@ -176,6 +176,14 @@ fn relay_publish_success_posts_direct_payload_and_returns_seq() -> Result<()> {
     );
     assert_eq!(requests[0].body["title"], "First");
     assert!(requests[0].body.get("metadata").is_none());
+    // musicindex ADR 0083 R-VERSION-6.
+    assert_eq!(
+        requests[0].user_agent.as_deref(),
+        Some(concat!(
+            "musicindex-live-publisher/",
+            env!("CARGO_PKG_VERSION")
+        ))
+    );
     Ok(())
 }
 
