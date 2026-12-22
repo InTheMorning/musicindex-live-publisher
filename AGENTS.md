@@ -71,6 +71,10 @@ task packet.
   GUID and chapter tags and `manifest.json`. musicindex ADR 0092, ADR 0094,
   ADR 0095, ADR 0096 and ADR 0099 own its rules. The feed value replaces
   each standard frame of the map of ADR 0030. It has no upload code.
+  It tries each audio source of an item in the sequence that
+  `musicindex-fetch` gives (musicindex ADR 0150 R-SOURCEORDER-3).
+  `station-import/tests/source_order_guard.rs` finds a selection of an
+  enclosure in the workspace.
 - musicindex ADR 0083 owns the version form. `build.rs` calls
   `musicindex-build-info` with the prefix `MUSICINDEX_LIVE_PUBLISHER`. The
   publisher has no HTTP server and no screen, so R-VERSION-3 and R-VERSION-4

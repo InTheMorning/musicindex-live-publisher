@@ -349,8 +349,12 @@ sudo pacman -S flac
 
 To write only MP3 files, add `--format mp3` (musicindex ADR 0095). The default is `--format keep`, which keeps the
 audio of the feed. With `--format mp3`, `station-import` downloads the MP3 file of the feed when the feed gives one,
-and does not encode it again. Else it downloads the enclosure and converts it to an MP3 file at 256 kbps with
-`ffmpeg`.
+and does not encode it again. Else it downloads the audio file of the item and converts it to an MP3 file at
+256 kbps with `ffmpeg`.
+
+An item can give more than one audio file: the enclosure and each `podcast:alternateEnclosure`. musicindex-lib gives
+the sequence of these files (musicindex ADR 0150 R-SOURCEORDER-1). When a download fails, `station-import` tries the
+next source. The `source_url` of the item in `manifest.json` is the source that gave the file.
 
 To change the bit rate, add `--mp3-bitrate KBPS` with a value from 32 to 320. `--mp3-bitrate` is not
 valid without `--format mp3`. When you change the format, use a new `--out` folder. Else the file of the old format

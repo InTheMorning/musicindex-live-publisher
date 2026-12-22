@@ -11,9 +11,9 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
-musicindex-fetch = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "4749bd94b8dbf19f15ae3a6a6960869527e9969e" }
-musicindex-convert = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "4749bd94b8dbf19f15ae3a6a6960869527e9969e" }
-musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "4749bd94b8dbf19f15ae3a6a6960869527e9969e" }
+musicindex-fetch = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "7b5fef91ca4d1f5a8ff75188a8c55628646441aa" }
+musicindex-convert = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "7b5fef91ca4d1f5a8ff75188a8c55628646441aa" }
+musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "7b5fef91ca4d1f5a8ff75188a8c55628646441aa" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

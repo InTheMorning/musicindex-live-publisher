@@ -131,6 +131,12 @@ fn routes(
     let escape_feed = format!(
         r#"<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><podcast:guid>escape-feed</podcast:guid><item><guid>../escape</guid><title>Escape</title><enclosure url="{base_url}/audio/tagged.mp3" type="audio/mpeg" length="1"/></item></channel></rss>"#
     );
+    let fallback_song_feed = format!(
+        r#"<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Fallback Songs</title><podcast:guid>fallback-feed</podcast:guid><item><guid>fallback-song</guid><title>Fallback Song</title><enclosure url="{base_url}/audio/missing.mp3" type="audio/mpeg" length="1"/><podcast:alternateEnclosure type="audio/mpeg" length="1"><podcast:source uri="{base_url}/audio/missing-alt.mp3"/><podcast:source uri="{base_url}/audio/alt-second.mp3"/></podcast:alternateEnclosure></item></channel></rss>"#
+    );
+    let version_song_feed = format!(
+        r#"<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Version Songs</title><podcast:guid>version-feed</podcast:guid><item><guid>version-song</guid><title>Version Song</title><enclosure url="{base_url}/audio/untagged.flac" type="audio/flac" length="1"/><podcast:alternateEnclosure type="audio/mpeg" length="1" rel="instrumental"><podcast:source uri="{base_url}/audio/instrumental.mp3"/></podcast:alternateEnclosure></item></channel></rss>"#
+    );
     let wav_song_feed = format!(
         r#"<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Wav Songs</title><podcast:guid>wav-feed</podcast:guid><item><guid>wav-song</guid><title>Wav Song</title><enclosure url="{base_url}/audio/song.wav" type="audio/wav" length="1"/></item></channel></rss>"#
     );
@@ -181,6 +187,18 @@ fn routes(
     map.insert(
         "/alt-song-feed.xml".into(),
         (200, "application/rss+xml", alt_song_feed.into_bytes()),
+    );
+    map.insert(
+        "/fallback-song-feed.xml".into(),
+        (200, "application/rss+xml", fallback_song_feed.into_bytes()),
+    );
+    map.insert(
+        "/version-song-feed.xml".into(),
+        (200, "application/rss+xml", version_song_feed.into_bytes()),
+    );
+    map.insert(
+        "/audio/instrumental.mp3".into(),
+        (200, "audio/mpeg", tagged_audio.clone()),
     );
     map.insert(
         "/audio/alt-first.mp3".into(),
@@ -1050,6 +1068,68 @@ const SONG: (&str, &str, &str) = ("song-feed", "song-feed.xml", "song-item");
 const FLAC_SONG: (&str, &str, &str) = ("song-feed", "song-feed.xml", "song-item-2");
 const ALT_SONG: (&str, &str, &str) = ("alt-feed", "alt-song-feed.xml", "alt-song");
 const WAV_SONG: (&str, &str, &str) = ("wav-feed", "wav-song-feed.xml", "wav-song");
+const FALLBACK_SONG: (&str, &str, &str) =
+    ("fallback-feed", "fallback-song-feed.xml", "fallback-song");
+const VERSION_SONG: (&str, &str, &str) = ("version-feed", "version-song-feed.xml", "version-song");
+
+// musicindex ADR 0150 R-SOURCEORDER-1 item 1: with no default alternate, the
+// enclosure is the first candidate.
+#[test]
+fn keep_format_takes_the_enclosure_before_an_alternate() {
+    let server = TestServer::start();
+    let folder = tempfile::tempdir().expect("temporary folder");
+    let mut options = mp3_options(&folder, &server.base_url, &[ALT_SONG]);
+    options.format = OutputFormat::Keep;
+
+    let result = run_with(&options, server.config(), &no_converter).expect("run import");
+    assert_eq!(result.error_count(), 0);
+    let item = manifest(&folder)["items"][0].clone();
+    assert_eq!(item["path"], "songs/alt-song.flac");
+    assert_eq!(
+        item["source_url"],
+        format!("{}/audio/untagged.flac", server.base_url)
+    );
+    assert!(!server.requested("/audio/alt-first.mp3"));
+}
+
+// musicindex ADR 0150 R-SOURCEORDER-2 items 1 and 5: after a failed source,
+// the download uses the next source, then the next candidate.
+#[test]
+fn failed_source_gives_the_next_source_in_each_format() {
+    for format in [OutputFormat::Keep, OutputFormat::MP3] {
+        let server = TestServer::start();
+        let folder = tempfile::tempdir().expect("temporary folder");
+        let mut options = mp3_options(&folder, &server.base_url, &[FALLBACK_SONG]);
+        options.format = format;
+
+        let result = run_with(&options, server.config(), &no_converter).expect("run import");
+        assert_eq!(result.error_count(), 0);
+        let item = manifest(&folder)["items"][0].clone();
+        assert_eq!(item["path"], "songs/fallback-song.mp3");
+        assert_eq!(
+            item["source_url"],
+            format!("{}/audio/alt-second.mp3", server.base_url)
+        );
+        assert!(server.requested("/audio/missing.mp3"));
+        assert!(server.requested("/audio/missing-alt.mp3"));
+        assert_eq!(song_files(&options), ["fallback-song.mp3"]);
+    }
+}
+
+// musicindex ADR 0150 R-SOURCEORDER-1 item 2: an alternate with a `rel`
+// version is not a candidate, also when it is the only MP3 file.
+#[test]
+fn mp3_format_does_not_take_a_rel_version() {
+    let server = TestServer::start();
+    let folder = tempfile::tempdir().expect("temporary folder");
+    let options = mp3_options(&folder, &server.base_url, &[VERSION_SONG]);
+
+    let result = run_with(&options, server.config(), &no_converter).expect("run import");
+    assert_eq!(result.error_count(), 1);
+    assert!(server.requested("/audio/untagged.flac"));
+    assert!(!server.requested("/audio/instrumental.mp3"));
+    assert!(song_files(&options).is_empty());
+}
 
 // musicindex ADR 0095 §Checks, R-MP3-2 items 1 and 2.
 #[test]

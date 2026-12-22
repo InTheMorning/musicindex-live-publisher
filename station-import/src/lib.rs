@@ -10,8 +10,9 @@ use musicindex_convert::{
     ConverterObservation, DEFAULT_MP3_BIT_RATE_KBPS, convert_to_mp3_with, convert_with,
 };
 use musicindex_fetch::{
-    EnclosureClient, EnclosureConfig, FeedDocument, FeedReader, ReaderConfig, RemoteItemRef,
-    download_enclosure_with, enclosure_client_with, song_list, track_mp3_url,
+    EnclosureClient, EnclosureConfig, FeedDocument, FeedReader, MediaCandidate, PlayableTypes,
+    ReaderConfig, RemoteItemRef, download_enclosure_with, enclosure_client_with, song_list,
+    track_candidates,
 };
 use musicindex_tags::format::AudioFormat;
 use musicindex_tags::{
@@ -309,7 +310,7 @@ fn convert_wav(
     result.map(|()| Some(flac))
 }
 
-/// The source and the planned path of the audio file of one item.
+/// One audio source of an item and the planned path of its file.
 struct AudioPlan {
     /// The URL that the import downloads.
     url: String,
@@ -321,40 +322,104 @@ struct AudioPlan {
     convert: bool,
 }
 
-/// Selects the URL and the path of the audio file of an item.
+/// Each media type that the import can write, with the extension of its file.
+const IMPORT_TYPES: [(&str, &str); 11] = [
+    ("audio/mpeg", "mp3"),
+    ("audio/mp3", "mp3"),
+    ("audio/flac", "flac"),
+    ("audio/x-flac", "flac"),
+    ("audio/ogg", "ogg"),
+    ("audio/opus", "opus"),
+    ("audio/mp4", "m4a"),
+    ("audio/x-m4a", "m4a"),
+    ("audio/aac", "m4a"),
+    ("audio/wav", "wav"),
+    ("audio/x-wav", "wav"),
+];
+
+/// The media types that the import gives to musicindex-fetch (musicindex
+/// ADR 0150 R-SOURCEORDER-3 items 2 and 5). musicindex-fetch owns the
+/// sequence of the audio sources of an item. The import has no rule that
+/// selects an enclosure.
+fn import_types() -> PlayableTypes {
+    PlayableTypes::Only(
+        IMPORT_TYPES
+            .iter()
+            .map(|(media_type, _)| (*media_type).to_owned())
+            .collect(),
+    )
+}
+
+/// Gives one plan for each audio source of an item, in the sequence of the
+/// trials.
 ///
-/// With [`OutputFormat::Keep`], the URL is the enclosure. With
-/// [`OutputFormat::Mp3`], the URL is the MP3 file that musicindex-fetch
-/// selects (`mp3_url`, R-MP3-2 item 1), else the enclosure, which the import
-/// converts. The path then has the extension `mp3`.
+/// `candidates` is the list of musicindex-fetch, and the plans keep its
+/// sequence (musicindex ADR 0150 R-SOURCEORDER-1). With
+/// [`OutputFormat::Keep`], a source with no known extension gives no plan,
+/// because its file has no name. With [`OutputFormat::Mp3`], each MP3 source
+/// comes before each source that the import converts (musicindex ADR 0095
+/// R-MP3-2 items 2 and 4), and each path has the extension `mp3`.
 fn plan_audio(
     folder: &str,
     guid: &str,
-    enclosure_url: Option<&str>,
-    enclosure_type: Option<&str>,
-    mp3_url: Option<&str>,
+    candidates: &[MediaCandidate],
     format: OutputFormat,
-) -> Result<AudioPlan> {
-    if let (OutputFormat::Mp3 { .. }, Some(url)) = (format, mp3_url) {
-        return Ok(AudioPlan {
-            url: url.to_owned(),
-            path: mp3_path(folder, guid)?,
-            convert: false,
-        });
+) -> Result<Vec<AudioPlan>> {
+    if guid.is_empty() {
+        return Err(anyhow!("item GUID is empty"));
     }
-    let url = enclosure_url.ok_or_else(|| anyhow!("item has no enclosure URL"))?;
-    match format {
-        OutputFormat::Keep => Ok(AudioPlan {
-            url: url.to_owned(),
-            path: item_path(folder, guid, enclosure_type, url)?,
-            convert: false,
-        }),
-        OutputFormat::Mp3 { .. } => Ok(AudioPlan {
-            url: url.to_owned(),
-            path: mp3_path(folder, guid)?,
-            convert: true,
-        }),
+    let stem = file_stem(guid);
+    let plan = |url: &String, extension: &str, convert| AudioPlan {
+        url: url.clone(),
+        path: PathBuf::from(folder).join(format!("{stem}.{extension}")),
+        convert,
+    };
+    let sources = candidates.iter().flat_map(|candidate| {
+        candidate
+            .sources
+            .iter()
+            .map(|url| (url, audio_extension(candidate.mime_type.as_deref(), url)))
+    });
+    let plans: Vec<_> = match format {
+        OutputFormat::Keep => sources
+            .filter_map(|(url, extension)| Some(plan(url, extension?, false)))
+            .collect(),
+        OutputFormat::Mp3 { .. } => {
+            let (mp3, other): (Vec<_>, Vec<_>) =
+                sources.partition(|(_, extension)| *extension == Some("mp3"));
+            let mp3 = mp3.into_iter().map(|(url, _)| plan(url, "mp3", false));
+            let other = other.into_iter().map(|(url, _)| plan(url, "mp3", true));
+            mp3.chain(other).collect()
+        }
+    };
+    if plans.is_empty() {
+        return Err(anyhow!("item has no audio source that the import can use"));
     }
+    Ok(plans)
+}
+
+/// Downloads the audio file of an item from the first plan that gives a file
+/// (musicindex ADR 0150 R-SOURCEORDER-2 item 5). Gives that plan and the
+/// path of the file. [`fetch_plan`] gives the steps for one plan.
+///
+/// When each plan fails, the error gives the cause for each URL.
+fn fetch_audio<'a>(
+    out: &Path,
+    plans: &'a [AudioPlan],
+    format: OutputFormat,
+    wav_to_flac: bool,
+    converter: &mut Converter<'_>,
+    client: &EnclosureClient,
+) -> Result<(&'a AudioPlan, PathBuf)> {
+    let mut errors = Vec::new();
+    for plan in plans {
+        match fetch_plan(out, plan, format, wav_to_flac, converter, client) {
+            Ok(path) => return Ok((plan, path)),
+            Err(error) if plans.len() == 1 => return Err(error),
+            Err(error) => errors.push(format!("{}: {error:#}", plan.url)),
+        }
+    }
+    Err(anyhow!("{}", errors.join("; ")))
 }
 
 /// Downloads the audio file of `plan` and gives its path in the output
@@ -365,7 +430,7 @@ fn plan_audio(
 /// songs). With [`OutputFormat::Mp3`] and a planned conversion, the file goes
 /// to the staging folder and becomes an MP3 file (ADR 0095 R-MP3-2 item 4).
 /// No downloaded file stays in the staging folder, also after an error.
-fn fetch_audio(
+fn fetch_plan(
     out: &Path,
     plan: &AudioPlan,
     format: OutputFormat,
@@ -451,22 +516,21 @@ fn import_song(
         &resolved.feed_url,
         None,
     );
-    let plan = match plan_audio(
+    let plans = match plan_audio(
         "songs",
         &resolved.item_guid,
-        resolved.enclosure_url.as_deref(),
-        resolved.enclosure_type.as_deref(),
-        resolved.mp3_url(),
+        &resolved.candidates(&import_types()),
         options.format,
     ) {
-        Ok(plan) => plan,
+        Ok(plans) => plans,
         Err(error) => {
             item.error = Some(error.to_string());
             return item;
         }
     };
-    item.source_url = Some(plan.url.clone());
-    item.path = Some(manifest_path(&plan.path));
+    // A dry run gives the first source. A download can use a subsequent one.
+    item.source_url = Some(plans[0].url.clone());
+    item.path = Some(manifest_path(&plans[0].path));
     if !claimed.insert(format!("song:{}", resolved.item_guid)) {
         item.error = Some("duplicate item GUID".into());
         return item;
@@ -474,13 +538,21 @@ fn import_song(
     if options.dry_run {
         return item;
     }
-    let path = match fetch_audio(&options.out, &plan, options.format, true, converter, client) {
-        Ok(path) => path,
+    let (plan, path) = match fetch_audio(
+        &options.out,
+        &plans,
+        options.format,
+        true,
+        converter,
+        client,
+    ) {
+        Ok(file) => file,
         Err(error) => {
             item.error = Some(format!("{error:#}"));
             return item;
         }
     };
+    item.source_url = Some(plan.url.clone());
     item.path = Some(manifest_path(&path));
     let destination = options.out.join(&path);
     // The reader keeps the song feed from the resolve, so this read sends no request.
@@ -595,22 +667,21 @@ fn import_episode(
         url,
         Some(selector.into()),
     );
-    let plan = match plan_audio(
+    let plans = match plan_audio(
         "episodes",
         item_guid,
-        track.enclosure_url.as_deref(),
-        track.enclosure_type.as_deref(),
-        track_mp3_url(track),
+        &track_candidates(track, &import_types()),
         options.format,
     ) {
-        Ok(plan) => plan,
+        Ok(plans) => plans,
         Err(error) => {
             item.error = Some(error.to_string());
             return item;
         }
     };
-    item.source_url = Some(plan.url.clone());
-    item.path = Some(manifest_path(&plan.path));
+    // A dry run gives the first source. A download can use a subsequent one.
+    item.source_url = Some(plans[0].url.clone());
+    item.path = Some(manifest_path(&plans[0].path));
     if !claimed.insert(format!("episode:{item_guid}")) {
         item.error = Some("duplicate item GUID".into());
         return item;
@@ -654,20 +725,21 @@ fn import_episode(
     if options.dry_run {
         return item;
     }
-    let path = match fetch_audio(
+    let (plan, path) = match fetch_audio(
         &options.out,
-        &plan,
+        &plans,
         options.format,
         false,
         converter,
         client,
     ) {
-        Ok(path) => path,
+        Ok(file) => file,
         Err(error) => {
             item.error = Some(format!("{error:#}"));
             return item;
         }
     };
+    item.source_url = Some(plan.url.clone());
     item.path = Some(manifest_path(&path));
     let destination = options.out.join(&path);
     let edits = feed_frame_edits(&FeedFrames {
@@ -794,41 +866,17 @@ fn manifest_path(path: &Path) -> String {
         .collect::<Vec<_>>()
         .join("/")
 }
-fn mp3_path(folder: &str, guid: &str) -> Result<PathBuf> {
-    if guid.is_empty() {
-        return Err(anyhow!("item GUID is empty"));
-    }
-    Ok(PathBuf::from(folder).join(format!("{}.mp3", file_stem(guid))))
-}
-fn item_path(folder: &str, guid: &str, mime: Option<&str>, url: &str) -> Result<PathBuf> {
-    if guid.is_empty() {
-        return Err(anyhow!("item GUID is empty"));
-    }
-    let stem = file_stem(guid);
-    let extension = mime
-        .and_then(mime_extension)
-        .map(str::to_owned)
-        .or_else(|| {
-            Path::new(
-                url.split('?')
-                    .next()
-                    .unwrap_or(url)
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or(""),
-            )
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(str::to_ascii_lowercase)
-            .filter(|ext| {
-                matches!(
-                    ext.as_str(),
-                    "mp3" | "flac" | "ogg" | "opus" | "m4a" | "wav"
-                )
-            })
-        })
-        .ok_or_else(|| anyhow!("enclosure has no supported audio extension"))?;
-    Ok(PathBuf::from(folder).join(format!("{stem}.{extension}")))
+/// The extension of an audio file: the extension of its media type, else the
+/// extension of its URL when the import can write that type.
+fn audio_extension(media_type: Option<&str>, url: &str) -> Option<&'static str> {
+    media_type.and_then(mime_extension).or_else(|| {
+        let name = url.split(['?', '#']).next()?.rsplit('/').next()?;
+        let extension = Path::new(name).extension()?.to_str()?;
+        IMPORT_TYPES
+            .iter()
+            .map(|(_, known)| *known)
+            .find(|known| extension.eq_ignore_ascii_case(known))
+    })
 }
 /// The file name of an item without its extension: the item GUID when it is
 /// safe for a file name, else "sha256-" and the SHA-256 hex of the GUID. A
@@ -847,15 +895,11 @@ fn file_stem(guid: &str) -> String {
     }
 }
 fn mime_extension(mime: &str) -> Option<&'static str> {
-    match mime.trim().to_ascii_lowercase().as_str() {
-        "audio/mpeg" | "audio/mp3" => Some("mp3"),
-        "audio/flac" | "audio/x-flac" => Some("flac"),
-        "audio/ogg" => Some("ogg"),
-        "audio/opus" => Some("opus"),
-        "audio/mp4" | "audio/x-m4a" | "audio/aac" => Some("m4a"),
-        "audio/wav" | "audio/x-wav" => Some("wav"),
-        _ => None,
-    }
+    let essence = mime.split(';').next()?.trim();
+    IMPORT_TYPES
+        .iter()
+        .find(|(media_type, _)| essence.eq_ignore_ascii_case(media_type))
+        .map(|(_, extension)| *extension)
 }
 fn user_agent() -> String {
     format!("station-import/{}", env!("CARGO_PKG_VERSION"))
@@ -997,8 +1041,81 @@ mod tests {
     fn manifest_path_uses_a_slash_on_each_platform() {
         let path = PathBuf::from("songs").join("item-1.flac");
         assert_eq!(manifest_path(&path), "songs/item-1.flac");
-        let path = mp3_path("episodes", "episode-1").expect("path");
-        assert_eq!(manifest_path(&path), "episodes/episode-1.mp3");
+    }
+
+    fn candidate(media_type: Option<&str>, sources: &[&str]) -> MediaCandidate {
+        MediaCandidate {
+            kind: musicindex_fetch::CandidateKind::Enclosure,
+            mime_type: media_type.map(str::to_owned),
+            sources: sources.iter().map(|url| (*url).to_owned()).collect(),
+        }
+    }
+
+    fn plans(format: OutputFormat, candidates: &[MediaCandidate]) -> Vec<(String, String, bool)> {
+        plan_audio("songs", "item", candidates, format)
+            .expect("plans")
+            .into_iter()
+            .map(|plan| (plan.url, manifest_path(&plan.path), plan.convert))
+            .collect()
+    }
+
+    fn row(url: &str, path: &str, convert: bool) -> (String, String, bool) {
+        (url.to_owned(), path.to_owned(), convert)
+    }
+
+    // musicindex ADR 0150 R-SOURCEORDER-1 item 5 and R-SOURCEORDER-2 item 5.
+    #[test]
+    fn keep_format_plans_each_source_in_the_sequence_of_the_candidates() {
+        let candidates = [
+            candidate(Some("audio/flac"), &["https://a.example/one"]),
+            candidate(None, &["https://a.example/stream"]),
+            candidate(
+                Some("Audio/MPEG; codecs=mp3"),
+                &["https://a.example/two", "https://b.example/two"],
+            ),
+            candidate(None, &["https://a.example/three.OGG?x=1.mp3"]),
+        ];
+        assert_eq!(
+            plans(OutputFormat::Keep, &candidates),
+            [
+                row("https://a.example/one", "songs/item.flac", false),
+                row("https://a.example/two", "songs/item.mp3", false),
+                row("https://b.example/two", "songs/item.mp3", false),
+                row(
+                    "https://a.example/three.OGG?x=1.mp3",
+                    "songs/item.ogg",
+                    false
+                ),
+            ]
+        );
+    }
+
+    // musicindex ADR 0095 R-MP3-2 items 2 and 4.
+    #[test]
+    fn mp3_format_plans_each_mp3_source_before_a_conversion() {
+        let candidates = [
+            candidate(Some("audio/flac"), &["https://a.example/one"]),
+            candidate(None, &["https://a.example/stream"]),
+            candidate(Some("audio/mpeg"), &["https://a.example/two"]),
+            candidate(None, &["https://a.example/three.mp3"]),
+        ];
+        assert_eq!(
+            plans(OutputFormat::MP3, &candidates),
+            [
+                row("https://a.example/two", "songs/item.mp3", false),
+                row("https://a.example/three.mp3", "songs/item.mp3", false),
+                row("https://a.example/one", "songs/item.mp3", true),
+                row("https://a.example/stream", "songs/item.mp3", true),
+            ]
+        );
+    }
+
+    #[test]
+    fn item_with_no_usable_source_is_an_error() {
+        let stream = [candidate(None, &["https://a.example/stream"])];
+        assert!(plan_audio("songs", "item", &stream, OutputFormat::Keep).is_err());
+        assert!(plan_audio("songs", "item", &[], OutputFormat::MP3).is_err());
+        assert!(plan_audio("songs", "", &stream, OutputFormat::MP3).is_err());
     }
 
     fn empty_manifest() -> Manifest {
