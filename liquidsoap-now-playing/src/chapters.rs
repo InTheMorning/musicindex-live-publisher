@@ -341,6 +341,14 @@ mod tests {
         tracing::subscriber::with_default(subscriber, || {
             let text = serde_json::to_string(&vec![serde_json::Value::Null; 501]).unwrap();
             let state = state(&text);
+            // A parallel test with no subscriber can register the
+            // `tracing::error!` call first. `tracing` then keeps the interest
+            // of that thread, which is "never". This call registers the call
+            // site, and the rebuild calculates the interest again with the
+            // subscriber of this thread.
+            parse_chapters(&state, &mut None);
+            tracing::callsite::rebuild_interest_cache();
+            *count.lock().unwrap() = 0;
             let mut bad = None;
             for _ in 0..2 {
                 assert!(!parse_chapters(&state, &mut bad).has_segments());

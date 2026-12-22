@@ -103,7 +103,14 @@ impl RouteLookups {
         group: MediumGroup,
         now: Instant,
     ) {
-        if self.seq != Some(seq) {
+        // ADR 0041: `seq` starts at 0 at each start of Liquidsoap, so a state
+        // after a restart can have the `seq` of the last state before it. A
+        // different group or a pair with no entry shows that different file.
+        let different_file = self.group != group
+            || pairs_in_start_order
+                .iter()
+                .any(|pair| !self.current.contains_key(&LookupKey::Track(pair.clone())));
+        if self.seq != Some(seq) || different_file {
             self.warned.clear();
             // A result of a different medium group came from a different path,
             // so a change of group keeps no result.
@@ -323,6 +330,39 @@ mod tests {
             1
         ));
         assert_eq!(server.requests().len(), 3);
+        Ok(())
+    }
+
+    /// ADR 0041: `seq` starts at 0 at each start of Liquidsoap. The first
+    /// state after a restart can thus have the `seq` of the last state before
+    /// it, with a different song. That song gets its lookup, in its group.
+    #[test]
+    fn a_different_song_with_the_same_seq_gets_its_lookup() -> Result<()> {
+        let server = TestServer::start(|_| {
+            Reply::Answer {
+            status: 200,
+            body: r#"{"data":{"payment_routes":[{"address":"route","split":100}],"source_links":[{"link_type":"funding","url":"https://example.com/pay","position":1}]}}"#.into(),
+        }
+        })?;
+        let client = RouteServiceClient::new(server.base_url(), Duration::from_secs(1))?;
+        let mut lookups = RouteLookups::new(Some(client));
+        let now = Instant::now();
+        let before: Pair = ("feed-a".into(), "item-a".into());
+        let after: Pair = ("feed-b".into(), "item-b".into());
+        lookups.update(1, std::slice::from_ref(&before), MediumGroup::Music, now);
+        assert!(wait_for_routes(&mut lookups, now, 1));
+
+        let later = now + Duration::from_secs(1);
+        lookups.update(1, std::slice::from_ref(&after), MediumGroup::Podcast, later);
+        let started = Instant::now();
+        while !lookups.results().contains_key(&after) && started.elapsed() < Duration::from_secs(5)
+        {
+            lookups.drain(later);
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(lookups.results().contains_key(&after));
+        assert!(!lookups.results().contains_key(&before));
+        assert!(server.requests()[1].starts_with("/podcast/v1/feeds/feed-b/"));
         Ok(())
     }
 

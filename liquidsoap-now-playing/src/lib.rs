@@ -726,7 +726,7 @@ fn song_pair(state: &StateFile) -> Option<(String, String)> {
 }
 
 fn nonempty(value: Option<&str>) -> Option<&str> {
-    value.filter(|value| !value.is_empty())
+    value.filter(|value| !value.trim().is_empty())
 }
 
 #[cfg(test)]
@@ -1224,6 +1224,9 @@ mod tests {
             serde_json::json!({"feed_guid": null}),
             serde_json::json!({"feed_guid": ""}),
             serde_json::json!({"track_guid": ""}),
+            // ADR 0024: a GUID of only white space is no GUID.
+            serde_json::json!({"feed_guid": "  "}),
+            serde_json::json!({"track_guid": " \t"}),
         ] {
             let output = drop_for(&patch)?;
             assert_eq!(output["value_routes"], serde_json::json!([]), "{patch}");
@@ -1239,6 +1242,21 @@ mod tests {
             assert_eq!(output["value_routes"], serde_json::json!([]), "{raw}");
             assert_eq!(output["feed_guid"], "feed");
         }
+        Ok(())
+    }
+
+    /// The letters of each language go to the drop file unchanged. A search
+    /// with a plain `o` did not find `Øystein` on 2026-12-22.
+    #[test]
+    fn letters_of_other_languages_are_written_unchanged() -> Result<()> {
+        let output = drop_for(&serde_json::json!({
+            "artist": "Øystein Sevåg",
+            "title": "Für Élise – 夜に駆ける",
+            "album": "Ελληνικά & עברית",
+        }))?;
+        assert_eq!(output["artist"], "Øystein Sevåg");
+        assert_eq!(output["title"], "Für Élise – 夜に駆ける");
+        assert_eq!(output["album"], "Ελληνικά & עברית");
         Ok(())
     }
 
