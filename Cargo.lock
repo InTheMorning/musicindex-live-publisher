@@ -2095,6 +2095,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "display-keys",
  "musicindex-convert",
  "musicindex-fetch",
  "musicindex-tags",

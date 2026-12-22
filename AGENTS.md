@@ -69,7 +69,11 @@ task packet.
   The key `show_log = false` turns it off for one instance.
 - `station-import` makes the song and episode files of a station, with their
   GUID and chapter tags and `manifest.json`. musicindex ADR 0092, ADR 0094,
-  ADR 0095, ADR 0096 and ADR 0099 own its rules. The feed value replaces
+  ADR 0095, ADR 0096 and ADR 0099 own its rules. A file gets the first
+  valid funding link of its item, else of its channel, in `WPAY` (musicindex
+  ADR 0101 R-TAG-12 items 1 and 3). A chapter gets no `WPAY` subframe
+  (R-TAG-12 item 4), because `musicindex-tags` does not write it. The feed
+  value replaces
   each standard frame of the map of ADR 0030. It has no upload code.
   It tries each audio source of an item in the sequence that
   `musicindex-fetch` gives (musicindex ADR 0150 R-SOURCEORDER-3).

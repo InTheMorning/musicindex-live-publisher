@@ -571,6 +571,10 @@ fn import_song(
         album_artist: resolved.author.as_deref(),
         track_number: song.and_then(|song| song.track_number),
         date: song.and_then(|song| song.pub_date),
+        funding: funding_url(
+            song.map(|song| song.links.as_slice()),
+            channel.map(|values| values.links.as_slice()),
+        ),
     });
     match write_song_tags(
         &destination,
@@ -749,6 +753,7 @@ fn import_episode(
         album_artist: values.author_name.as_deref(),
         track_number: track.track_number,
         date: track.pub_date,
+        funding: funding_url(Some(&track.links), Some(&values.links)),
     });
     let routes = musicindex_fetch::value_routes(&track.value_blocks, &track.payment_routes)
         .or_else(|| {
@@ -941,6 +946,26 @@ struct FeedFrames<'a> {
     track_number: Option<i64>,
     /// `TDRC`: the item `pubDate`, in seconds after the Unix epoch.
     date: Option<i64>,
+    /// `WPAY`: the value of [`funding_url`].
+    funding: Option<&'a str>,
+}
+
+/// The funding link of a file (musicindex ADR 0101 R-TAG-12 items 1 to 3):
+/// the first valid `podcast:funding` link of the item, else of the channel.
+/// `None` gives no `WPAY` frame (R-TAG-12 item 5).
+fn funding_url<'a>(
+    item: Option<&'a [musicindex_fetch::stophammer_parser::IngestLink]>,
+    channel: Option<&'a [musicindex_fetch::stophammer_parser::IngestLink]>,
+) -> Option<&'a str> {
+    let first_valid = |links: &'a [musicindex_fetch::stophammer_parser::IngestLink]| {
+        links
+            .iter()
+            .filter(|link| link.link_type == "funding")
+            .map(|link| link.url.trim())
+            .find(|url| display_keys::funding_url_ok(url))
+    };
+    item.and_then(first_valid)
+        .or_else(|| channel.and_then(first_valid))
 }
 
 /// The edits of the standard frames that have a feed value.
@@ -965,6 +990,7 @@ fn feed_frame_edits(frames: &FeedFrames<'_>) -> Vec<Id3v24Edit> {
         ("TPE2", nonempty(frames.album_artist)),
         ("TRCK", track_number.as_deref()),
         ("TDRC", date.as_deref()),
+        ("WPAY", frames.funding),
     ]
     .into_iter()
     .filter_map(|(frame_label, value)| {

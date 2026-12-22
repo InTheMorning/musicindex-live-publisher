@@ -11,6 +11,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
+display-keys = { path = "../display-keys" }
 musicindex-fetch = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
 musicindex-convert = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }
 musicindex-tags = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "639c4ad3564408decb42b35750ca00b9d305b58f" }

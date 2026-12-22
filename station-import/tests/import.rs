@@ -117,13 +117,13 @@ fn routes(
     untagged_audio: Vec<u8>,
 ) -> HashMap<String, (u16, &'static str, Vec<u8>)> {
     let song_feed = format!(
-        r#"<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Songs</title><itunes:author>Channel Band</itunes:author><podcast:guid>song-feed</podcast:guid><item><guid>song-item</guid><title>Song</title><itunes:author>Item Band</itunes:author><itunes:image href="{base_url}/art/song.jpg"/><enclosure url="{base_url}/audio/tagged.mp3" type="audio/mpeg" length="1"/></item><item><guid>song-item-2</guid><title>Second Song</title><itunes:episode>2</itunes:episode><pubDate>Mon, 21 Oct 2024 23:30:00 GMT</pubDate><enclosure url="{base_url}/audio/untagged.flac" type="audio/flac" length="1"/></item><item><guid>song-item-3</guid><title>Framed Song</title><itunes:episode>3</itunes:episode><pubDate>Sun, 20 Oct 2024 12:00:00 GMT</pubDate><itunes:image href="{base_url}/art/new.jpg"/><enclosure url="{base_url}/audio/framed.mp3" type="audio/mpeg" length="1"/></item></channel></rss>"#
+        r#"<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Songs</title><itunes:author>Channel Band</itunes:author><podcast:guid>song-feed</podcast:guid><podcast:funding url="https://channel.example/support">Support the band</podcast:funding><item><guid>song-item</guid><podcast:funding url="ftp://song.example/bad">Bad</podcast:funding><podcast:funding url="https://song.example/tip">Tip</podcast:funding><title>Song</title><itunes:author>Item Band</itunes:author><itunes:image href="{base_url}/art/song.jpg"/><enclosure url="{base_url}/audio/tagged.mp3" type="audio/mpeg" length="1"/></item><item><guid>song-item-2</guid><title>Second Song</title><itunes:episode>2</itunes:episode><pubDate>Mon, 21 Oct 2024 23:30:00 GMT</pubDate><enclosure url="{base_url}/audio/untagged.flac" type="audio/flac" length="1"/></item><item><guid>song-item-3</guid><title>Framed Song</title><itunes:episode>3</itunes:episode><pubDate>Sun, 20 Oct 2024 12:00:00 GMT</pubDate><itunes:image href="{base_url}/art/new.jpg"/><enclosure url="{base_url}/audio/framed.mp3" type="audio/mpeg" length="1"/></item></channel></rss>"#
     );
     let failed_song_feed = format!(
         r#"<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><podcast:guid>failed-feed</podcast:guid><item><guid>failed-song</guid><title>Missing Audio</title><enclosure url="{base_url}/audio/missing.mp3" type="audio/mpeg" length="1"/></item></channel></rss>"#
     );
     let episode_feed = format!(
-        r#"<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Episodes</title><itunes:image href="{base_url}/art/show.jpg"/><podcast:guid>podcast-feed</podcast:guid><item><guid>episode-guid</guid><title>Episode 7</title><podcast:episode>7</podcast:episode><enclosure url="{base_url}/audio/tagged.mp3" type="audio/mpeg" length="1"/><podcast:value type="lightning" method="keysend"><podcast:valueTimeSplit startTime="0" duration="60"><podcast:remoteItem feedGuid="song-feed" itemGuid="song-item"/></podcast:valueTimeSplit><podcast:valueTimeSplit startTime="60" duration="60"><podcast:remoteItem feedGuid="missing-song-feed" itemGuid="missing-song"/></podcast:valueTimeSplit></podcast:value></item><item><guid>episode-guid-2</guid><title>Episode 8</title><podcast:episode>8</podcast:episode><enclosure url="{base_url}/audio/tagged.mp3" type="audio/mpeg" length="1"/><podcast:value type="lightning" method="keysend"><podcast:valueTimeSplit startTime="0" duration="60"><podcast:remoteItem feedGuid="song-feed" itemGuid="song-item"/></podcast:valueTimeSplit><podcast:valueTimeSplit startTime="60" duration="60"><podcast:remoteItem feedGuid="song-feed" itemGuid="song-item-2"/></podcast:valueTimeSplit></podcast:value></item><item><guid>episode-guid-3</guid><title>Episode 9</title><podcast:episode>9</podcast:episode><enclosure url="{base_url}/audio/untagged.flac" type="audio/flac" length="1"/><podcast:value type="lightning" method="keysend"><podcast:valueTimeSplit startTime="0" duration="60"><podcast:remoteItem feedGuid="song-feed" itemGuid="song-item"/></podcast:valueTimeSplit><podcast:valueTimeSplit startTime="60" duration="60"><podcast:remoteItem feedGuid="song-feed" itemGuid="song-item-2"/></podcast:valueTimeSplit></podcast:value></item></channel></rss>"#
+        r#"<?xml version="1.0"?><rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Episodes</title><itunes:image href="{base_url}/art/show.jpg"/><podcast:funding url="https://show.example/support">Support the show</podcast:funding><podcast:guid>podcast-feed</podcast:guid><item><guid>episode-guid</guid><title>Episode 7</title><podcast:episode>7</podcast:episode><enclosure url="{base_url}/audio/tagged.mp3" type="audio/mpeg" length="1"/><podcast:value type="lightning" method="keysend"><podcast:valueTimeSplit startTime="0" duration="60"><podcast:remoteItem feedGuid="song-feed" itemGuid="song-item"/></podcast:valueTimeSplit><podcast:valueTimeSplit startTime="60" duration="60"><podcast:remoteItem feedGuid="missing-song-feed" itemGuid="missing-song"/></podcast:valueTimeSplit></podcast:value></item><item><guid>episode-guid-2</guid><title>Episode 8</title><podcast:episode>8</podcast:episode><enclosure url="{base_url}/audio/tagged.mp3" type="audio/mpeg" length="1"/><podcast:value type="lightning" method="keysend"><podcast:valueTimeSplit startTime="0" duration="60"><podcast:remoteItem feedGuid="song-feed" itemGuid="song-item"/></podcast:valueTimeSplit><podcast:valueTimeSplit startTime="60" duration="60"><podcast:remoteItem feedGuid="song-feed" itemGuid="song-item-2"/></podcast:valueTimeSplit></podcast:value></item><item><guid>episode-guid-3</guid><title>Episode 9</title><podcast:episode>9</podcast:episode><enclosure url="{base_url}/audio/untagged.flac" type="audio/flac" length="1"/><podcast:value type="lightning" method="keysend"><podcast:valueTimeSplit startTime="0" duration="60"><podcast:remoteItem feedGuid="song-feed" itemGuid="song-item"/></podcast:valueTimeSplit><podcast:valueTimeSplit startTime="60" duration="60"><podcast:remoteItem feedGuid="song-feed" itemGuid="song-item-2"/></podcast:valueTimeSplit></podcast:value></item></channel></rss>"#
     );
     let alt_song_feed = format!(
         r#"<?xml version="1.0"?><rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel><title>Alt Songs</title><podcast:guid>alt-feed</podcast:guid><item><guid>alt-song</guid><title>Alt Song</title><enclosure url="{base_url}/audio/untagged.flac" type="audio/flac" length="1"/><podcast:alternateEnclosure type="audio/mpeg" length="1"><podcast:source uri="{base_url}/audio/alt-first.mp3"/></podcast:alternateEnclosure><podcast:alternateEnclosure type="audio/mpeg" length="1"><podcast:source uri="{base_url}/audio/alt-second.mp3"/></podcast:alternateEnclosure></item></channel></rss>"#
@@ -595,6 +595,46 @@ fn only_an_item_of_a_podcast_feed_gets_the_group_frame() {
             .group,
         None
     );
+}
+
+// musicindex ADR 0101 R-TAG-12 items 1, 3 and 5: a file gets the first valid
+// funding link of its item, else of its channel, in `WPAY`. With no valid
+// link, the file gets no `WPAY` frame.
+#[test]
+fn files_get_the_funding_link_of_the_item_else_of_the_channel() {
+    let server = TestServer::start();
+    let folder = tempfile::tempdir().expect("temporary folder");
+    let mut options = import_songs(&server, &folder);
+    let wpay = |name: &str| frame_value(&options.out.join(name), "WPAY");
+    // The first link of the item is not valid, so the second one is the link.
+    assert_eq!(
+        wpay("songs/song-item.mp3").as_deref(),
+        Some("https://song.example/tip")
+    );
+    assert_eq!(
+        wpay("songs/song-item-2.flac").as_deref(),
+        Some("https://channel.example/support")
+    );
+
+    options.songs = Some(write_local_feed(
+        &folder,
+        "no-funding.xml",
+        &mp3_song_list(&server.base_url, &[ALT_SONG]),
+    ));
+    options.episode_feed = Some(format!("{}/episode-feed.xml", server.base_url));
+    options.episodes = vec!["episode-guid".into()];
+    let result = run(&options, server.config()).expect("run import");
+    assert_eq!(result.error_count(), 0);
+    let wpay = |name: &str| frame_value(&options.out.join(name), "WPAY");
+    assert_eq!(
+        wpay("episodes/episode-guid.mp3").as_deref(),
+        Some("https://show.example/support")
+    );
+    let alt_song = manifest(&folder)["items"][0]["path"]
+        .as_str()
+        .expect("path of the song")
+        .to_owned();
+    assert_eq!(wpay(&alt_song), None);
 }
 
 // musicindex ADR 0096 R-IMAGE-3 item 1: the episode gets the channel image.
