@@ -322,32 +322,16 @@ struct AudioPlan {
     convert: bool,
 }
 
-/// Each media type that the import can write, with the extension of its file.
-const IMPORT_TYPES: [(&str, &str); 11] = [
-    ("audio/mpeg", "mp3"),
-    ("audio/mp3", "mp3"),
-    ("audio/flac", "flac"),
-    ("audio/x-flac", "flac"),
-    ("audio/ogg", "ogg"),
-    ("audio/opus", "opus"),
-    ("audio/mp4", "m4a"),
-    ("audio/x-m4a", "m4a"),
-    ("audio/aac", "m4a"),
-    ("audio/wav", "wav"),
-    ("audio/x-wav", "wav"),
-];
-
 /// The media types that the import gives to musicindex-fetch (musicindex
 /// ADR 0150 R-SOURCEORDER-3 items 2 and 5). musicindex-fetch owns the
 /// sequence of the audio sources of an item. The import has no rule that
 /// selects an enclosure.
+///
+/// The list is each audio type and `application/ogg`. [`plan_audio`] then
+/// refuses a type that `AudioFormat::from_declared_mime` of musicindex-tags
+/// does not know. Thus the import has no table of media types.
 fn import_types() -> PlayableTypes {
-    PlayableTypes::Only(
-        IMPORT_TYPES
-            .iter()
-            .map(|(media_type, _)| (*media_type).to_owned())
-            .collect(),
-    )
+    PlayableTypes::Only(vec!["audio/*".to_owned(), "application/ogg".to_owned()])
 }
 
 /// Gives one plan for each audio source of an item, in the sequence of the
@@ -374,12 +358,26 @@ fn plan_audio(
         path: PathBuf::from(folder).join(format!("{stem}.{extension}")),
         convert,
     };
-    let sources = candidates.iter().flat_map(|candidate| {
-        candidate
-            .sources
-            .iter()
-            .map(|url| (url, audio_extension(candidate.mime_type.as_deref(), url)))
-    });
+    let sources = candidates
+        .iter()
+        .filter_map(|candidate| {
+            let media_type = candidate
+                .mime_type
+                .as_deref()
+                .filter(|media_type| !media_type.trim().is_empty());
+            let format = match media_type {
+                // A type that musicindex-tags does not know gives no plan.
+                Some(media_type) => Some(Some(AudioFormat::from_declared_mime(media_type)?)),
+                None => Some(None),
+            }?;
+            Some((candidate, format))
+        })
+        .flat_map(|(candidate, format)| {
+            candidate.sources.iter().map(move |url| {
+                let format = format.or_else(|| AudioFormat::from_url_extension(url));
+                (url, format.map(AudioFormat::canonical_extension))
+            })
+        });
     let plans: Vec<_> = match format {
         OutputFormat::Keep => sources
             .filter_map(|(url, extension)| Some(plan(url, extension?, false)))
@@ -571,10 +569,7 @@ fn import_song(
         album_artist: resolved.author.as_deref(),
         track_number: song.and_then(|song| song.track_number),
         date: song.and_then(|song| song.pub_date),
-        funding: funding_url(
-            song.map(|song| song.links.as_slice()),
-            channel.map(|values| values.links.as_slice()),
-        ),
+        funding: resolved.funding_url.as_deref(),
     });
     match write_song_tags(
         &destination,
@@ -753,7 +748,7 @@ fn import_episode(
         album_artist: values.author_name.as_deref(),
         track_number: track.track_number,
         date: track.pub_date,
-        funding: funding_url(Some(&track.links), Some(&values.links)),
+        funding: musicindex_feed::funding_url(&track.links, &values.links).as_deref(),
     });
     let routes = musicindex_fetch::value_routes(&track.value_blocks, &track.payment_routes)
         .or_else(|| {
@@ -871,18 +866,6 @@ fn manifest_path(path: &Path) -> String {
         .collect::<Vec<_>>()
         .join("/")
 }
-/// The extension of an audio file: the extension of its media type, else the
-/// extension of its URL when the import can write that type.
-fn audio_extension(media_type: Option<&str>, url: &str) -> Option<&'static str> {
-    media_type.and_then(mime_extension).or_else(|| {
-        let name = url.split(['?', '#']).next()?.rsplit('/').next()?;
-        let extension = Path::new(name).extension()?.to_str()?;
-        IMPORT_TYPES
-            .iter()
-            .map(|(_, known)| *known)
-            .find(|known| extension.eq_ignore_ascii_case(known))
-    })
-}
 /// The file name of an item without its extension: the item GUID when it is
 /// safe for a file name, else "sha256-" and the SHA-256 hex of the GUID. A
 /// safe GUID has only ASCII letters, digits, `-`, `_` and `.`, and does not
@@ -898,13 +881,6 @@ fn file_stem(guid: &str) -> String {
     } else {
         format!("sha256-{:x}", Sha256::digest(guid.as_bytes()))
     }
-}
-fn mime_extension(mime: &str) -> Option<&'static str> {
-    let essence = mime.split(';').next()?.trim();
-    IMPORT_TYPES
-        .iter()
-        .find(|(media_type, _)| essence.eq_ignore_ascii_case(media_type))
-        .map(|(_, extension)| *extension)
 }
 fn user_agent() -> String {
     format!("station-import/{}", env!("CARGO_PKG_VERSION"))
@@ -946,26 +922,10 @@ struct FeedFrames<'a> {
     track_number: Option<i64>,
     /// `TDRC`: the item `pubDate`, in seconds after the Unix epoch.
     date: Option<i64>,
-    /// `WPAY`: the value of [`funding_url`].
+    /// `WPAY`: the funding link of the file, from `funding_url` of
+    /// musicindex-feed (musicindex ADR 0101 R-TAG-12 items 1 to 3). `None`
+    /// gives no `WPAY` frame (R-TAG-12 item 5).
     funding: Option<&'a str>,
-}
-
-/// The funding link of a file (musicindex ADR 0101 R-TAG-12 items 1 to 3):
-/// the first valid `podcast:funding` link of the item, else of the channel.
-/// `None` gives no `WPAY` frame (R-TAG-12 item 5).
-fn funding_url<'a>(
-    item: Option<&'a [musicindex_fetch::stophammer_parser::IngestLink]>,
-    channel: Option<&'a [musicindex_fetch::stophammer_parser::IngestLink]>,
-) -> Option<&'a str> {
-    let first_valid = |links: &'a [musicindex_fetch::stophammer_parser::IngestLink]| {
-        links
-            .iter()
-            .filter(|link| link.link_type == "funding")
-            .map(|link| link.url.trim())
-            .find(|url| display_keys::funding_url_ok(url))
-    };
-    item.and_then(first_valid)
-        .or_else(|| channel.and_then(first_valid))
 }
 
 /// The edits of the standard frames that have a feed value.
@@ -1113,6 +1073,32 @@ mod tests {
                     false
                 ),
             ]
+        );
+    }
+
+    // The media types are those of `AudioFormat::from_declared_mime` of
+    // musicindex-tags. A type that it does not know gives no plan, also when
+    // the URL has a known extension.
+    #[test]
+    fn a_media_type_that_the_tags_crate_does_not_know_gives_no_plan() {
+        let candidates = [
+            candidate(Some("audio/midi"), &["https://a.example/one.mp3"]),
+            candidate(Some("audio/x-flac"), &["https://a.example/two"]),
+            candidate(Some(" "), &["https://a.example/three.wav"]),
+        ];
+        for format in [OutputFormat::Keep, OutputFormat::MP3] {
+            let urls: Vec<_> = plans(format, &candidates)
+                .into_iter()
+                .map(|(url, _, _)| url)
+                .collect();
+            assert_eq!(
+                urls,
+                ["https://a.example/two", "https://a.example/three.wav"]
+            );
+        }
+        assert_eq!(
+            plans(OutputFormat::Keep, &candidates)[0].1,
+            "songs/item.flac"
         );
     }
 

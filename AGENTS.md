@@ -75,10 +75,11 @@ task packet.
   GUID and chapter tags and `manifest.json`. musicindex ADR 0092, ADR 0094,
   ADR 0095, ADR 0096 and ADR 0099 own its rules. A file gets the first
   valid funding link of its item, else of its channel, in `WPAY` (musicindex
-  ADR 0101 R-TAG-12 items 1 and 3). A chapter gets no `WPAY` subframe
-  (R-TAG-12 item 4), because `musicindex-tags` does not write it. The feed
-  value replaces
-  each standard frame of the map of ADR 0030. It has no upload code.
+  ADR 0101 R-TAG-12 items 1 and 3). The chapter of a remote split gets the
+  funding link of its song in a `WPAY` subframe (R-TAG-12 item 4). The feed
+  value replaces each standard frame of the map of ADR 0030. It has no
+  upload code. `AudioFormat` of `musicindex-tags` gives the media types and
+  the file extensions.
   It tries each audio source of an item in the sequence that
   `musicindex-fetch` gives (musicindex ADR 0150 R-SOURCEORDER-3).
   `station-import/tests/source_order_guard.rs` finds a selection of an

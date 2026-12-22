@@ -680,6 +680,35 @@ fn episode_chapters_get_the_image_url_of_each_song() {
     assert!(images.contains(&None), "{images:?}");
 }
 
+// musicindex ADR 0101 R-TAG-12 item 4: the chapter of a remote split gets
+// the funding link of its song in a `WPAY` subframe: the link of the item,
+// else of the channel.
+#[test]
+fn episode_chapters_get_the_funding_link_of_each_song() {
+    let server = TestServer::start();
+    let folder = tempfile::tempdir().expect("temporary folder");
+    let mut options = options(&folder);
+    options.episode_feed = Some(format!("{}/episode-feed.xml", server.base_url));
+    options.episodes = vec!["episode-guid-2".into()];
+
+    let result = run(&options, server.config()).expect("run import");
+    assert_eq!(result.error_count(), 0);
+    let tags =
+        read_podcast_tags(&options.out.join("episodes/episode-guid-2.mp3")).expect("read tags");
+    let funding: Vec<_> = tags
+        .chapter_frames
+        .iter()
+        .map(|chapter| chapter.funding_url.as_deref())
+        .collect();
+    assert_eq!(
+        funding,
+        [
+            Some("https://song.example/tip"),
+            Some("https://channel.example/support")
+        ]
+    );
+}
+
 // Publisher ADR 0030: the episode file gets the item title and the episode
 // number. Each chapter has the title of its song item.
 #[test]
