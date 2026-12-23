@@ -162,6 +162,80 @@ mod tests {
         assert_eq!(splits(&result), vec![42.75, 42.75, 9.5, 5.0]);
     }
 
+    /// The parts of `split_amount` as percentages, in the order of `merged_routes`:
+    /// the song, the episode routes with no fee, the episode fees.
+    fn lib_percentages(
+        episode: &[PaymentRoute],
+        song: &[PaymentRoute],
+        remote_percentage: f64,
+    ) -> Vec<f64> {
+        use musicindex_value::amount::{Entry, Payment, SongBlock, split_amount};
+
+        let entries = |routes: &[PaymentRoute]| -> Vec<Entry> {
+            routes
+                .iter()
+                .map(|route| Entry {
+                    share: route.split,
+                    fee: route.fee == Some(true),
+                })
+                .collect()
+        };
+        // With 100,000 msat, 1,000 msat is 1 percent.
+        let parts = split_amount(&Payment {
+            amount_msat: 100_000,
+            app_percents: Vec::new(),
+            episode: entries(episode),
+            songs: vec![SongBlock {
+                remote_percentage: Some(remote_percentage),
+                entries: entries(song),
+            }],
+        })
+        .expect("the percentages are from 0 to 100");
+        let of_fee = |fee: bool| {
+            episode
+                .iter()
+                .zip(&parts.episode)
+                .filter(move |(route, _)| (route.fee == Some(true)) == fee)
+                .map(|(_, part)| *part)
+        };
+        parts.songs[0]
+            .iter()
+            .copied()
+            .chain(of_fee(false))
+            .chain(of_fee(true))
+            .map(|msat| f64::from(u32::try_from(msat).expect("at most 100,000 msat")) / 1000.0)
+            .collect()
+    }
+
+    #[test]
+    fn merged_routes_and_split_amount_agree_on_a_usual_episode() {
+        let episode = [
+            route(Some(95.0), None, "host"),
+            route(Some(5.0), Some(true), "fee"),
+        ];
+        let song = [route(Some(100.0), None, "song")];
+        let expected = vec![47.5, 47.5, 5.0];
+        assert_eq!(splits(&merged_routes(&episode, &song, 50.0)), expected);
+        assert_eq!(lib_percentages(&episode, &song, 50.0), expected);
+    }
+
+    #[test]
+    fn a_song_with_no_episode_recipient_gets_all_here_and_its_percentage_in_split_amount() {
+        let song = [route(Some(100.0), None, "song")];
+        assert_eq!(
+            splits(&merged_routes(&[], &song, 50.0)),
+            vec![100.0],
+            "ADR 0041 §The Merged Routes item 5: with no usable episode group, the song group gets 100"
+        );
+        assert_eq!(
+            lib_percentages(&[], &song, 50.0),
+            vec![50.0],
+            "musicindex ADR 0114 §What This Record Leaves Open item 2: split_amount changed for an \
+             episode with no recipient. Compare the new result with ADR 0041 §The Merged Routes \
+             item 5, then correct this test"
+        );
+    }
+
     #[test]
     fn local_split_keeps_episode_fee_and_divides_the_remainder() {
         let result = local_split_routes(
