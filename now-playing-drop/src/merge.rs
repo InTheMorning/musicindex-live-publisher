@@ -220,20 +220,45 @@ mod tests {
     }
 
     #[test]
-    fn a_song_with_no_episode_recipient_gets_all_here_and_its_percentage_in_split_amount() {
+    fn a_song_with_no_episode_recipient_gets_all_in_both_functions() {
         let song = [route(Some(100.0), None, "song")];
-        assert_eq!(
-            splits(&merged_routes(&[], &song, 50.0)),
-            vec![100.0],
-            "ADR 0041 §The Merged Routes item 5: with no usable episode group, the song group gets 100"
-        );
-        assert_eq!(
-            lib_percentages(&[], &song, 50.0),
-            vec![50.0],
-            "musicindex ADR 0114 §What This Record Leaves Open item 2: split_amount changed for an \
-             episode with no recipient. Compare the new result with ADR 0041 §The Merged Routes \
-             item 5, then correct this test"
-        );
+        for percentage in [0.0, 50.0, 100.0] {
+            let merged = splits(&merged_routes(&[], &song, percentage));
+            assert_eq!(
+                merged,
+                vec![100.0],
+                "ADR 0041 §The Merged Routes item 5: with no usable episode group, the song group gets 100"
+            );
+            assert_eq!(
+                lib_percentages(&[], &song, percentage),
+                merged,
+                "ADR 0041 §The Merged Routes item 5 and musicindex ADR 0114 R-AMOUNT-4 items 5 and 6 \
+                 give the song the full amount. Correct the function that does not"
+            );
+        }
+    }
+
+    #[test]
+    fn an_episode_with_only_fees_leaves_no_part_for_the_song_in_both_functions() {
+        let song = [route(Some(100.0), None, "song")];
+        let one_fee = [route(Some(5.0), Some(true), "fee")];
+        let two_fees = [
+            route(Some(5.0), Some(true), "fee-a"),
+            route(Some(15.0), Some(true), "fee-b"),
+        ];
+        // The shares method gives the fees 100 percent in total, so no remainder stays
+        // (musicindex ADR 0075 R-VALUE-5 item 6).
+        for (episode, fees) in [
+            (&one_fee[..], vec![100.0]),
+            (&two_fees[..], vec![25.0, 75.0]),
+        ] {
+            // merged_routes gives no route for a part of 0. split_amount gives the song 0.
+            assert_eq!(splits(&merged_routes(episode, &song, 50.0)), fees);
+            assert_eq!(
+                lib_percentages(episode, &song, 50.0),
+                [vec![0.0], fees].concat()
+            );
+        }
     }
 
     #[test]

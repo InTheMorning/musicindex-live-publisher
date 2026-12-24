@@ -8,8 +8,8 @@ license = "AGPL-3.0-only"
 anyhow = "1"
 bounded-read = { path = "bounded-read" }
 display-keys = { path = "display-keys" }
-musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "4c5c2c7b54054016ddcab88930c5b6d44427fa54" }
-musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "4c5c2c7b54054016ddcab88930c5b6d44427fa54" }
+musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "2034e2d05845453cfaaa64909cf7e6795dfe52b6" }
+musicindex-value = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "2034e2d05845453cfaaa64909cf7e6795dfe52b6" }
 notify = "8"
 now-playing-drop = { path = "now-playing-drop" }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "charset", "http2", "json", "native-tls", "system-proxy"] }
@@ -24,7 +24,7 @@ url = "2"
 uuid = { version = "1", features = ["v4"] }
 
 [build-dependencies]
-musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "4c5c2c7b54054016ddcab88930c5b6d44427fa54" }
+musicindex-build-info = { git = "https://github.com/InTheMorning/musicindex-lib", rev = "2034e2d05845453cfaaa64909cf7e6795dfe52b6" }
 
 [dev-dependencies]
 tempfile = "3"
